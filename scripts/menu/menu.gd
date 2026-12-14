@@ -679,6 +679,13 @@ func _page_settings() -> void:
 		Settings.invert_y = on
 		Settings.save())
 	_content.add_child(inv)
+	var eng := CheckBox.new()
+	eng.text = "Radio speaks real English (the computer's own voices; off = radio crackle voices)"
+	eng.button_pressed = Settings.radio_english
+	eng.toggled.connect(func(on: bool) -> void:
+		Settings.radio_english = on
+		Settings.save())
+	_content.add_child(eng)
 
 
 func _slider(label: String, lo: float, hi: float, val: float, cb: Callable) -> void:

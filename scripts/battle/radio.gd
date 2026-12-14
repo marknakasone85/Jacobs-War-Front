@@ -1,13 +1,20 @@
 extends Node
 ## Your team's radio: short calls made automatically from what's really happening ("Enemy tank spotted near
 ## flag C!", "I'm hit!", "Flag B is ours!", "Missile! Popping flares!"). Only your own team talks to you.
-## Each call shows in the radio feed (hud.gd draws `lines`) and plays a radio voice (Sfx.radio) if it exists.
-## The same soldier always has the same voice (from their callsign).
+## Each call shows in the radio feed (hud.gd draws `lines`) and is spoken: in real English with the computer's own
+## voices (text-to-speech, `Settings.radio_english`, on by default), or else by the made-up-words radio voice
+## (Sfx.radio). The same soldier always has the same voice (from their callsign); HQ always has the best one.
 
 const GD := preload("res://scripts/data/game_data.gd")
 
 const GAP := 3.4                  # at least this many seconds between two calls
 const KEEP := 9.0                 # a line stays in the feed this long
+const STALE := 9.0                # a waiting call older than this is dropped (unless it's urgent)
+const TALK_MAX := 14.0            # the longest a spoken call may hold the radio (if the voice never says it's done)
+## The computer's joke voices (and the old robot ones) are left out: the radio should sound like people.
+const SILLY := ["albert", "bad news", "bahh", "bells", "boing", "bubbles", "cellos", "fred", "good news", "grandma",
+	"grandpa", "jester", "junior", "kathy", "organ", "princess", "ralph", "superstar", "trinoids", "whisper", "wobble",
+	"zarvox"]
 
 var battle: Node
 var lines: Array = []             # [speaker, text, team (-1 = HQ), time left]
@@ -22,6 +29,12 @@ var _flags_behind_t := 0.0
 var _ticket_said := {}
 var _started := false
 var _rng := RandomNumberGenerator.new()
+static var _voices: Array = []    # English voice ids, best first (read once)
+static var _voices_read := false
+var _talking := false             # the computer's voice is reading a call now
+var _talk_t := 0.0
+var _spoke := false               # this battle used the computer's voice (stopped when the battle ends)
+var _voice_of := {}               # callsign -> index in _voices (kept for the battle)
 
 
 func setup(b: Node) -> void:
@@ -42,9 +55,9 @@ func say(speaker: String, text: String, team: int, priority := 2, key := "", aga
 	for q in _queue:
 		if q[2] == text:
 			return
-	if priority <= 1 and not _queue.is_empty():
+	if priority <= 1 and (not _queue.is_empty() or _talking):
 		return      # small talk only when the radio is quiet
-	_queue.append([priority, speaker, text, team, urgency])
+	_queue.append([priority, speaker, text, team, urgency, now()])
 	_queue.sort_custom(func(a, b): return a[0] > b[0])
 	while _queue.size() > 3:
 		_queue.pop_back()
@@ -55,9 +68,21 @@ func _process(dt: float) -> void:
 		l[3] -= dt
 	lines = lines.filter(func(l): return l[3] > 0.0)
 	_gap -= dt
-	if _gap <= 0.0 and not _queue.is_empty():
+	if _talking:
+		# the next call waits until the computer's voice has finished this one; the music stays down meanwhile
+		_talk_t += dt
+		if (_talk_t < 0.4 or DisplayServer.tts_is_speaking()) and _talk_t < TALK_MAX:
+			Sfx.duck_music(0.4)
+		else:
+			_talking = false
+			if Settings.has_arg("probe-radio"):
+				print("RADIODONE t=%.1f talked=%.1f s" % [battle.clock, _talk_t])
+			Sfx.play2d("ui_click", -18.0)     # the radio button let go
+			_gap = maxf(_gap, 0.7)
+	if _gap <= 0.0 and not _talking and not _queue.is_empty():
 		var q: Array = _queue.pop_front()
-		_speak(str(q[1]), str(q[2]), int(q[3]), float(q[4]))
+		if int(q[0]) >= 3 or now() - float(q[5]) < STALE:
+			_speak(str(q[1]), str(q[2]), int(q[3]), float(q[4]))
 	_poll -= dt
 	if _poll <= 0.0:
 		_poll = 0.5
@@ -72,13 +97,137 @@ func _speak(speaker: String, text: String, team: int, urgency: float) -> void:
 	if lines.size() > 5:
 		lines.pop_front()
 	var length := 1.6 + text.length() * 0.055
-	if Sfx.has_method("radio"):
+	if _english_ok():
+		_say_english(speaker, text, urgency)
+		length = 0.0                          # _process holds the next call until this one is spoken
+	elif Sfx.has_method("radio"):
 		var r = Sfx.radio(absi(hash(speaker)) % 12, text, urgency)
 		if typeof(r) == TYPE_FLOAT and r > 0.0:
 			length = r
 	else:
 		Sfx.play2d("ui_click", -12.0)
 	_gap = maxf(GAP, length * 0.8)
+
+
+# ---------------------------------------------------------------- real English (the computer's text-to-speech)
+## True when calls are read out in English: the setting is on, the sound isn't muted (the --cine screenshot director
+## mutes it), there's a screen (not --headless) and the computer has English voices (Macs and Windows PCs do; Linux
+## needs speech-dispatcher). Otherwise the made-up-words radio voice talks.
+func _english_ok() -> bool:
+	if not Settings.radio_english or DisplayServer.get_name() == "headless" or AudioServer.is_bus_mute(0):
+		return false
+	if battle and battle.get("cine") != null:
+		return false
+	if not _voices_read:
+		_voices_read = true
+		_voices = pick_voices(DisplayServer.tts_get_voices())
+		if Settings.has_arg("probe-radio"):
+			print("RADIOVOICES n=%d %s" % [_voices.size(), ", ".join(_voices)])
+	return not _voices.is_empty()
+
+
+## The English voices worth using, best first: no joke voices; the downloadable "premium" and "enhanced" voices first,
+## then American, then the rest; the robotic "Eloquence" voices only if there are fewer than three others.
+static func pick_voices(all: Array) -> Array:
+	var good := []
+	var robotic := []
+	for v in all:
+		if typeof(v) != TYPE_DICTIONARY:
+			continue
+		var id := str(v.get("id", ""))
+		var lang := str(v.get("language", "")).to_lower()
+		var nm := str(v.get("name", "")).to_lower()
+		if id == "" or not lang.begins_with("en"):
+			continue
+		var silly := false
+		for w in SILLY:
+			if nm == w or nm.begins_with(w + " ") or id.to_lower().ends_with("." + w):
+				silly = true
+				break
+		if silly:
+			continue
+		var low := id.to_lower()
+		var score := 0
+		if "premium" in low:
+			score += 20
+		elif "enhanced" in low:
+			score += 10
+		elif "super-compact" in low:
+			score -= 5                     # the smallest, roughest Mac voices go last
+		if lang.replace("-", "_").begins_with("en_us"):
+			score += 1
+		var entry := [score, id]
+		if "eloquence" in low:
+			robotic.append(entry)
+		else:
+			good.append(entry)
+	if good.size() < 3:
+		good.append_array(robotic)
+	good.sort_custom(func(a, b): return a[0] > b[0] or (a[0] == b[0] and str(a[1]) < str(b[1])))
+	var out := []
+	for e in good:
+		out.append(e[1])
+	return out
+
+
+## Reads one call with the computer's voice: a radio click, then the words ("350 m" as "350 meters"; now and then
+## the callsign first, like a real radio call), faster when it's urgent. HQ has the first voice, each soldier one of
+## the others (from their callsign).
+func _say_english(speaker: String, text: String, urgency: float) -> void:
+	var voice: String = _voices[_voice_index(speaker)]
+	var words := RegEx.create_from_string("(\\d+) m\\b").sub(text, "$1 meters", true)
+	if speaker != "HQ" and _rng.randf() < 0.35:
+		words = speaker + " here. " + words
+	var rate := 1.05 + 0.25 * clampf(urgency, 0.0, 1.0)
+	var pitch := 0.9 + 0.02 * float(absi(hash(speaker + "p")) % 10)
+	var vol := int(clampf(Settings.master_volume * 100.0, 0.0, 100.0))
+	if Settings.has_arg("tts-volume"):
+		vol = clampi(int(Settings.arg("tts-volume")), 0, 100)     # tests: 0 = silent (it still "talks")
+	if Settings.has_arg("probe-radio"):
+		print("RADIOSAY t=%.1f voice=%s rate=%.2f pitch=%.2f \"%s\"" % [battle.clock, voice, rate, pitch, words])
+	Sfx.play2d("ui_click", -14.0)             # the radio button pressed
+	DisplayServer.tts_speak(words, voice, vol, pitch, rate, 0, false)
+	Sfx.duck_music(0.6)
+	_talking = true
+	_talk_t = 0.0
+	_spoke = true
+
+
+## HQ has the first voice. A soldier keeps the voice they first got; a new callsign gets the voice fewest others
+## have (starting from the one its name picks), so soldiers talking one after another sound different.
+func _voice_index(speaker: String) -> int:
+	var n := _voices.size()
+	if speaker == "HQ" or n < 2:
+		return 0
+	if _voice_of.has(speaker):
+		return int(_voice_of[speaker])
+	var used := {}
+	for k in _voice_of:
+		used[_voice_of[k]] = int(used.get(_voice_of[k], 0)) + 1
+	var start := absi(hash(speaker)) % (n - 1)
+	var best := 1 + start
+	for j in range(n - 1):
+		var i := 1 + (start + j) % (n - 1)
+		if int(used.get(i, 0)) < int(used.get(best, 0)):
+			best = i
+	_voice_of[speaker] = best
+	return best
+
+
+func _exit_tree() -> void:
+	if _spoke:
+		DisplayServer.tts_stop()
+
+
+## Which way something is from where you look, the way soldiers call it: front, right, left or rear.
+func _dir(p: Vector3) -> String:
+	var cam: Camera3D = battle.cam_rig.cam
+	var local := cam.global_transform.affine_inverse() * p
+	if local.z > 0.0 and absf(local.x) < absf(local.z):
+		return "rear"
+	if absf(local.x) > absf(local.z) * 0.8:
+		return "right" if local.x > 0.0 else "left"
+	return "front"
 
 
 # ---------------------------------------------------------------- what the team says
@@ -267,13 +416,18 @@ func _listen() -> void:
 	for uid in spotted:
 		if _seen.has(uid):
 			continue
-		_seen[uid] = true
 		var e = battle.units.get(uid)
 		if e == null or not is_instance_valid(e):
+			_seen[uid] = true
 			continue
 		var w := _what(e)
 		if w == "soldiers" or w == "jeep":
+			# enemy soldiers and jeeps get a call once they're close to you: "Contact left! Infantry, 150 m!"
+			if me and e.global_position.distance_to(my_p) < 260.0:
+				_seen[uid] = true
+				_contact(e, w, my_p)
 			continue
+		_seen[uid] = true
 		var f := _near_friend(e.global_position)
 		var who: String = str(f.pname) if f else "HQ"
 		var line := "Enemy %s spotted %s!" % [w, _where(e.global_position)]
@@ -291,8 +445,13 @@ func _listen() -> void:
 		var f = friends[_rng.randi() % friends.size()]
 		if battle.monster_stage >= 0:
 			say(str(f.pname), _pick(["Keep your distance from that thing!", "Aim for the glowing spot!", "Reloading! Keep it busy!", "Moving round its side!", "It's so big!", "Stay spread out!"]), mine, 1, "", 0.0, 0.4)
+		elif battle.assault:
+			say(str(f.pname), _pick(["Watch the windows!", "Eyes up, they're on the roofs!", "Moving to the next building!",
+				"Covering fire!", "Keep moving, keep moving!", "Reloading, cover me!", "Clear the street!", "On me, let's go!"]), mine, 1, "", 0.0, 0.5)
 		elif battle.force:
-			say(str(f.pname), _pick(["Moving up!", "Pushing forward!", "Holding the line!", "Advancing, cover me!", "On my way to the front!"]), mine, 1, "", 0.0, 0.4)
+			say(str(f.pname), _pick(["Moving up!", "Pushing forward!", "Holding the line!", "Advancing, cover me!", "On my way to the front!",
+				"Move out!", "Covering fire!", "Light 'em up!", "Keep moving, keep moving!", "Engaging!", "On me, let's go!",
+				"Reloading, cover me!"]), mine, 1, "", 0.0, 0.5)
 		elif f.bot and f.bot.goal_flag >= 0:
 			var letter := "ABCDE"[int(f.bot.goal_flag)]
 			var line := _pick(["Moving to flag %s!" % letter, "Pushing up to flag %s!" % letter, "On my way to %s!" % letter, "Heading for flag %s, cover me!" % letter])
@@ -336,6 +495,21 @@ func _listen() -> void:
 		if battle.monster_stage < 0 and float(battle.tickets[1 - mine]) < t and not _ticket_said.has("e%s" % share):
 			_ticket_said["e%s" % share] = true
 			say("HQ", "The enemy is almost beaten! Keep pushing!", -1, 3, "", 0.0, 0.7)
+
+
+## An enemy soldier or jeep close to you, called out the way soldiers do: which way (from where you look) and how far.
+func _contact(e: Node, w: String, my_p: Vector3) -> void:
+	var mine := _mine()
+	var dd := maxi(25, int(e.global_position.distance_to(my_p) / 25.0) * 25)
+	var side := _dir(e.global_position)
+	var what := "Enemy jeep" if w == "jeep" else "Infantry"
+	var opts := ["Contact %s! %s, %d m!" % [side, what, dd], "%s, %s! Engage!" % [what, side],
+		"Contact %s, %d m! Light 'em up!" % [side, dd]]
+	if battle.assault and w == "soldiers":
+		opts = ["Contact %s! Enemy in the windows, %d m!" % [side, dd], "Watch the windows! Contact %s!" % side,
+			"Contact %s, %d m! They're in the buildings!" % [side, dd]]
+	var f := _near_friend(e.global_position)
+	say(str(f.pname) if f else "HQ", _pick(opts), mine if f else -1, 2, "contact", 16.0, 0.8)
 
 
 ## The monster did something worth a shout (host): roared, got angry, landed, is about to burst up...

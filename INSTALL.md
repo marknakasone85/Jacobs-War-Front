@@ -33,6 +33,8 @@ helps if it won't start. On a slower laptop, lower the quality in **SETTINGS**.
    in a terminal). If it won't start, make it runnable with `chmod +x JacobsWarFront.x86_64`.
 3. It needs Vulkan graphics drivers (most Linux systems have them). If your firewall is on, let the game in:
    `sudo ufw allow 24680:24681/udp`.
+4. The radio speaks English with the computer's own voices through speech-dispatcher
+   (`sudo apt install speech-dispatcher`); without it the radio uses its crackly made-up voices.
 
 ## The source code
 

@@ -94,8 +94,10 @@ first factions), and bots take a moment to react to a new target, so you have ti
   zooms in on whoever fired it ("DESTROYED BY Viper: ENEMY Main Battle Tank, 120mm Gun, from 840 m").
   Space or a click skips it. (On your own the whole battle slows down for the replay; on Wi-Fi only your view.)
 - **Team radio:** your team talks on the radio by itself about what's happening ("Enemy tank spotted near
-  flag C!", "I'm hit!", "Flag B is ours!", "Missile! Popping flares!"), shown in the RADIO box above the map
-  with a crackly radio voice. **Music** follows the battle: quiet and tense when nothing's happening, drums
+  flag C!", "Contact left! Infantry, 150 meters!", "I'm hit!", "Flag B is ours!", "Missile! Popping flares!"),
+  shown in the RADIO box above the map and spoken in real English with your computer's own voices: HQ has one
+  voice, every soldier their own. (Settings can switch to the crackly made-up radio voices instead; they're also
+  used on a computer without English voices.) **Music** follows the battle: quiet and tense when nothing's happening, drums
   when the fighting is close. The music volume is in Settings and the Esc menu.
 - **How each weapon works:** under the weapon list, a line says how the weapon you've picked works ("GUIDED:
   fire, then keep your crosshair on the target until the missile hits") and what it's good against. The

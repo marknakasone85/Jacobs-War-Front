@@ -279,6 +279,26 @@ model for the Wi-Fi code).
   --cine-sun=12,200 --cine-quit`. Explosions far from the camera draw fewer particles, so it sets `fx.full_detail`.
   The banner: `godot --path . --resolution 1920x720 -s res://scripts/dev/banner.gd -- --in=<shot> --out=<jpg>`.
   Pick shots from contact sheets (`ffmpeg ... -vf scale=480:270,tile=4x4`); most frames are duds.
+- No phones for part 1 (2026-12-14, the owner: "I wouldn't go full mobile yet. Let's just keep this first version
+  like this"). Part 2 is Goat War Front (its own GitHub repo, built from this code); it plans phones later.
+- v0.11 (2026-12-14, the owner: Goat War Front "has actual voices and radio chatter... good for the gameplay", "get
+  that into this one, everything except the goat noises"): `radio.gd` reads every call in real English with the
+  computer's own voices (Godot's text-to-speech: `DisplayServer.tts_*`, project setting
+  `audio/general/text_to_speech`; Macs and Windows have voices, Linux needs speech-dispatcher). `Settings.radio_english`
+  (on by default; a checkbox on the Settings page) and English voices available, else the old `Sfx.radio` voice; also
+  the old voice when the sound is muted (`--cine`) or headless. `pick_voices()`: English only, no joke voices
+  (`SILLY`), premium/enhanced first, the Mac's super-compact ones and the robotic Eloquence ones last; HQ has the
+  first, a new callsign gets the least-used voice (`_voice_index`). A radio click before and after; the next call
+  waits until the voice has finished (`_talking`, `DisplayServer.tts_is_speaking()`, at most `TALK_MAX`), waiting
+  calls older than `STALE` are dropped, and the music ducks while it talks (`Sfx.duck_music`). "350 m" is read as
+  "350 meters"; now and then "Viper here." first. New calls: enemy soldiers and jeeps within 260 m of you,
+  "Contact left! Infantry, 150 m!" (`_contact`, `_dir`: front / left / right / rear from your view; in City Assault
+  "Enemy in the windows"); more soldier chatter in Force on Force and City Assault. The voice is the computer's, so it
+  plays outside Godot's buses: no radio crackle on it. NET_VERSION unchanged (the radio is local).
+  Tests: `--probe-radio` prints RADIOVOICES / RADIOSAY / RADIODONE; `--tts-volume=0` talks silently. TTS needs a
+  window: run a hidden one that doesn't take the screen with `open -g -j -n -W --stdout <f> --stderr <f> -a
+  /Applications/Godot.app --args --path . --resolution 640x360 -- --solo ... --probe-radio --tts-volume=0
+  --exit-after=70`.
 
 ## The art made by code (built by helpers on 2026-12-12; each has a showcase scene in scenes/dev/)
 - **Models** (`models.gd` API + `models_mats.gd` shaders/materials/mesh builder, `models_ground.gd`,

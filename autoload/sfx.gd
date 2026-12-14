@@ -29,6 +29,8 @@ extends Node
 ##                                      dropped). Returns seconds from now until this call ends (wait + length),
 ##                                      0 if it was dropped at once. Signals: radio_started, radio_finished,
 ##                                      radio_dropped. Sfx.radio_stop() clears it all.
+##   Sfx.duck_music(secs)               the radio's English voice (the computer's own, radio.gd) is talking: duck
+##                                      the music for that long, like a radio call
 ## Giant monsters (scripts/audio/sounds_monster.gd, all "SFX" bus; the big ones have a "far_..." version used
 ## beyond ~900 m): roar_ape / roar_lizard / roar_worm / roar_moth / roar_golem (2.7-3.9 s), monster_hurt,
 ## monster_death (4.6 s), monster_step, monster_whoosh, monster_slam, rock_throw, rock_smash, wing_beat,
@@ -249,6 +251,7 @@ var _m_duck := 0.0                    # dB now (smoothed)
 var _m_sting: AudioStreamPlayer
 var _m_sting_until := 0.0
 var _m_sting_duck := 0.0
+var _m_talk_until := 0.0              # the radio's English voice (the computer's own) is talking until then
 var _m_volume := 0.6
 
 # radio
@@ -674,6 +677,12 @@ func radio_stop() -> void:
 	_r_queue.clear()
 
 
+## The radio speaks English with the computer's own voice (radio.gd): keep the music ducked for the next `secs`
+## seconds, as for a radio call (call again while it talks).
+func duck_music(secs: float) -> void:
+	_m_talk_until = _now() + clampf(secs, 0.0, 30.0)
+
+
 ## True while a call is playing or waiting.
 func radio_busy() -> bool:
 	return _r_now != null or not _r_queue.is_empty()
@@ -1071,7 +1080,7 @@ func _music_tick(delta: float, now: float) -> void:
 	var duck := 0.0
 	if now < _m_sting_until:
 		duck = _m_sting_duck
-	if _r_now != null:
+	if _r_now != null or now < _m_talk_until:
 		duck = minf(duck, RADIO_DUCK_DB)
 	_m_duck += (duck - _m_duck) * (1.0 - exp(-delta / (0.12 if duck < _m_duck else 0.5)))
 	var mix := MUSIC.battle_mix(_m_int)
