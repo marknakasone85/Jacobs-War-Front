@@ -1,7 +1,7 @@
 # Sound credits
 
 Real recordings collected for **Hold the Line** (version 1.0) on 2026-12-24. Version 0.11.0 and earlier make every
-sound in code and use none of these. When a sound goes into the game, its trimmed copy goes in this folder.
+sound in code and use none of these. This folder holds the trimmed copies; `cuts.txt` says where each was cut from.
 
 Thank you to everybody who recorded these and gave them away.
 
@@ -26,10 +26,8 @@ Thank you to everybody who recorded these and gave them away.
 Sound from US military videos marked public domain on [DVIDS](https://www.dvidshub.net):
 
 - [Howitzers, several angles](https://www.dvidshub.net/video/846907/b-roll-m777a2-howitzer): video by Staff Sgt. Brandon Rickert
-- [Howitzers in Norway](https://www.dvidshub.net/video/742143/m777-howitzers-fire-norway): video by Sgt. Devin Andrews
 - [Rocket launchers in Estonia](https://www.dvidshub.net/video/909031/b-roll-himars-crews-launch-rockets-during-live-fire-exercise-estonia): video by Staff Sgt. Oscar Gollaz
 - [Multiple rocket launchers in Germany](https://www.dvidshub.net/video/903261/41st-field-artillery-brigade-live-fire-exercise-mlrs): video by Cpl. Ryan Parr
 - [Tanks in Finland](https://www.dvidshub.net/video/883259/m1a2-sepv3-abrams-main-battle-tank-live-fire-b-roll): video by Spc. Jacob Nunnenkamp
-- [Tank gunnery in Texas](https://www.dvidshub.net/video/1024016/2nd-battalion-5th-cavalry-regiment-tank-gunnery-b-roll): video by Staff Sgt. Richard Cole
 
 The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement.

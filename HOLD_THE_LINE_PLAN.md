@@ -27,7 +27,8 @@ Both games grew from the same code, so check every step against this table (the 
 | **Screen** | Big panels, markers and vehicle gauges | Clean: a compass, your squad, your ammo; help pops up when needed |
 | **Look and sound** | Bright and cartoon-evil | Moody weather and light, night, close gunfire echoing between walls, its own music and menu |
 
-Not in this game: goats, statues, evolution bars, hostage pens, or Goat War's menus, missions and level places.
+Not in this game: goats, statues, evolution bars, hostage pens, or Goat War's menus, missions and level places (only the
+Amazon is in both: the owner asked for it, with a completely different mission).
 
 ## Decided by the owner
 
@@ -47,13 +48,24 @@ Not in this game: goats, statues, evolution bars, hostage pens, or Goat War's me
 - Lots of enemy infantry to hit, and lots of things to blow up.
 - **Real radio communication, with real voices and sounds:** teammates say where the enemy is coming from and who is
   shooting. It has to be authentic, not "just kind of random sounds".
+- **The villain is a mastermind behind several dictators** (South America, Europe, Middle East, Africa, East Asia), so
+  it makes sense that the fight is everywhere. The intel slowly points to him. Beating a base ends in a big intel
+  capture.
+- **Squad:** random call signs with numbers ("Smokey-211", "Death Stalker 55"). Players can always choose their own
+  call sign; otherwise they're Player 1, 2, 3, 4.
+- **Blood stays:** "people need to bleed and be blown apart, don't want to sugar coat war."
+- A level on a jungle border in the Amazon where you also help the sloths. **An animal for each place** (sloth,
+  kangaroo, camel, polar bear...) that gets intel and delivers bombs as a saboteur.
 
 ## Suggested, still open to change
 
 - **Name:** keep "Jacob's War Front", add the subtitle "Hold the Line".
-- **Villain:** a made-up dictator (goats have their own game; no real country, leader or war). Jacob names him. His
-  secret lab woke the monsters, which ties Monster Defense into the story. Aliens: a twist near the end, or a sequel.
-- **The 12 places, names and missions** in the table below. None of them is in Goat War Front's 13 levels.
+- **Villain:** Magnus Scorn and his network, the Black Meridian. The five dictators are made up and rule made-up
+  countries. His secret lab makes the monsters, which ties Monster Defense into the story. Aliens: maybe a sequel.
+- **The story, the 12 levels, the animals, mission 1 and the radio calls:** `HOLD_THE_LINE_STORY.md`.
+- **Animals always get out alive:** they drop the bomb and leave, and the trigger stays locked until they're clear.
+- **A "Blood" switch in Settings** (on at first) and a line about it on the download page, because the game is public
+  and other parents may want it off.
 - **The big vehicle battles** leave this game, because Goat War Front still has them.
 - The numbers and rules in the sections below.
 
@@ -67,26 +79,12 @@ Not in this game: goats, statues, evolution bars, hostage pens, or Goat War's me
 
 Base weapons make every step easier. Only soldiers on foot can take a position or the headquarters.
 
-## The 12 levels (suggested)
+## The 12 levels
 
-| # | Level | Where | Weather and light | The mission | The big thing to blow up |
-|---|---|---|---|---|---|
-| 1 | Harbour at Dawn | a Greek island | Sunrise, calm sea | Land by boat, learn to aim and take cover, hold the harbour | The enemy's gunboats |
-| 2 | Rooftops | Lisbon | Bright midday | Clear steep streets building by building; your first scout drone | Ammo trucks and barricades |
-| 3 | Avalanche Station | the Swiss Alps | Snowfall | Climb to the radar station and shut it down | The radar dish, which sets off an avalanche |
-| 4 | Savanna Airfield | Kenya | Hot, dusty afternoon | Stop the helicopters; your first anti-air guns | Parked helicopters and fuel trucks |
-| 5 | Monsoon Bridge | a river town in Thailand | Heavy rain | Hold a bridge against wave after wave | The bridge itself, at the last moment |
-| 6 | **Lights Out** | a Norwegian fjord | **Night** | Sneak in, cut the power, raid the base in the dark | The power station's generators |
-| 7 | The Big Dig | a mine in Chile's Atacama desert | Red evening sun | Fight down into a giant open pit | The explosives store and the huge diggers |
-| 8 | Container Port | Sydney | Clear, windy | Close fighting between stacked containers; your first rocket launchers | Cranes and fuel tanks |
-| 9 | The Iron Train | the Canadian Rockies | Autumn, low fog | Ambush the dictator's armoured train | The train and the bridge under it |
-| 10 | The Monster Lab | a volcano in Iceland | Ash and lava glow | Find out where the monsters come from; one gets loose | The lab |
-| 11 | Everything He's Got | our own headquarters, on an Atlantic island | Storm at dusk | Your biggest blueprint: defend it against the whole army | His siege guns |
-| 12 | The Fortress | the dictator's mountain | Night turning to dawn | The final battle, with every weapon and trick | The fortress, from the gate to the top |
+They're in `HOLD_THE_LINE_STORY.md`, with the mission, the weather, the big explosion and the animal for each. Each level
+adds one new thing, so kids learn a step at a time.
 
-Each level adds one new thing, so kids learn a step at a time.
-
-## Night vision and thermal (level 6, and the start of level 12)
+## Night vision and thermal (level 11, and the start of level 12)
 
 One key (N is free) steps through: your own eyes, green night vision, thermal. Each is better at something:
 
@@ -105,8 +103,10 @@ One key (N is free) steps through: your own eyes, green night vision, thermal. E
   (to be tested: every computer has to stay smooth, the slower PCs too).
 - Easy to tell apart by shape: riflemen, machine gunners, snipers, rocket soldiers, shield carriers (get round the
   side), drone pilots, and officers who call in reinforcements until you stop them.
-- An idea: mix the dictator's robot soldiers in with his masked troops. Robots can fly apart in sparks and pieces,
-  which suits a kids' game with this many targets.
+- They bleed when they're hit, and big explosions blow people apart. Wounded teammates bleed and call for help, and
+  losing one is noticed on the radio: war costs something here.
+- Civilians are never targets and never hurt. They hide indoors or help you.
+- An idea: Scorn's robot soldiers join his masked troops in the later levels.
 
 ## The radio and the sounds
 
@@ -135,7 +135,8 @@ How it works (suggested):
 
 **Real sounds:** 0.11.0 makes every sound in code. Real recordings of gunfire, footsteps, explosions and radio static
 would sound more authentic. Only public-domain ones, listed in a credits file, the way Goat War Front did its goats.
-The owner approved the list (`SOUND_LIST.md`) on 2026-12-24.
+The owner approved the list (`SOUND_LIST.md`) on 2026-12-24;
+the cut sounds are in `sounds/`. Godot skips that folder until `sounds/.gdignore` is deleted, so 0.11 builds don't change.
 
 ## Things to blow up
 
@@ -220,6 +221,5 @@ The owner approved the list (`SOUND_LIST.md`) on 2026-12-24.
 
 ## To decide when we start
 
-- The villain's name and look (ask Jacob).
 - The subtitle.
 - How long setting up the blueprint may take in a Wi-Fi battle.

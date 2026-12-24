@@ -94,7 +94,10 @@ model for the Wi-Fi code).
 The owner wants this game redone as an **infantry** game (Goat War Front is the vehicle one): first person, urban
 combat, holding positions, a base you lay out on a blueprint (artillery, rocket launchers, drones, radar), a story
 campaign of 12 levels with cutscenes. The whole plan, what the owner decided and what's only suggested: `HOLD_THE_LINE_PLAN.md`.
-Don't start building until the owner says so (this Mac is busy with other work).
+Also ready: the story, 12 levels, mission 1 and radio calls (`HOLD_THE_LINE_STORY.md`), the first town as data and a
+map (`design/harbour_town.json`, checked and drawn by `tools/draw_town.py`), and real sounds (`sounds/`, cut by
+`tools/make_sounds.py`; see `SOUND_LIST.md`, `sounds/CREDITS.md`). The owner said to start building once Cryptid
+Forest's next release is out (after v0.15.1).
 
 ## Layout
 - `scripts/data/game_data.gd` (`GD`): every number: soldier classes, weapons (speed, drop, drag, damage,

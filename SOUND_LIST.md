@@ -1,8 +1,9 @@
 # Real sounds for Hold the Line
 
 Made 2026-12-24. **Status: approved by the owner and all downloaded the same day.** The originals are in
-`sound_originals/` (on this Mac only, not in GitHub): 398 files, 1 GB unpacked, and every one opens. Nobody has listened
-to them yet: check each sound by ear in the game before a release.
+`sound_originals/` (on this Mac only, not in GitHub): 398 files, 1 GB unpacked, and every one opens. `tools/make_sounds.py`
+cuts them into the short sounds in `sounds/`. Nobody has listened to them yet: check each sound by ear in the game
+before a release.
 
 Everything here is free, with no royalties, and may be used, changed and shared in a public game. "CC0" and "public
 domain" both mean the makers gave up their rights, so no credit is required. We credit them anyway in
@@ -79,8 +80,8 @@ everyone; downloading needs a free account.
 | [Tanks firing in Finland](https://www.dvidshub.net/video/883259/m1a2-sepv3-abrams-main-battle-tank-live-fire-b-roll) | 1:19 |
 | [Tank gunnery in Texas](https://www.dvidshub.net/video/1024016/2nd-battalion-5th-cavalry-regiment-tank-gunnery-b-roll) | 1:45 |
 
-- They're in `sound_originals/military/`. The two rocket videos have the cleanest separate launches. The Texas one is
-  quiet with almost no low sound, so it's the weakest.
+- They're in `sound_originals/military/`. The two rocket videos and the Finland tanks are clean. In the howitzer videos
+  soldiers shout right after most shots: four shots were usable. The Norway and Texas ones aren't used.
 - A look at the sound pictures (spectrograms) showed no sign of music. Listen before using: music may belong to
   someone else.
 - We use only the bangs and engines: no voices, faces, unit names or badges. DVIDS asks for a credit and this line,
