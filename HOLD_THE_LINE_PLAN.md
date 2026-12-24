@@ -45,6 +45,8 @@ Not in this game: goats, statues, evolution bars, hostage pens, or Goat War's me
 - The campaign has **12 levels** in very different places.
 - Maybe one level at night, with green night vision (light amplifying) and thermal, and a switch between the two.
 - Lots of enemy infantry to hit, and lots of things to blow up.
+- **Real radio communication, with real voices and sounds:** teammates say where the enemy is coming from and who is
+  shooting. It has to be authentic, not "just kind of random sounds".
 
 ## Suggested, still open to change
 
@@ -106,6 +108,35 @@ One key (N is free) steps through: your own eyes, green night vision, thermal. E
 - An idea: mix the dictator's robot soldiers in with his masked troops. Robots can fly apart in sparks and pieces,
   which suits a kids' game with this many targets.
 
+## The radio and the sounds
+
+**Every call tells you something true and useful:** who's talking, what they see, where, and how far.
+
+- "Viper: contact north! Four soldiers by the bakery, 80 meters!"
+- "Sniper, water tower! Stay off the main street!"
+- "Rook is hit, by the fountain! It's coming from the second floor!"
+- "They're going around us on the left!"
+- "Shells incoming! Get inside!"
+
+How it works (suggested):
+
+- Calls come only from what's really happening, checked again just before the voice speaks, so nobody reports an enemy
+  who's already gone.
+- Every building and street has a name, so a call can say "the bakery" instead of "ahead of you".
+- **You see it too:** the compass flashes in that direction and a marker shows for a few seconds. The words are on
+  screen as well.
+- **Being shot at:** a teammate names the shooter and the place ("Machine gun, hotel, top floor!").
+- **Different people:** headquarters, your squad leader, the spotter, the drone pilot and the artillery crew each have
+  their own voice and way of talking. HQ sums up the battle now and then.
+- **You can answer:** one key opens quick calls such as "Help me here!", "Attack with me!" and "Artillery on my mark!".
+  The squad answers and does it.
+- The computer's own voices speak, as in 0.11.0, now with radio static and clicks around them. The old made-up-words
+  voice isn't used in this game. A computer without English voices shows the words and plays the clicks.
+
+**Real sounds:** 0.11.0 makes every sound in code. Real recordings of gunfire, footsteps, explosions and radio static
+would sound more authentic. Only public-domain ones, listed in a credits file, the way Goat War Front did its goats.
+The owner approves the list before anything is downloaded; until then the sounds made in code stay in.
+
 ## Things to blow up
 
 - Fuel drums, fuel tanks, gas bottles, ammo stores, fuel trucks, parked vehicles, generators, radio towers, bridges,
@@ -159,6 +190,9 @@ One key (N is free) steps through: your own eyes, green night vision, thermal. E
 - **Soldiers** can walk, sprint and jump. There's no crouch, lean or taking cover yet.
 - **Buildings** have doors, windows and floors, but no stairs or ladders, so there's no way up from inside.
 - **Bots** can hold a post in a window. They don't seek cover, flank, or clear a building room by room.
+- **Radio:** real English voices since 0.11.0, with calls like "Enemy tank spotted ahead of you, 900 meters!". But
+  "Taking fire!" doesn't say from where or from whom, places have no names, and the voice has no radio static on it.
+  Goat War Front added compass directions and HQ reports, which is a good start to build on.
 - **Enemy numbers:** a battle is 16 against 16. A City Assault town has one to three defenders in each building.
 - **Explosives:** the bases have fuel tanks, but they're only scenery. Vehicles and town buildings can be destroyed.
 - **Night:** every map is in daylight, and there's no night vision or thermal.
@@ -168,7 +202,7 @@ One key (N is free) steps through: your own eyes, green night vision, thermal. E
 ## Build order (each step can be played before the next one starts)
 
 1. **One town where the soldier feels great:** first person, aiming, crouch and cover, stairs and fighting indoors,
-   smarter bots, more enemies, and drums and ammo stores that blow up. Jacob plays it, and we fix what isn't fun
+   smarter bots, more enemies, drums and ammo stores that blow up, and the new radio. Jacob plays it, and we fix what isn't fun
    before going on.
 2. **Bases:** artillery, rockets, capturing positions, taking the headquarters. First with a ready-made base, then
    with the blueprint.
@@ -187,5 +221,6 @@ One key (N is free) steps through: your own eyes, green night vision, thermal. E
 ## To decide when we start
 
 - The villain's name and look (ask Jacob).
+- Which real recordings to download.
 - The subtitle.
 - How long setting up the blueprint may take in a Wi-Fi battle.
