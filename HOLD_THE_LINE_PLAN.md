@@ -24,13 +24,16 @@ It has to be **fun to play** first. Everything else comes after that.
 - Cutscenes, many of them soldiers being delivered by vehicle, especially at the start of a mission.
 - Monster Hunt stays, as defending your base from monsters.
 - A battle starts with a blueprint of the base, where you place troops and weapon systems.
+- The campaign has **12 levels** in very different places.
+- Maybe one level at night, with green night vision (light amplifying) and thermal, and a switch between the two.
+- Lots of enemy infantry to hit, and lots of things to blow up.
 
 ## Suggested, still open to change
 
 - **Name:** keep "Jacob's War Front", add the subtitle "Hold the Line".
 - **Villain:** a made-up dictator (goats have their own game; no real country, leader or war). Jacob names him. His
   secret lab woke the monsters, which ties Monster Defense into the story. Aliens: a twist near the end, or a sequel.
-- **Campaign:** about 8 longer missions, in places Goat War Front's 13 levels don't use. The last is his fortress.
+- **The 12 places, names and missions** in the table below. None of them is in Goat War Front's 13 levels.
 - **The big vehicle battles** leave this game, because Goat War Front still has them.
 - The numbers and rules in the sections below.
 
@@ -43,6 +46,55 @@ It has to be **fun to play** first. Everything else comes after that.
 5. **Blow up their base guns** with satchel charges, then **take their headquarters** to win.
 
 Base weapons make every step easier. Only soldiers on foot can take a position or the headquarters.
+
+## The 12 levels (suggested)
+
+| # | Level | Where | Weather and light | The mission | The big thing to blow up |
+|---|---|---|---|---|---|
+| 1 | Harbour at Dawn | a Greek island | Sunrise, calm sea | Land by boat, learn to aim and take cover, hold the harbour | The enemy's gunboats |
+| 2 | Rooftops | Lisbon | Bright midday | Clear steep streets building by building; your first scout drone | Ammo trucks and barricades |
+| 3 | Avalanche Station | the Swiss Alps | Snowfall | Climb to the radar station and shut it down | The radar dish, which sets off an avalanche |
+| 4 | Savanna Airfield | Kenya | Hot, dusty afternoon | Stop the helicopters; your first anti-air guns | Parked helicopters and fuel trucks |
+| 5 | Monsoon Bridge | a river town in Thailand | Heavy rain | Hold a bridge against wave after wave | The bridge itself, at the last moment |
+| 6 | **Lights Out** | a Norwegian fjord | **Night** | Sneak in, cut the power, raid the base in the dark | The power station's generators |
+| 7 | The Big Dig | a mine in Chile's Atacama desert | Red evening sun | Fight down into a giant open pit | The explosives store and the huge diggers |
+| 8 | Container Port | Sydney | Clear, windy | Close fighting between stacked containers; your first rocket launchers | Cranes and fuel tanks |
+| 9 | The Iron Train | the Canadian Rockies | Autumn, low fog | Ambush the dictator's armoured train | The train and the bridge under it |
+| 10 | The Monster Lab | a volcano in Iceland | Ash and lava glow | Find out where the monsters come from; one gets loose | The lab |
+| 11 | Everything He's Got | our own headquarters, on an Atlantic island | Storm at dusk | Your biggest blueprint: defend it against the whole army | His siege guns |
+| 12 | The Fortress | the dictator's mountain | Night turning to dawn | The final battle, with every weapon and trick | The fortress, from the gate to the top |
+
+Each level adds one new thing, so kids learn a step at a time.
+
+## Night vision and thermal (level 6, and the start of level 12)
+
+One key (N is free) steps through: your own eyes, green night vision, thermal. Each is better at something:
+
+| | Good for | Not good for |
+|---|---|---|
+| **Green night vision** | The ground, walls, doors and signs; seeing where to go. Friends carry a blinking light that only shows here | Explosions and searchlights flare it white for a moment; smoke blocks it |
+| **Thermal** | People and engines glow white, even through smoke and bushes | The ground and doors are hard to make out; it can't see through window glass; it shows heat, not whose side someone is on |
+
+- FRIEND / ENEMY labels work in both, so nobody has to guess.
+- Blow up the generators and the base's lights go out: enemies see badly and use torches, and you see fine.
+- The screen says when to switch: "Smoke! Press N for thermal."
+
+## Enemies
+
+- Many more soldiers than now, arriving in waves. Aim for 100 or more in a mission and about 40 on the map at once
+  (to be tested: every computer has to stay smooth, the slower PCs too).
+- Easy to tell apart by shape: riflemen, machine gunners, snipers, rocket soldiers, shield carriers (get round the
+  side), drone pilots, and officers who call in reinforcements until you stop them.
+- An idea: mix the dictator's robot soldiers in with his masked troops. Robots can fly apart in sparks and pieces,
+  which suits a kids' game with this many targets.
+
+## Things to blow up
+
+- Fuel drums, fuel tanks, gas bottles, ammo stores, fuel trucks, parked vehicles, generators, radio towers, bridges,
+  bunkers, and walls you blast a new door through. Town buildings already crumble.
+- **Chain reactions:** one drum sets off the next, so a good shot clears a whole yard.
+- The same look for everything explosive (red with a flame mark), so kids learn what to shoot.
+- They hurt your own side too if you stand close, so there's a TOO CLOSE warning.
 
 ## The blueprint
 
@@ -89,18 +141,23 @@ Base weapons make every step easier. Only soldiers on foot can take a position o
 - **Soldiers** can walk, sprint and jump. There's no crouch, lean or taking cover yet.
 - **Buildings** have doors, windows and floors, but no stairs or ladders, so there's no way up from inside.
 - **Bots** can hold a post in a window. They don't seek cover, flank, or clear a building room by room.
+- **Enemy numbers:** a battle is 16 against 16. A City Assault town has one to three defenders in each building.
+- **Explosives:** the bases have fuel tanks, but they're only scenery. Vehicles and town buildings can be destroyed.
+- **Night:** every map is in daylight, and there's no night vision or thermal.
 - **New from scratch:** the blueprint, base weapons, drones, radar, headquarters, story and cutscenes.
 - New Wi-Fi messages mean a new `NET_VERSION`: every computer has to update to 1.0.
 
 ## Build order (each step can be played before the next one starts)
 
 1. **One town where the soldier feels great:** first person, aiming, crouch and cover, stairs and fighting indoors,
-   smarter bots. Jacob plays it, and we fix what isn't fun before going on.
+   smarter bots, more enemies, and drums and ammo stores that blow up. Jacob plays it, and we fix what isn't fun
+   before going on.
 2. **Bases:** artillery, rockets, capturing positions, taking the headquarters. First with a ready-made base, then
    with the blueprint.
-3. **Radar, drones,** and helicopters to shoot down.
+3. **Radar, drones,** helicopters to shoot down, and night vision and thermal.
 4. **Monster Defense.**
-5. **The story:** missions and cutscenes, made with the game's own models.
+5. **The story:** levels 1 to 3 with their cutscenes first, made with the game's own models. Then the other nine, a
+   few at a time.
 
 ## Rules to keep
 

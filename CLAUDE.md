@@ -93,7 +93,7 @@ model for the Wi-Fi code).
 ## Next: version 1.0, "Hold the Line" (planned 2026-12-24, not started)
 The owner wants this game redone as an **infantry** game (Goat War Front is the vehicle one): first person, urban
 combat, holding positions, a base you lay out on a blueprint (artillery, rocket launchers, drones, radar), a story
-campaign with cutscenes. The whole plan, what the owner decided and what's only suggested: `HOLD_THE_LINE_PLAN.md`.
+campaign of 12 levels with cutscenes. The whole plan, what the owner decided and what's only suggested: `HOLD_THE_LINE_PLAN.md`.
 Don't start building until the owner says so (this Mac is busy with other work).
 
 ## Layout
