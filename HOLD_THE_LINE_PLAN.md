@@ -135,7 +135,7 @@ How it works (suggested):
 
 **Real sounds:** 0.11.0 makes every sound in code. Real recordings of gunfire, footsteps, explosions and radio static
 would sound more authentic. Only public-domain ones, listed in a credits file, the way Goat War Front did its goats.
-The owner approves the list before anything is downloaded; until then the sounds made in code stay in.
+The owner approved the list (`SOUND_LIST.md`) on 2026-12-24.
 
 ## Things to blow up
 
@@ -221,6 +221,5 @@ The owner approves the list before anything is downloaded; until then the sounds
 ## To decide when we start
 
 - The villain's name and look (ask Jacob).
-- Which real recordings to download: the list to approve is `SOUND_LIST.md`.
 - The subtitle.
 - How long setting up the blueprint may take in a Wi-Fi battle.

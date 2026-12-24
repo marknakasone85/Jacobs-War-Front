@@ -1,6 +1,7 @@
-# Real sounds for Hold the Line: the list to approve
+# Real sounds for Hold the Line
 
-Made 2026-12-24. **Status: waiting for the owner's OK. Nothing on this list has been downloaded.**
+Made 2026-12-24. **Status: the owner said yes to all of it on 2026-12-24.** The originals go in `sound_originals/`
+(on this Mac only, not in GitHub).
 
 Everything here is free, with no royalties, and may be used, changed and shared in a public game. "CC0" and "public
 domain" both mean the makers gave up their rights, so no credit is required. We credit them anyway in
@@ -61,12 +62,31 @@ Also [42 snow and gravel steps](https://opengameart.org/content/42-snow-and-grav
 
 ## What's missing
 
-No good free recordings turned up for **artillery, rocket launchers, tank engines, or bullets whizzing past and
-bouncing off**. Those keep the sounds made in code, with the real bangs mixed in.
+No good free recordings turned up for **bullets whizzing past and bouncing off**, and none without an account for
+**artillery, rocket launchers and tanks** (section 7). Until there are some, those keep the sounds made in code, with
+the real bangs mixed in.
 
-A later option for artillery and rockets: the US military's media site has films marked public domain, such as
-[this rocket launcher one](https://www.dvidshub.net/video/695471/ts19-b-roll-himars). Downloading there needs an
-account, so the owner would have to do it.
+## 7. Artillery, rockets and tanks (the owner downloads these)
+
+From DVIDS, the US military's public media site. Each clip's page is marked PUBLIC DOMAIN. Watching is open to
+everyone; downloading needs a free account.
+
+| Clip | Length |
+|---|---|
+| [Howitzers firing, several angles](https://www.dvidshub.net/video/846907/b-roll-m777a2-howitzer) | 4:48 |
+| [Howitzers firing in Norway](https://www.dvidshub.net/video/742143/m777-howitzers-fire-norway) | 4:24 |
+| [Rocket launchers firing in Estonia](https://www.dvidshub.net/video/909031/b-roll-himars-crews-launch-rockets-during-live-fire-exercise-estonia) | 2:07 |
+| [Multiple rocket launchers firing in Germany](https://www.dvidshub.net/video/903261/41st-field-artillery-brigade-live-fire-exercise-mlrs) | 2:24 |
+| [Tanks firing in Finland](https://www.dvidshub.net/video/883259/m1a2-sepv3-abrams-main-battle-tank-live-fire-b-roll) | 1:19 |
+| [Tank gunnery in Texas](https://www.dvidshub.net/video/1024016/2nd-battalion-5th-cavalry-regiment-tank-gunnery-b-roll) | 1:45 |
+
+- Nobody has listened to them yet. Skip any with music on it: the music may belong to someone else.
+- Save them in `sound_originals/military/`.
+- We use only the bangs and engines: no voices, faces, unit names or badges. DVIDS asks for a credit and this line,
+  which go in the credits file: "The appearance of U.S. Department of War (DoW) visual information does not imply or
+  constitute DoW endorsement."
+- DVIDS's rules don't mention games, so this is our reading of "public domain", not a promise from them.
+- Not from YouTube: its rules don't allow downloading most videos, and the copies there often have music added.
 
 ## Left out on purpose
 
