@@ -11,6 +11,24 @@ the big weapons of a base they set up themselves.
 
 It has to be **fun to play** first. Everything else comes after that.
 
+## It must not feel like Goat War Front
+
+The owner, 2026-12-24: "goat front is good but this should not be the same feel as it. i like the plan we made".
+Both games grew from the same code, so check every step against this table (the owner's rule, our way of doing it):
+
+| | Goat War Front | Hold the Line |
+|---|---|---|
+| **You are** | In a vehicle, or seen from behind | A soldier, seen through your own eyes |
+| **Space** | Wide open country, long distances | Streets, rooms, stairs, trenches; most fights within 100 m |
+| **Rhythm** | Keep pushing, sector after sector | Set up, sneak or strike, dig in, hold on, strike back |
+| **Your route** | One line of sectors to their HQ | Radar, guns and headquarters in the order you choose |
+| **Before the fight** | Pick a vehicle and go | Plan your base on the blueprint |
+| **Tone** | Funny: goats, bleats, green glow | A serious adventure with heroes; tense, still fine for kids |
+| **Screen** | Big panels, markers and vehicle gauges | Clean: a compass, your squad, your ammo; help pops up when needed |
+| **Look and sound** | Bright and cartoon-evil | Moody weather and light, night, close gunfire echoing between walls, its own music and menu |
+
+Not in this game: goats, statues, evolution bars, hostage pens, or Goat War's menus, missions and level places.
+
 ## Decided by the owner
 
 - Infantry first: holding positions and urban combat, not crossing the whole battlefield.
