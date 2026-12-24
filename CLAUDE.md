@@ -90,6 +90,12 @@ model for the Wi-Fi code).
     (shots and explosions within 450 m, damage to you; decays), `Settings.music_volume` (Settings page and
     the Esc menu).
 
+## Next: version 1.0, "Hold the Line" (planned 2026-12-24, not started)
+The owner wants this game redone as an **infantry** game (Goat War Front is the vehicle one): first person, urban
+combat, holding positions, a base you lay out on a blueprint (artillery, rocket launchers, drones, radar), a story
+campaign with cutscenes. The whole plan, what the owner decided and what's only suggested: `HOLD_THE_LINE_PLAN.md`.
+Don't start building until the owner says so (this Mac is busy with other work).
+
 ## Layout
 - `scripts/data/game_data.gd` (`GD`): every number: soldier classes, weapons (speed, drop, drag, damage,
   penetration in mm, blast), vehicles (size, armour per face, wheels, turret, speeds, weapons per slot),
