@@ -56,6 +56,9 @@ Amazon is in both: the owner asked for it, with a completely different mission).
 - **Blood stays:** "people need to bleed and be blown apart, don't want to sugar coat war."
 - A level on a jungle border in the Amazon where you also help the sloths. **An animal for each place** (sloth,
   kangaroo, camel, polar bear...) that gets intel and delivers bombs as a saboteur.
+- **Animals always get out alive:** they drop the bomb and leave, and the trigger stays locked until they're clear.
+- **A "Blood" switch in Settings** (on at first) and a line about it on the download page, because the game is public
+  and other parents may want it off.
 
 ## Suggested, still open to change
 
@@ -63,9 +66,6 @@ Amazon is in both: the owner asked for it, with a completely different mission).
 - **Villain:** Magnus Scorn and his network, the Black Meridian. The five dictators are made up and rule made-up
   countries. His secret lab makes the monsters, which ties Monster Defense into the story. Aliens: maybe a sequel.
 - **The story, the 12 levels, the animals, mission 1 and the radio calls:** `HOLD_THE_LINE_STORY.md`.
-- **Animals always get out alive:** they drop the bomb and leave, and the trigger stays locked until they're clear.
-- **A "Blood" switch in Settings** (on at first) and a line about it on the download page, because the game is public
-  and other parents may want it off.
 - **The big vehicle battles** leave this game, because Goat War Front still has them.
 - The numbers and rules in the sections below.
 
