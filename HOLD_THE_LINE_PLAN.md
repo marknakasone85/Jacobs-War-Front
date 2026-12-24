@@ -221,6 +221,6 @@ The owner approves the list before anything is downloaded; until then the sounds
 ## To decide when we start
 
 - The villain's name and look (ask Jacob).
-- Which real recordings to download.
+- Which real recordings to download: the list to approve is `SOUND_LIST.md`.
 - The subtitle.
 - How long setting up the blueprint may take in a Wi-Fi battle.
