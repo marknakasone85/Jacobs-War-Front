@@ -676,8 +676,8 @@ func on_use(u: Dictionary) -> void:
 			_come(4, at(131, 160), at(131, 150), ["e_rifle"])
 
 
-func on_blast(p: Vector3, r: float, _who: Node) -> void:
-	if step < 6:
+func on_blast(p: Vector3, r: float, who: Node) -> void:
+	if step < 6 or who == null or int(who.team) != 1:
 		return
 	if _radar_up and p.distance_to(_radar()) < r:
 		_radar_up = false
@@ -717,7 +717,7 @@ func _fort_step(dt: float, me: Vector3) -> void:
 				q.y = level.ground_at(q.x, q.z)
 				strikes.append({"pos": q, "r": 6.5, "t": 3.2 + i * 0.7, "all": 3.2 + i * 0.7})
 			game.bank.play("big/howitzer", _battery(), 0.0)
-			game.calls.say(HQ, "Shells in the air! Get inside!", 4, "shells", 6.0, Vector3.INF, Callable(), 1.0)
+			game.calls.say(_who("sniper"), ["Shells in the air! Get inside!", "Incoming! Get indoors!", "Shells! Move, move!"][randi() % 3], 4, "shells", 24.0, Vector3.INF, Callable(), 1.0)
 			game.hud.tip("shells", "Red circles are where shells will land. Get out of them, or get indoors.", 8.0)
 			if _radar_up:
 				say("hq", "They can see you! Kill that radar or keep moving!", "o4", _radar(), 0.8)

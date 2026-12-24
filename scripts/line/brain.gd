@@ -47,6 +47,8 @@ var _stuck := 0.0
 var _last_pos := Vector3.ZERO
 var _look_at := Vector3.INF
 var _flank := Vector3.INF
+var _flank_until := 0.0
+var _stuck_n := 0
 var _side := 1.0
 var _wander_t := 0.0
 var _skill := 1.0                 # error multiplier of this one
@@ -189,7 +191,7 @@ func _think_enemy() -> void:
 		return
 	# somewhere to be
 	if tactic == "flank" and _flank != Vector3.INF:
-		if me.global_position.distance_to(_flank) < 1.6 or (sees and d < 16.0):
+		if me.global_position.distance_to(_flank) < 1.6 or (sees and d < 16.0) or game.clock > _flank_until:
 			_flank = Vector3.INF
 			tactic = ""
 			game.give_flank(me)
@@ -214,6 +216,7 @@ func _think_enemy() -> void:
 			var f: Vector3 = game.flank_point(me, known, _side)
 			if f != Vector3.INF:
 				_flank = f
+				_flank_until = game.clock + 15.0
 				tactic = "flank"
 				_go(f, true)
 				return
@@ -456,8 +459,16 @@ func _steer(dt: float) -> void:
 	if me.global_position.distance_to(_last_pos) > 0.35:
 		_stuck = 0.0
 		_last_pos = me.global_position
+		_stuck_n = maxi(0, _stuck_n - 1) if _rng.randf() < 0.2 else _stuck_n
 	elif _stuck > 1.1:
 		_stuck = 0.0
+		_stuck_n += 1
+		_flank = Vector3.INF
+		if tactic == "flank":
+			tactic = ""
+		if _stuck_n >= 5:
+			_stuck_n = 0
+			game.free_up(me)
 		c["jump"] = true
 		_path_t = -9.0
 		_path_to = Vector3.INF

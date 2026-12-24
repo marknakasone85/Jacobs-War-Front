@@ -381,6 +381,21 @@ func help_up(u: Node, hurt: Node, dt: float) -> void:
 			stats["revives"] += 1
 
 
+## Somebody who can't get anywhere is put back on the nearest walkable ground (when you're not looking, if possible).
+func free_up(u: Node) -> void:
+	_ray.from = cam.global_position
+	_ray.to = u.chest()
+	_ray.collision_mask = 1
+	_ray.exclude = []
+	if near_camera(u.global_position, 70.0) and cam.is_position_in_frustum(u.chest()) and get_world_3d().direct_space_state.intersect_ray(_ray).is_empty():
+		return
+	var to: Vector3 = me.global_position if me and u.team == 1 else mission.aim if mission.aim != Vector3.INF else Vector3.ZERO
+	var p: PackedVector3Array = level.path(u.global_position, to)
+	if p.size() > 2:
+		u.global_position = p[mini(2, p.size() - 1)] + Vector3(0, 0.15, 0)
+		u.velocity = Vector3.ZERO
+
+
 ## A squadmate far behind catches up where you can't see it happen.
 func sneak_up(u: Node) -> bool:
 	if me == null or not me.active() or auto and randf() < 0.0:
