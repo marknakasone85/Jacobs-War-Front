@@ -1,11 +1,12 @@
 # Real sounds for Hold the Line
 
-Made 2026-12-24. **Status: the owner said yes to all of it on 2026-12-24.** The originals go in `sound_originals/`
-(on this Mac only, not in GitHub).
+Made 2026-12-24. **Status: approved by the owner and all downloaded the same day.** The originals are in
+`sound_originals/` (on this Mac only, not in GitHub): 398 files, 1 GB unpacked, and every one opens. Nobody has listened
+to them yet: check each sound by ear in the game before a release.
 
 Everything here is free, with no royalties, and may be used, changed and shared in a public game. "CC0" and "public
 domain" both mean the makers gave up their rights, so no credit is required. We credit them anyway in
-`sounds/CREDITS.md`. Licenses were read on 2026-12-24 and get checked again when downloading.
+`sounds/CREDITS.md`. Licenses were read on 2026-12-24.
 
 ## 1. Guns
 
@@ -62,11 +63,9 @@ Also [42 snow and gravel steps](https://opengameart.org/content/42-snow-and-grav
 
 ## What's missing
 
-No good free recordings turned up for **bullets whizzing past and bouncing off**, and none without an account for
-**artillery, rocket launchers and tanks** (section 7). Until there are some, those keep the sounds made in code, with
-the real bangs mixed in.
+No good free recordings turned up for **bullets whizzing past and bouncing off**. Those keep the sounds made in code.
 
-## 7. Artillery, rockets and tanks (the owner downloads these)
+## 7. Artillery, rockets and tanks (downloaded with the owner's DVIDS account)
 
 From DVIDS, the US military's public media site. Each clip's page is marked PUBLIC DOMAIN. Watching is open to
 everyone; downloading needs a free account.
@@ -80,8 +79,10 @@ everyone; downloading needs a free account.
 | [Tanks firing in Finland](https://www.dvidshub.net/video/883259/m1a2-sepv3-abrams-main-battle-tank-live-fire-b-roll) | 1:19 |
 | [Tank gunnery in Texas](https://www.dvidshub.net/video/1024016/2nd-battalion-5th-cavalry-regiment-tank-gunnery-b-roll) | 1:45 |
 
-- Nobody has listened to them yet. Skip any with music on it: the music may belong to someone else.
-- Save them in `sound_originals/military/`.
+- They're in `sound_originals/military/`. The two rocket videos have the cleanest separate launches. The Texas one is
+  quiet with almost no low sound, so it's the weakest.
+- A look at the sound pictures (spectrograms) showed no sign of music. Listen before using: music may belong to
+  someone else.
 - We use only the bangs and engines: no voices, faces, unit names or badges. DVIDS asks for a credit and this line,
   which go in the credits file: "The appearance of U.S. Department of War (DoW) visual information does not imply or
   constitute DoW endorsement."
@@ -96,6 +97,4 @@ everyone; downloading needs a free account.
 
 ## Size
 
-The files with a known size add up to about 235 MB, nearly all of it the gun library. The 38 BigSoundBank clips come
-on top; their sizes weren't checked. Only the short pieces we use go in the game, trimmed and compressed, so the
-game's download should grow far less than that. The originals stay on the Mac and out of GitHub.
+Only the short pieces we use go in the game, trimmed and compressed, so its download should grow by far less than 1 GB.
