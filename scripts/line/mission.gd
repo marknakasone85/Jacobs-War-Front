@@ -1,0 +1,845 @@
+extends Node
+## Mission 1, Harbour at Dawn (HOLD_THE_LINE_STORY.md): ride in, the beach, the fish market, the lanes, hold the square,
+## Barnaby the donkey, the fort in any order, the safe, and out. It puts the enemies in, says what to do, and keeps the
+## checkpoints. Nobody loses: if you go down and nobody reaches you, you start again from the last checkpoint.
+
+const G := preload("res://scripts/line/guns.gd")
+const Animals := preload("res://scripts/battle/models_animal.gd")
+const HQ := "Home Plate"
+
+const RIDE := 21.0                # seconds the boat ride takes
+
+var game: Node
+var level: Node3D
+var plan: Dictionary
+var step := 0
+var title := ""                   # what to do, for the panel
+var hint := ""                    # how
+var aim := Vector3.INF            # where the marker points
+var progress := -1.0              # 0..1 for a bar, -1 = none
+var progress_text := ""
+var counter := ""                 # "4 enemies left"
+var done := false
+var strikes: Array = []           # shells on their way: {pos, r, t, all}
+
+var _check := Vector3.ZERO
+var _mine: Array = []             # enemies of this step
+var _t := 0.0
+var _phase := 0
+var _wave := 0
+var _hold := 0.0
+var _ride_t := 0.0
+var _boats: Array = []            # [node, from, to]
+var _seats := {}
+var _said := {}
+var _radar_up := true
+var _guns_up: Array = [true, true, true]
+var _gate_shut := true
+var _donkey: Node3D
+var _donkey_path := PackedVector3Array()
+var _donkey_i := 0
+var _donkey_state := "none"       # none waiting going back clear
+var _donkey_t := 0.0
+var _charges := false             # Barnaby's charges are at the gate
+var _shell_t := 14.0
+var _auto_t := 0.0
+var _end_t := 0.0
+var _intro := {}
+var _last_n := -1
+
+
+func setup(g: Node) -> void:
+	game = g
+	level = g.level
+	plan = JSON.parse_string(FileAccess.get_file_as_string(g.PLAN))
+	_check = at(20, 48)
+	for d in plan["drums"]:
+		game.shots.add_drum(at(float(d[0]), float(d[1])))
+	_make_us()
+	var from := int(Settings.arg("line-step", "0"))
+	if from > 0:
+		_skip_to(from)
+	else:
+		_start_ride()
+
+
+## A point of the plan (metres east and north) on the ground.
+func at(x: float, y: float) -> Vector3:
+	var gx := x - 130.0
+	var gz := 116.0 - y
+	return Vector3(gx, level.ground_at(gx, gz), gz)
+
+
+func checkpoint() -> Vector3:
+	return _check
+
+
+func _make_us() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var signs: Array = Profile.data.get("line_squad", [])
+	if signs.size() != 4:
+		signs = G.call_signs(4, rng)
+		Profile.data["line_squad"] = signs
+		if Profile.has_method("save"):
+			Profile.save()
+	var you := str(Profile.data.get("line_sign", ""))
+	if you == "":
+		you = "Player 1"
+	var p := _check
+	var m: Node = game.add_fighter(1, game.kit, you, p, 0.0)
+	game.take_over(m)
+	var kits := ["sniper", "medic", "engineer", "heavy"]
+	for i in 4:
+		var f: Node = game.add_fighter(1, kits[i], str(signs[i]), p + Vector3(-3.0 + i * 1.8, 0.2, 2.0), 0.0)
+		f.role = kits[i]
+		game.add_brain(f, "squad")
+
+
+func _who(role: String) -> String:
+	for s in game.squad():
+		if s.kit_id == role and s.active():
+			return s.call_sign
+	var any: Array = game.squad().filter(func(o): return o.active())
+	return any[0].call_sign if not any.is_empty() else HQ
+
+
+func say(role: String, text: String, key := "", at_pos := Vector3.INF, urge := 0.4) -> void:
+	if key != "":
+		if _said.has(key):
+			return
+		_said[key] = true
+	game.calls.say(HQ if role == "hq" else _who(role), text, 5, "", 0.0, at_pos, Callable(), urge)
+
+
+# ---------------------------------------------------------------- the ride in
+func _start_ride() -> void:
+	step = 0
+	game.playing = false
+	title = ""
+	var ends: Array = plan["boats"]
+	for i in 2:
+		var b := _boat()
+		game.add_child(b)
+		var to := Vector3(float(ends[i][0]) - 130.0 + 2.0, 0.05, 116.0 - float(ends[i][1]) - 3.0)
+		_boats.append([b, to + Vector3(26.0 + i * 5.0, 0, 128.0 + i * 9.0), to])
+	var all: Array = [game.me] + game.squad()
+	var seat := [Vector3(0.45, 0.35, 1.0), Vector3(-0.5, 0.35, -0.9), Vector3(0.5, 0.35, -0.2), Vector3(-0.45, 0.35, -1.0), Vector3(0.45, 0.35, 0.7)]
+	for i in all.size():
+		var u: Node = all[i]
+		u.set_physics_process(false)
+		_seats[u] = [0 if i < 3 else 1, seat[i]]
+	say("hq", "All call signs, this is Home Plate. The Regent took this island last night.", "r1")
+	say("hq", "The fishermen say his guns are up in the old fort. No guns, no Regent. Bring me that fort.", "r2")
+	say("medic", "Stay close, keep low, and nobody bleeds on my boots.", "r3")
+
+
+func _boat() -> Node3D:
+	var n := Node3D.new()
+	var rubber := StandardMaterial3D.new()
+	rubber.albedo_color = Color(0.13, 0.14, 0.15)
+	rubber.roughness = 0.7
+	var deck := StandardMaterial3D.new()
+	deck.albedo_color = Color(0.22, 0.23, 0.22)
+	for sx in [-1.0, 1.0]:
+		n.add_child(_part(_cap(0.27, 4.6), rubber, Vector3(sx * 0.85, 0.28, 0.2), Vector3(PI / 2, 0, 0)))
+		n.add_child(_part(_cap(0.27, 1.6), rubber, Vector3(sx * 0.45, 0.36, -2.25), Vector3(PI / 2, sx * 0.75, 0)))
+	var fl := BoxMesh.new()
+	fl.size = Vector3(1.5, 0.08, 4.3)
+	n.add_child(_part(fl, deck, Vector3(0, 0.2, 0.1), Vector3.ZERO))
+	var eng := BoxMesh.new()
+	eng.size = Vector3(0.36, 0.62, 0.42)
+	n.add_child(_part(eng, rubber, Vector3(0, 0.72, 2.35), Vector3(0.12, 0, 0)))
+	return n
+
+
+static func _cap(r: float, l: float) -> CapsuleMesh:
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = l
+	return c
+
+
+static func _part(m: Mesh, mat: Material, p: Vector3, r: Vector3) -> MeshInstance3D:
+	var i := MeshInstance3D.new()
+	i.mesh = m
+	i.material_override = mat
+	i.position = p
+	i.rotation = r
+	return i
+
+
+## True while the mission moves the camera.
+func camera(dt: float) -> bool:
+	if step != 0 or done:
+		return false
+	_ride_t += dt
+	var k := clampf(_ride_t / RIDE, 0.0, 1.0)
+	var e := 1.0 - pow(1.0 - k, 1.7)
+	for i in _boats.size():
+		var b: Node3D = _boats[i][0]
+		var a: Vector3 = _boats[i][1]
+		var z: Vector3 = _boats[i][2]
+		var p := a.lerp(z, e)
+		var sway := (1.0 - k * 0.7)
+		b.position = p + Vector3(0, sin(_ride_t * 1.9 + i) * 0.09 * sway, 0)
+		b.look_at(b.position + (z - a).normalized() * 10.0, Vector3.UP)
+		b.rotate_object_local(Vector3.RIGHT, (0.05 + sin(_ride_t * 2.3 + i * 2.0) * 0.022) * sway)
+		b.rotate_object_local(Vector3.BACK, sin(_ride_t * 1.4 + i) * 0.03 * sway)
+	for u in _seats:
+		var s: Array = _seats[u]
+		var bt: Node3D = _boats[int(s[0])][0]
+		u.global_position = bt.to_global(s[1])
+		u.rotation.y = bt.rotation.y
+		u.ctl["yaw"] = bt.rotation.y
+		u.crouch = 1.0
+		u._animate(dt)
+	var mine: Array = _seats[game.me]
+	var boat: Node3D = _boats[int(mine[0])][0]
+	var cam: Camera3D = game.cam
+	cam.global_position = boat.to_global((mine[1] as Vector3) + Vector3(0, 0.95, 0))
+	# you look where the mouse goes, starting towards the town
+	if _ride_t < 0.1:
+		game._yaw = boat.rotation.y
+	cam.rotation = Vector3(game._pitch, game._yaw, 0) + Vector3(boat.rotation.x, 0, boat.rotation.z) * 0.5
+	cam.fov = Settings.fov
+	if k >= 1.0:
+		_land()
+	return true
+
+
+func skip() -> void:
+	if step == 0 and _ride_t > 1.0:
+		_ride_t = RIDE
+
+
+func _land() -> void:
+	var i := 0
+	for u in _seats:
+		u.set_physics_process(true)
+		u.global_position = at(17.0 + i * 2.2, 47.0 + (i % 2) * 2.0) + Vector3(0, 0.15, 0)
+		u.velocity = Vector3.ZERO
+		i += 1
+	_seats.clear()
+	_begin(1)
+
+
+# ---------------------------------------------------------------- enemies
+func _put(kit: String, mode: String, p: Vector3, look := Vector3.ZERO) -> Node:
+	var yaw := atan2(-look.x, -look.z) if look.length() > 0.1 else randf() * TAU
+	var f: Node = game.add_fighter(0, kit, "", p, yaw)
+	var b = game.add_brain(f, mode)
+	b.post = p
+	b.post_look = look
+	_mine.append(f)
+	return f
+
+
+## `n` of a building's windows (or roof): the ones that look most towards `face`.
+func _posts(place: String, n: int, face: Vector3, kits: Array, kind := "") -> void:
+	var list: Array = level.posts.filter(func(q): return str(q["place"]) == place and (kind == "" or str(q["kind"]) == kind) and not _said.has(q["pos"]))
+	list.sort_custom(func(a, b): return _worth(a, face) > _worth(b, face))
+	for i in mini(n, list.size()):
+		var q: Dictionary = list[i]
+		_said[q["pos"]] = true
+		_put(str(kits[i % kits.size()]), "post", q["pos"], q["look"])
+	if list.size() < n:
+		var c := _centre(place)
+		for i in n - list.size():
+			_put(str(kits[i % kits.size()]), "guard", c + Vector3(randf_range(-2, 2), 0.1, randf_range(-2, 2)))
+
+
+func _worth(q: Dictionary, face: Vector3) -> float:
+	var to := (face - (q["pos"] as Vector3))
+	to.y = 0
+	return to.normalized().dot(q["look"]) + int(q["floor"]) * 0.25 + randf() * 0.15
+
+
+func _centre(place: String) -> Vector3:
+	for b in plan["buildings"] + plan["fort"]["buildings"]:
+		if str(b[0]) == place:
+			var x := float(b[1]) + float(b[3]) * 0.5
+			var y := float(b[2]) + float(b[4]) * 0.5
+			var p := at(x, y)
+			for pl in level.places:
+				if str(pl["name"]) == place:
+					p.y = (pl["box"] as AABB).position.y
+			return p
+	return _check
+
+
+func _come(n: int, from: Vector3, to: Vector3, kits: Array, spread := 3.5) -> void:
+	for i in n:
+		var p := from + Vector3(randf_range(-spread, spread), 0, randf_range(-spread, spread))
+		p.y = level.ground_at(p.x, p.z) + 0.05
+		var f := _put(str(kits[i % kits.size()]), "wave", p, to - from)
+		f.brain.goal = to
+		f.brain.alert(to)
+
+
+func _left() -> int:
+	_mine = _mine.filter(func(u): return is_instance_valid(u) and u.alive)
+	return _mine.size()
+
+
+func on_dead(_u: Node) -> void:
+	pass
+
+
+# ---------------------------------------------------------------- the steps
+func _begin(n: int) -> void:
+	step = n
+	_t = 0.0
+	_phase = 0
+	progress = -1.0
+	progress_text = ""
+	counter = ""
+	game.playing = true
+	print("STEP %d t=%.0f" % [n, game.clock])
+	match n:
+		1:
+			_check = at(20, 47)
+			title = "Take the beach"
+			hint = "Two guards by the boats. Q looks down the sights, click to fire. C crouches."
+			aim = at(36, 56)
+			for p in [[33, 52], [38, 56]]:
+				_put("e_rifle", "guard", at(p[0], p[1]), Vector3(1, 0, 0.3))
+			say("sniper", "Two guards, by the boats, %s. They haven't seen us." % game.calls.far_word(at(35, 54)), "b1", at(35, 54), 0.2)
+			game.hud.tip("move", "W A S D walks, the mouse looks round. Shift runs, C crouches.", 9.0)
+			game.hud.tip("sight", "Press Q (or right click) to look down the sights. Press it again to stop.", 9.0)
+		2:
+			_check = at(48, 56)
+			title = "Clear the fish market"
+			hint = "Stay behind things. Red drums blow up when you shoot them."
+			aim = _centre("Fish Market")
+			for p in [[66, 57], [74, 55], [84, 57], [95, 55]]:
+				_put("e_rifle", "guard", at(p[0], p[1]), Vector3(-1, 0, 0))
+			_posts("Fish Market", 2, at(56, 54), ["e_storm"])
+			_posts("Ice House", 1, at(56, 54), ["e_rifle"])
+			_posts("Net Loft", 2, at(66, 54), ["e_rifle", "e_mg"])
+			_put("e_rocket", "guard", at(88, 60), Vector3(-1, 0, 0))
+			say("engineer", "See the red drums? They don't like bullets.", "f1", at(78, 63.5))
+			game.hud.tip("cover", "Crouch behind a wall and nobody can hit you. Come up, shoot, go down again.", 9.0)
+			game.hud.tip("grenade", "F throws a grenade. Red DODGE! marks are theirs: run!", 8.0)
+		3:
+			_check = at(70, 60)
+			title = "Get to the square"
+			hint = "Stay off Main Street. Go through the houses: every door is open."
+			aim = at(131, 124)
+			_posts("Hotel Aegean", 2, at(125, 90), ["e_mg", "e_rifle"])
+			_posts("Bakery", 2, at(66, 84), ["e_rifle", "e_storm"])
+			_posts("Grocer", 2, at(80, 84), ["e_rifle"])
+			_posts("Barber", 1, at(92, 90), ["e_storm"])
+			_posts("School", 3, at(100, 90), ["e_rifle", "e_rifle", "e_sniper"])
+			_posts("Taverna", 2, at(105, 62), ["e_rifle", "e_storm"])
+			for p in [[70, 110], [84, 110], [100, 110], [112, 117], [122, 121], [138, 119]]:
+				_put(["e_rifle", "e_storm"][randi() % 2], "guard", at(p[0], p[1]), Vector3(0, 0, 1))
+			say("sniper", "Machine gun, Hotel Aegean, top floor! Get off Main Street!", "l1", _centre("Hotel Aegean") + Vector3(0, 9, 0), 0.9)
+			say("engineer", "Bakery has a back door. Nobody guards a bakery.", "l2", _centre("Bakery"))
+			game.hud.tip("squad", "T talks to your squad: help me, hold this spot, attack with me.", 8.0)
+		4:
+			_check = at(120, 114)
+			title = "Take the square"
+			hint = "Get to the fountain and clear everybody out."
+			aim = at(131, 128)
+			_hold = 0.0
+			_wave = 0
+		5:
+			_check = at(56, 146)
+			title = "Find the donkey at the stables"
+			hint = "A fisherman's donkey, Barnaby, knows the old steps to the fort's back gate."
+			aim = at(38, 167)
+			for p in [[46, 170], [62, 170], [30, 172]]:
+				_put("e_rifle", "guard", at(p[0], p[1]), Vector3(0, 0, 1))
+			_posts("Tall House", 2, at(50, 150), ["e_sniper", "e_rifle"], "roof")
+			_posts("Stables", 1, at(50, 146), ["e_storm"])
+			_put_donkey()
+			say("hq", "Good work. The front gate is a killing ground. There's another way in: old steps, west side.", "d1")
+		6:
+			_check = at(60, 204)
+			title = "Take the fort"
+			hint = "In any order: the radar, the guns, or straight for the headquarters."
+			for p in [[92, 192], [103, 194], [98, 206], [112, 197], [122, 192], [136, 192]]:
+				_put(["e_rifle", "e_storm"][randi() % 2], "guard", at(p[0], p[1]), Vector3(-1, 0, 0.4))
+			_posts("Headquarters", 6, at(110, 200), ["e_rifle", "e_mg", "e_sniper", "e_rifle", "e_storm", "e_rocket"])
+			_posts("Barracks", 3, at(150, 195), ["e_rifle", "e_storm"])
+			_put("e_mg", "guard", at(131, 188), Vector3(-1, 0, 0))
+			for p in [[216, 200], [226, 200], [222, 210]]:
+				_put("e_rifle", "guard", at(p[0], p[1]), Vector3(-1, 0, 1))
+			_task_uses()
+			say("hq", "You're in! Radar, guns, headquarters. Your call which one first.", "o1")
+		7:
+			title = "Crack the safe"
+			hint = "Hold E at the safe. Your squad keeps them off you."
+			aim = _safe()
+			_check = _centre("Headquarters") + Vector3(0, 0.2, 0)
+			game.uses.append({"id": "safe", "pos": _safe(), "r": 2.4, "text": "Hold E: crack the safe", "secs": 10.0})
+			say("engineer", "There's the safe. Ten seconds. Keep them off me. Keep them off you, I mean.", "s1", _safe())
+	_last_n = -1
+
+
+func _skip_to(n: int) -> void:
+	_radar_up = true
+	for u in [game.me] + game.squad():
+		u.set_physics_process(true)
+	if n >= 6:
+		level.open_gate("back_gate")
+		_gate_shut = false
+	_begin(clampi(n, 1, 7))
+	var i := 0
+	for u in [game.me] + game.squad():
+		u.global_position = _check + Vector3((i % 3) * 1.3 - 1.3, 0.2, (i / 3) * 1.4)
+		i += 1
+
+
+func _physics_process(dt: float) -> void:
+	if step == 0 or done:
+		if done:
+			_end_t += dt
+		return
+	_t += dt
+	_strike(dt)
+	_walk_donkey(dt)
+	if game.me.downed and game.me.bleed <= 0.0:
+		give_up()
+	var n := _left()
+	var me: Vector3 = game.me.global_position
+	match step:
+		1:
+			if _phase == 0 and (_mine.any(func(u): return u.brain.awake) or n < 2 or _t > 40.0):
+				_phase = 1
+				_come(4, _centre("Boat Shed"), at(24, 50), ["e_rifle", "e_storm"], 2.5)
+				say("heavy", "Well, now they've seen us!", "b2", _centre("Boat Shed"), 0.8)
+			elif _phase == 1:
+				aim = _nearest_foe(at(36, 56))
+				if n == 0:
+					say("hq", "Beach is yours. Fish market next, along the quay.", "b3")
+					_begin(2)
+		2:
+			aim = _nearest_foe(_centre("Fish Market"))
+			if n <= 1:
+				say("sniper", "Market's clear.", "f2")
+				_begin(3)
+		3:
+			var sq := at(131, 126)
+			var inside: int = _mine.filter(func(u): return u.global_position.distance_to(me) < 40.0).size()
+			counter = "%d m to the square" % int(me.distance_to(sq))
+			if me.distance_to(sq) < 17.0:
+				say("medic", "That's the square!", "l3", sq)
+				_begin(4)
+			var _u := inside
+		4:
+			_square(dt, me)
+		5:
+			_donkey_step(me)
+		6:
+			_fort_step(dt, me)
+		7:
+			_safe_step(dt, me)
+	if step in [1, 2, 7] and _left() != _last_n:
+		_last_n = _left()
+		counter = "%d enem%s left" % [_last_n, "y" if _last_n == 1 else "ies"] if _last_n > 0 else ""
+
+
+func _nearest_foe(fallback: Vector3) -> Vector3:
+	var best := fallback
+	var bd := 1e9
+	for u in _mine:
+		if is_instance_valid(u) and u.alive:
+			var d: float = u.global_position.distance_to(game.me.global_position)
+			if d < bd:
+				bd = d
+				best = u.global_position + Vector3(0, 1.0, 0)
+	return best
+
+
+# ---- 4: the square
+func _square(dt: float, me: Vector3) -> void:
+	var c := at(131, 128)
+	var near: int = game.foes().filter(func(u): return u.global_position.distance_to(c) < 17.0).size()
+	var ours: bool = game.fighters.any(func(u): return u.team == 1 and u.active() and u.global_position.distance_to(c) < 15.0)
+	match _phase:
+		0:
+			if near == 0 and me.distance_to(c) < 15.0:
+				_hold += dt
+			progress = clampf(_hold / 5.0, 0.0, 1.0)
+			progress_text = "Taking the square" if near == 0 else "%d enem%s still here" % [near, "y" if near == 1 else "ies"]
+			if _hold >= 5.0:
+				_phase = 1
+				_t = 0.0
+				_check = at(124, 118)
+				title = "Hold the square"
+				hint = "Get behind the sandbags. They come from the north, the east, and over the roofs in the west."
+				say("hq", "They want that square back. Company's coming from the north and the east. Dig in.", "q1", at(131, 160), 0.7)
+				game.hud.tip("hold", "Stay near the fountain. If they push you all out of the square, they take it back.", 9.0)
+		1:
+			progress = clampf(_t / 24.0, 0.0, 1.0)
+			progress_text = "They're coming"
+			if _t > 24.0:
+				_phase = 2
+				_wave = 1
+				_send_wave()
+		2:
+			var n := _left()
+			counter = "Wave %d of 3: %d left" % [_wave, n]
+			if near > 0 and not ours:
+				_hold = maxf(0.0, _hold - dt * 0.45)
+			else:
+				_hold = minf(5.0, _hold + dt)
+			progress = _hold / 5.0
+			progress_text = "The square is ours" if ours else "They're taking it!"
+			aim = c
+			if _hold <= 0.0:
+				say("medic", "We've lost the square! Fall back to the school!", "", at(118, 100), 0.9)
+				_phase = 0
+				title = "Take the square back"
+				hint = "Clear everybody out from round the fountain."
+				_hold = 0.0
+				return
+			if n <= (1 if _wave < 3 else 0):
+				if _wave < 3:
+					_wave += 1
+					_t = 0.0
+					_phase = 3
+					say("heavy", ["", "", "That's one lot. Reload!", "One more. Here comes the big one."][_wave], "q_w%d" % _wave)
+				else:
+					say("hq", "The square is ours! Dig in, fishermen are on their way up to help you hold it.", "q9")
+					_begin(5)
+		3:
+			progress = clampf(_t / 13.0, 0.0, 1.0)
+			progress_text = "Next wave"
+			counter = "Reload. Get your people up"
+			if _t > 13.0:
+				_phase = 2
+				_send_wave()
+
+
+func _send_wave() -> void:
+	var c := at(131, 130)
+	var kits := ["e_rifle", "e_storm", "e_rifle", "e_rifle"]
+	match _wave:
+		1:
+			_come(6, at(131, 176), c, kits)
+			_come(4, at(226, 146), c, kits)
+			say("sniper", "Here they come! North, down Main Street!", "w1", at(131, 165), 0.9)
+		2:
+			_come(6, at(226, 146), c, kits)
+			_come(6, at(40, 138), c, ["e_storm", "e_rifle", "e_storm"])
+			_posts("Red House", 1, c, ["e_sniper"], "roof")
+			say("heavy", "They're coming from the west! Clock tower side!", "w2", at(98, 128), 0.9)
+		3:
+			_come(6, at(131, 176), c, ["e_rifle", "e_mg", "e_storm"])
+			_come(4, at(226, 146), c, ["e_rocket", "e_rifle"])
+			_come(4, at(40, 138), c, ["e_storm"])
+			say("sniper", "All of them, all sides! Rocket launchers in the east!", "w3", at(190, 146), 1.0)
+
+
+# ---- 5: Barnaby
+func _put_donkey() -> void:
+	if _donkey:
+		return
+	_donkey = Animals.build("donkey", 1)
+	game.add_child(_donkey)
+	_donkey.global_position = at(33, 167)
+	_donkey.rotation.y = -PI / 2
+	_donkey_state = "waiting"
+	for sx in [-1.0, 1.0]:
+		var bag := BoxMesh.new()
+		bag.size = Vector3(0.2, 0.34, 0.46)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.3, 0.25, 0.16)
+		_donkey.add_child(_part(bag, mat, Vector3(sx * 0.33, 0.92, 0.0), Vector3.ZERO))
+
+
+func _donkey_step(me: Vector3) -> void:
+	match _phase:
+		0:
+			counter = "%d m to the stables" % int(me.distance_to(aim))
+			if me.distance_to(_donkey.global_position) < 9.0:
+				_phase = 1
+				title = "Send Barnaby up the steps"
+				hint = "Press G. He carries two charges to the gate and comes back."
+				counter = ""
+				say("engineer", "I'm trusting a donkey with my best explosives. Write that down.", "d2", _donkey.global_position)
+				game.hud.tip("animal", "Press G to send Barnaby. Nobody shoots a donkey.", 9.0)
+		2:
+			counter = "Barnaby is on his way" if _donkey_state == "going" else "Wait until he's clear"
+			if _donkey_state == "clear":
+				_phase = 3
+				title = "Blow the gate"
+				hint = "Barnaby is safe. Press B."
+				counter = ""
+				aim = at(80, 206)
+				say("engineer", "Barnaby's clear! Light it up!", "d3", at(80, 206), 0.9)
+				game.hud.tip("boom", "Press B to set off the charges.", 8.0)
+
+
+func on_animal_key() -> void:
+	if step == 5 and _phase == 1 and _donkey_state == "waiting":
+		_phase = 2
+		_donkey_state = "going"
+		_donkey_i = 0
+		_donkey_path = PackedVector3Array()
+		for q in plan["streets"]:
+			if str(q["name"]) == "Donkey Steps":
+				for p in q["pts"]:
+					_donkey_path.append(at(float(p[0]), float(p[1])))
+		say("medic", "Barnaby's going in. Nobody shoot the donkey!", "d4", _donkey.global_position)
+		aim = at(80, 206)
+
+
+func _walk_donkey(dt: float) -> void:
+	if _donkey == null:
+		return
+	_donkey_t += dt
+	var speed := 0.0
+	if _donkey_state == "going" or _donkey_state == "back":
+		var to: Vector3 = _donkey_path[_donkey_i]
+		var d := to - _donkey.global_position
+		d.y = 0.0
+		if d.length() < 0.6:
+			_donkey_i += 1 if _donkey_state == "going" else -1
+			if _donkey_i >= _donkey_path.size():
+				_charges = true
+				_donkey_state = "back"
+				_donkey_i = _donkey_path.size() - 2
+			elif _donkey_i < 1 or (_donkey_state == "back" and _donkey.global_position.distance_to(at(80, 206)) > 26.0):
+				_donkey_state = "clear"
+		else:
+			speed = 3.1
+			var step_v := d.normalized() * speed * dt
+			_donkey.global_position += step_v
+			var y: float = level.ground_at(_donkey.global_position.x, _donkey.global_position.z)
+			_donkey.global_position.y = lerpf(_donkey.global_position.y, y, minf(1.0, dt * 10.0))
+			_donkey.rotation.y = lerp_angle(_donkey.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 6.0))
+	Animals.animate(_donkey, {"speed": speed}, dt)
+
+
+## B: Barnaby's charges, once he's clear. Your own packs go off from game.gd.
+func blow_gate() -> bool:
+	if not _charges or not _gate_shut or _donkey_state != "clear":
+		return false
+	_gate_shut = false
+	_charges = false
+	var g := at(80, 206) + Vector3(0, 0.6, 0)
+	game.shots.explode(g, 500.0, 8.0, game.me, 1, true)
+	level.open_gate("back_gate")
+	say("sniper", "Whoa! There goes the gate!", "d5", g, 0.9)
+	_begin(6)
+	return true
+
+
+# ---- 6: the fort
+func _task_uses() -> void:
+	game.uses.append({"id": "radar", "pos": _radar(), "r": 3.4, "text": "Hold E: put a bomb pack on the radar", "secs": 2.5})
+	game.uses.append({"id": "guns", "pos": _battery(), "r": 4.0, "text": "Hold E: put a bomb pack in the gun battery", "secs": 2.5})
+
+
+func _radar() -> Vector3:
+	var r: Array = plan["radar"]["at"]
+	return at(float(r[0]), float(r[1]) - 2.6)
+
+
+func _battery() -> Vector3:
+	return at(102, 197)
+
+
+func _safe() -> Vector3:
+	var s = level.spots.get("safe", null)
+	if s is Vector3:
+		return s
+	var q: Array = plan["fort"]["safe"]
+	return at(float(q[0]), float(q[1]))
+
+
+func on_use(u: Dictionary) -> void:
+	match str(u["id"]):
+		"radar", "guns":
+			game.uses.erase(u)
+			var pack: Dictionary = game.shots.plant(game.me, u["pos"], Vector3.UP)
+			pack["task"] = u["id"]
+			game.hud.tip("packs", "Get well back, then press B.", 7.0)
+			say("engineer", "Pack's on. Get back and light it up!", "o_%s" % u["id"], u["pos"], 0.7)
+		"safe":
+			game.uses.erase(u)
+			_phase = 2
+			_t = 0.0
+			game.bank.play("door/metal_open", _safe(), 4.0)
+			say("medic", "Got something. HQ, you'll want to see this.", "s2")
+			say("hq", "Read me the stamp on that file.", "s3")
+			say("medic", "A black circle, with a line through it.", "s4")
+			say("hq", "That's not the Regent's. Who else is in this war? Get that file down to the boats!", "s5", at(20, 47), 0.7)
+			title = "Get the file to the boats"
+			hint = "Down through the town, back to the beach. Don't stop to fight."
+			aim = at(22, 47)
+			_come(8, at(150, 188), _safe(), ["e_storm", "e_rifle"])
+			_come(4, at(131, 160), at(131, 150), ["e_rifle"])
+
+
+func on_blast(p: Vector3, r: float, _who: Node) -> void:
+	if step < 6:
+		return
+	if _radar_up and p.distance_to(_radar()) < r:
+		_radar_up = false
+		game.uses = game.uses.filter(func(u): return u["id"] != "radar")
+		if game.fx:
+			game.fx.wreck_fire(_radar(), 2.0, 60.0)
+		say("hq", "Their radar's dark. They're shooting blind.", "o2", _radar())
+	for i in 3:
+		var g: Array = plan["fort"]["guns"][i]
+		if _guns_up[i] and p.distance_to(at(float(g[0]), float(g[1]))) < r + 1.5:
+			_guns_up[i] = false
+			if game.fx:
+				game.fx.wreck_fire(at(float(g[0]), float(g[1])), 1.6, 60.0)
+	if not _guns_up.has(true) and not _said.has("o3"):
+		game.uses = game.uses.filter(func(u): return u["id"] != "guns")
+		say("hq", "The guns are gone! That's what we came for. Now the man who gave the orders.", "o3")
+
+
+func _fort_step(dt: float, me: Vector3) -> void:
+	var rows := []
+	rows.append(("[x] " if not _radar_up else "[ ] ") + "Radar")
+	rows.append(("[x] " if not _guns_up.has(true) else "[ ] ") + "Guns")
+	rows.append("[ ] Headquarters")
+	counter = "   ".join(rows)
+	var hq := _centre("Headquarters")
+	aim = hq + Vector3(0, 1.5, 0)
+	if _guns_up.has(true) and me.distance_to(_battery()) < me.distance_to(hq):
+		aim = _battery() + Vector3(0, 1.2, 0)
+	# while the guns stand they shell you in the open; with the radar gone they mostly miss
+	if _guns_up.has(true) and level.floor_of(me) < 0:
+		_shell_t -= dt
+		if _shell_t <= 0.0:
+			_shell_t = randf_range(17.0, 26.0)
+			var miss := 4.5 if _radar_up else 16.0
+			for i in 3:
+				var q := me + Vector3(randf_range(-miss, miss), 0, randf_range(-miss, miss))
+				q.y = level.ground_at(q.x, q.z)
+				strikes.append({"pos": q, "r": 6.5, "t": 3.2 + i * 0.7, "all": 3.2 + i * 0.7})
+			game.bank.play("big/howitzer", _battery(), 0.0)
+			game.calls.say(HQ, "Shells in the air! Get inside!", 4, "shells", 6.0, Vector3.INF, Callable(), 1.0)
+			game.hud.tip("shells", "Red circles are where shells will land. Get out of them, or get indoors.", 8.0)
+			if _radar_up:
+				say("hq", "They can see you! Kill that radar or keep moving!", "o4", _radar(), 0.8)
+	if level.place_name(me) == "Headquarters" and level.floor_of(me) >= 0:
+		_begin(7)
+
+
+func _strike(dt: float) -> void:
+	for s in strikes.duplicate():
+		s["t"] = float(s["t"]) - dt
+		if float(s["t"]) <= 0.0:
+			strikes.erase(s)
+			game.shots.explode(s["pos"] + Vector3(0, 0.2, 0), 170.0, float(s["r"]), null, 0)
+
+
+# ---- 7: the safe, and out
+func _safe_step(_dt: float, me: Vector3) -> void:
+	if _phase == 0:
+		if game.use_t > 1.0:
+			_phase = 1
+			_come(6, at(136, 190), _safe(), ["e_storm", "e_rifle", "e_storm"])
+			say("heavy", "They're coming up the stairs!", "s6", Vector3.INF, 1.0)
+	elif _phase == 2:
+		counter = "%d m to the boats" % int(me.distance_to(aim))
+		if me.distance_to(at(22, 47)) < 9.0:
+			_finish()
+
+
+func _finish() -> void:
+	done = true
+	game.playing = false
+	title = ""
+	hint = ""
+	counter = ""
+	aim = Vector3.INF
+	print("MISSION DONE t=%.0f %s" % [game.clock, str(game.stats)])
+	Sfx.music_sting("victory")
+	Profile.data["line_level1"] = true
+	if Profile.has_method("save"):
+		Profile.save()
+	game.hud.show_end()
+
+
+# ---------------------------------------------------------------- checkpoints
+func give_up() -> void:
+	if not game.me.downed:
+		return
+	var i := 0
+	for u in [game.me] + game.squad():
+		if u.downed:
+			u.get_up(1.0)
+		u.hp = u.max_hp
+		u.grenades = maxi(u.grenades, 2)
+		u.global_position = _check + Vector3((i % 3) * 1.2 - 1.2, 0.25, (i / 3) * 1.3)
+		u.velocity = Vector3.ZERO
+		if u.brain:
+			u.brain.helping = null
+			u.brain._leave_cover()
+		i += 1
+	_replace_lost()
+	game.hud.fade()
+	# whoever was chasing you loses you for a moment
+	for u in game.foes():
+		if u.brain and u.brain.mode != "wave":
+			u.brain.sees = false
+			u.brain.target = null
+			u.brain.seen_t = -99.0
+	if step == 4 and _phase == 2:
+		for u in _mine:
+			if is_instance_valid(u) and u.alive and u.global_position.distance_to(at(131, 128)) < 25.0:
+				u.take_hit(9999.0, u.global_position, 0, u.chest(), "retreat")
+		_hold = 5.0
+
+
+## A squadmate who was lost is replaced at the next checkpoint: the same job, a new call sign.
+func _replace_lost() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for k in ["sniper", "medic", "engineer", "heavy"]:
+		if not game.squad().any(func(s): return s.kit_id == k):
+			var f: Node = game.add_fighter(1, k, str(G.call_signs(1, rng)[0]), _check + Vector3(1.0, 0.2, 1.5), 0.0)
+			f.role = k
+			game.add_brain(f, "squad")
+
+
+# ---------------------------------------------------------------- the test player's plans
+func auto_goal() -> Vector3:
+	match step:
+		1, 2:
+			return _ground(_nearest_foe(aim))
+		3:
+			return at(131, 122)
+		4:
+			return at(131, 123) if _phase == 0 else at(127, 119)
+		5:
+			return at(34, 164) if _phase < 3 else at(40, 175)
+		6:
+			if _guns_up.has(true) and game.shots.packs_of(game.me).is_empty():
+				return _battery()
+			if not game.shots.packs_of(game.me).is_empty():
+				return at(130, 200)
+			return _centre("Headquarters")
+		7:
+			return _safe() if _phase < 2 else at(22, 47)
+	return Vector3.INF
+
+
+func _ground(p: Vector3) -> Vector3:
+	return p - Vector3(0, 1.0, 0)
+
+
+func auto_keys() -> void:
+	_auto_t += 1.0 / 60.0
+	if _auto_t < 1.0:
+		return
+	_auto_t = 0.0
+	if step == 5 and _phase == 1:
+		on_animal_key()
+	if step == 5 and _phase == 3:
+		blow_gate()
+	var packs: Array = game.shots.packs_of(game.me)
+	if not packs.is_empty() and game.me.global_position.distance_to(packs[0]["pos"]) > 11.0:
+		game.shots.set_off(game.me)
+	if game.me.downed and game.me.bleed < 8.0:
+		give_up()

@@ -12,6 +12,7 @@ var quality := 2          # 0 low, 1 high, 2 ultra
 var fov := 70.0
 var show_help := true     # the controls bar and tips (H hides them)
 var radio_english := true # the radio speaks real English with the computer's own voices (when it has some)
+var blood := true         # Hold the Line: people bleed (Settings page switch)
 var args := {}
 
 
@@ -92,6 +93,11 @@ const BINDINGS := {
 	"deploy": {"keys": [KEY_ENTER, KEY_KP_ENTER]},
 	"help": {"keys": [KEY_H]},
 	"unstuck": {"keys": [KEY_U]},
+	# Hold the Line (on foot)
+	"crouch": {"keys": [KEY_C, KEY_CTRL], "joy": [JOY_BUTTON_RIGHT_STICK]},     # a press switches it: nothing to hold down
+	"grenade": {"keys": [KEY_F], "joy": [JOY_BUTTON_B]},
+	"animal": {"keys": [KEY_G], "joy": [JOY_BUTTON_DPAD_LEFT]},
+	"answer": {"keys": [KEY_T], "joy": [JOY_BUTTON_DPAD_RIGHT]},
 }
 
 
@@ -142,6 +148,7 @@ func _load() -> void:
 	fov = float(c.get_value("video", "fov", fov))
 	show_help = bool(c.get_value("controls", "show_help", show_help))
 	radio_english = bool(c.get_value("audio", "radio_english", radio_english))
+	blood = bool(c.get_value("game", "blood", blood))
 
 
 func save() -> void:
@@ -154,6 +161,7 @@ func save() -> void:
 	c.set_value("video", "fov", fov)
 	c.set_value("controls", "show_help", show_help)
 	c.set_value("audio", "radio_english", radio_english)
+	c.set_value("game", "blood", blood)
 	c.save(SAVE_PATH)
 
 

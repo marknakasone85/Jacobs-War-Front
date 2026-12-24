@@ -21,7 +21,9 @@ func _ready() -> void:
 func defaults() -> Dictionary:
 	return {"name": "Soldier", "coins": 300, "upgrades": {}, "campaign": 0, "class": "assault", "vehicle": "mbt",
 		"kills": 0, "deaths": 0, "wins": 0, "battles": 0, "champion": false,
-		"monsters": 0, "monster_hunter": false}
+		"monsters": 0, "monster_hunter": false,
+		# Hold the Line (scripts/line/)
+		"line_difficulty": "normal", "line_kit": "rifleman", "line_squad": [], "line_sign": "", "line_level1": false}
 
 
 func load_profile() -> void:

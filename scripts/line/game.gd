@@ -1,0 +1,774 @@
+extends Node3D
+## Hold the Line: the scene root. Builds the town, puts the soldiers in, runs your controls and camera, and answers the
+## questions brains ask (who can I see, where's cover, may I shoot now). mission.gd decides what happens.
+##
+## Test flags (after --): --line-auto (a brain plays your soldier), --line-step=N (start at mission step N), --probe (a status
+## line every 5 s), --exit-after=S, --difficulty=, --kit=, --stub (a plain stand-in town), --line-shots=<dir> --shot-every=S.
+
+const G := preload("res://scripts/line/guns.gd")
+const Fighter := preload("res://scripts/line/fighter.gd")
+const Brain := preload("res://scripts/line/brain.gd")
+const Shots := preload("res://scripts/line/shots.gd")
+const Bank := preload("res://scripts/line/bank.gd")
+const Mission := preload("res://scripts/line/mission.gd")
+const Hud := preload("res://scripts/line/hud.gd")
+const Calls := preload("res://scripts/line/calls.gd")
+const LEVEL := "res://scripts/line/level.gd"
+const STUB := "res://scripts/line/level_stub.gd"
+const VIEW := "res://scripts/line/viewmodel.gd"
+const PLAN := "res://design/harbour_town.json"
+
+var level: Node3D
+var shots: Node3D
+var bank: Node
+var fx: Node3D
+var mission: Node
+var hud: CanvasLayer
+var calls: Node
+var cam: Camera3D
+var view: Node3D                    # your hands and gun
+var fighters: Array = []
+var me: Node = null
+var clock := 0.0
+var level_data: Dictionary = {}
+var difficulty := "normal"
+var kit := "rifleman"
+var auto := false                   # a brain plays your soldier (tests)
+var playing := false                # false while the ride-in, the end or the start screen is on
+var stuck_count := 0
+var stats := {"kills": 0, "heads": 0, "downs": 0, "shots": 0, "hits": 0, "revives": 0, "drums": 0}
+var sight_on := false
+var uses: Array = []                # things you can hold E on: {id, pos, r, text, secs, who_can}
+var use_now: Dictionary = {}
+var use_t := 0.0
+
+var _next_uid := 1
+var _yaw := 0.0
+var _pitch := 0.0
+var _kick := Vector2.ZERO
+var _kick_v := Vector2.ZERO
+var _shake := 0.0
+var _look_d := Vector2.ZERO
+var _crouch_on := false
+var _want_slot := 0
+var _air := false
+var _tokens: Array = []             # [shooter, until]
+var _flankers := {}
+var _throw_t := 0.0
+var _covers := {}                   # cell -> [cover]
+var _taken := {}                    # cover pos -> true
+var _ray := PhysicsRayQueryParameters3D.new()
+var _probe_t := 0.0
+var _heat := 0.0
+var _music_t := 0.0
+var _place_t := 0.0
+var _place_i := 0
+var _shot_t := 0.0
+var _shot_n := 0
+var _down_cam := 0.0
+var _auto_brain = null
+var _seen_shots := 0
+
+
+func _ready() -> void:
+	difficulty = Settings.arg("difficulty", str(Profile.data.get("line_difficulty", "normal")))
+	if not G.LEVELS.has(difficulty):
+		difficulty = "normal"
+	level_data = G.LEVELS[difficulty]
+	kit = Settings.arg("kit", str(Profile.data.get("line_kit", "rifleman")))
+	if not G.KIT.has(kit) or kit.begins_with("e_"):
+		kit = "rifleman"
+	auto = Settings.has_arg("line-auto")
+	bank = Bank.new()
+	bank.name = "Bank"
+	add_child(bank)
+	var t0 := Time.get_ticks_msec()
+	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PLAN))
+	var path := STUB if Settings.has_arg("stub") or not ResourceLoader.exists(LEVEL) else LEVEL
+	level = (load(path) as GDScript).new()
+	level.name = "Level"
+	add_child(level)
+	if level.has_method("light"):
+		level.light(Settings.quality)
+	level.build(plan, Settings.quality)
+	print("LINE town built in %d ms: %d places, %d posts, %d covers" % [Time.get_ticks_msec() - t0, level.places.size(), level.posts.size(), level.covers.size()])
+	for c in level.covers:
+		var k := _cell(c["pos"])
+		if not _covers.has(k):
+			_covers[k] = []
+		_covers[k].append(c)
+	if not Settings.has_arg("no-fx") and DisplayServer.get_name() != "headless":
+		fx = (load("res://scripts/battle/effects.gd") as GDScript).new()
+		add_child(fx)
+		fx.biome = "island"
+	shots = Shots.new()
+	shots.name = "Shots"
+	add_child(shots)
+	shots.setup(self)
+	cam = Camera3D.new()
+	cam.near = 0.05
+	cam.far = 4000.0
+	cam.fov = Settings.fov
+	add_child(cam)
+	cam.current = true
+	if ResourceLoader.exists(VIEW):
+		var vs := load(VIEW) as GDScript
+		if vs and vs.can_instantiate():
+			view = vs.new()
+			cam.add_child(view)
+			view.setup("blue")
+	calls = Calls.new()
+	calls.name = "Calls"
+	add_child(calls)
+	calls.setup(self)
+	hud = Hud.new()
+	add_child(hud)
+	hud.setup(self)
+	mission = Mission.new()
+	mission.name = "Mission"
+	add_child(mission)
+	mission.setup(self)
+	if Sfx.has_method("music_play"):
+		Sfx.music_play("battle")
+
+
+# ---------------------------------------------------------------- people
+func add_fighter(team: int, kit_name: String, sign_name: String, at: Vector3, yaw := 0.0) -> Node:
+	var f := Fighter.new()
+	f.setup(self, _next_uid, team, kit_name, sign_name)
+	_next_uid += 1
+	add_child(f)
+	f.global_position = at + Vector3(0, 0.05, 0)
+	f.ctl["yaw"] = yaw
+	f.rotation.y = yaw
+	fighters.append(f)
+	return f
+
+
+func add_brain(f: Node, mode: String) -> Object:
+	var b := Brain.new()
+	b.setup(self, f, mode)
+	f.brain = b
+	return b
+
+
+func take_over(f: Node) -> void:
+	me = f
+	f.is_player = true
+	_yaw = float(f.ctl["yaw"])
+	if f.model:
+		f.model.visible = false
+	if auto:
+		_auto_brain = add_brain(f, "auto")
+		f.brain = null
+	on_my_weapon()
+	if DisplayServer.get_name() != "headless" and not auto:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func enemies_of(u: Node) -> Array:
+	var p: Vector3 = u.global_position
+	var out := fighters.filter(func(o): return o.team != u.team and o.alive and not o.downed)
+	out.sort_custom(func(a, b): return p.distance_squared_to(a.global_position) < p.distance_squared_to(b.global_position))
+	return out
+
+
+func squad() -> Array:
+	return fighters.filter(func(o): return o.team == 1 and o != me and o.alive)
+
+
+func foes(alive_only := true) -> Array:
+	return fighters.filter(func(o): return o.team == 0 and (o.alive or not alive_only))
+
+
+func can_see(a: Node, b: Node) -> bool:
+	_ray.from = a.eye()
+	_ray.collision_mask = 1
+	_ray.exclude = []
+	var space := get_world_3d().direct_space_state
+	_ray.to = b.chest()
+	if space.intersect_ray(_ray).is_empty():
+		return true
+	_ray.to = b.eye()
+	return space.intersect_ray(_ray).is_empty()
+
+
+func ground_under(p: Vector3) -> Dictionary:
+	_ray.from = p + Vector3(0, 0.5, 0)
+	_ray.to = p - Vector3(0, 3.0, 0)
+	_ray.collision_mask = 1
+	_ray.exclude = []
+	var h := get_world_3d().direct_space_state.intersect_ray(_ray)
+	if h.is_empty():
+		return {}
+	h["surface"] = str((h["collider"] as Object).get_meta("surface", "stone"))
+	return h
+
+
+## Something loud: Scorn's soldiers within `r` turn towards it. Walls dull it.
+func noise(p: Vector3, r: float, who: Node) -> void:
+	_heat = minf(1.0, _heat + r / 1800.0)
+	if who != null and int(who.team) == 0:
+		return
+	for u in fighters:
+		if u.team != 0 or not u.active() or u.brain == null:
+			continue
+		var d: float = u.global_position.distance_to(p)
+		if d < r * (1.0 if r > 50.0 else 0.8):
+			var off := clampf(d * 0.12, 0.0, 9.0)
+			u.brain.alert(p + Vector3(randf_range(-off, off), 0, randf_range(-off, off)))
+
+
+func near_camera(p: Vector3, d: float) -> bool:
+	return cam.global_position.distance_squared_to(p) < d * d
+
+
+func far_from_people(p: Vector3) -> bool:
+	return me == null or me.global_position.distance_to(p) > 35.0
+
+
+func my_muzzle() -> Node3D:
+	return view.muzzle() if view else null
+
+
+func is_protected(u: Node) -> bool:
+	return u.team == 1 and not playing
+
+
+func out_of_world(u: Node) -> void:
+	if u.is_player or u.team == 1:
+		u.global_position = mission.checkpoint() + Vector3(0, 0.2, 0)
+		u.velocity = Vector3.ZERO
+	else:
+		u.take_hit(9999.0, u.global_position, 0, u.chest(), "fall")
+
+
+# ---------------------------------------------------------------- answers for the brains
+## Not everybody at once: only a few of them may shoot at a person at the same time.
+func may_shoot(u: Node, target: Node) -> bool:
+	if target == null or not target.is_player or u.team == 1:
+		return true
+	_tokens = _tokens.filter(func(t): return float(t[1]) > clock and is_instance_valid(t[0]))
+	for t in _tokens:
+		if t[0] == u:
+			t[1] = clock + 1.4
+			return true
+	if _tokens.size() >= {"easy": 2, "normal": 3, "hard": 5}[difficulty]:
+		return false
+	_tokens.append([u, clock + 1.4])
+	return true
+
+
+func done_shooting(u: Node) -> void:
+	for t in _tokens:
+		if t[0] == u:
+			t[1] = minf(float(t[1]), clock + 0.25)
+
+
+func may_throw(_u: Node) -> bool:
+	if clock < _throw_t:
+		return false
+	_throw_t = clock + {"easy": 22.0, "normal": 13.0, "hard": 8.0}[difficulty]
+	return true
+
+
+func take_flank(u: Node) -> bool:
+	for k in _flankers.keys():
+		if clock > float(_flankers[k]) or not is_instance_valid(k) or not k.active():
+			_flankers.erase(k)
+	if _flankers.size() >= 3 or _flankers.has(u) or randf() > (0.3 if u.kit_id == "e_storm" else 0.12):
+		return false
+	_flankers[u] = clock + 16.0
+	return true
+
+
+func give_flank(u: Node) -> void:
+	_flankers.erase(u)
+
+
+func flank_point(u: Node, about: Vector3, side: float) -> Vector3:
+	var from: Vector3 = u.global_position - about
+	from.y = 0.0
+	if from.length() < 1.0:
+		return Vector3.INF
+	for tries in 4:
+		var a := deg_to_rad(randf_range(65.0, 125.0)) * (side if tries < 2 else -side)
+		var p := about + from.normalized().rotated(Vector3.UP, a) * randf_range(9.0, 16.0)
+		p.y = level.ground_at(p.x, p.z)
+		var path: PackedVector3Array = level.path(u.global_position, p)
+		if path.size() > 1 and path[-1].distance_to(p) < 3.0:
+			calls.on_flank(u, p)
+			return path[-1]
+	return Vector3.INF
+
+
+static func _cell(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x / 8.0), floori(p.z / 8.0))
+
+
+## The best place near `u` where a wall stands between it and `threat`. With `towards`, one that gets it closer.
+func pick_cover(u: Node, threat: Vector3, reach: float, towards := Vector3.INF) -> Dictionary:
+	var from: Vector3 = u.global_position
+	var c := _cell(from)
+	var n := ceili(reach / 8.0)
+	var list := []
+	for x in range(c.x - n, c.x + n + 1):
+		for z in range(c.y - n, c.y + n + 1):
+			for k in _covers.get(Vector2i(x, z), []):
+				var p: Vector3 = k["pos"]
+				var d := p.distance_to(from)
+				if d > reach or absf(p.y - from.y) > 3.4 or _taken.has(p):
+					continue
+				var to := threat - p
+				to.y = 0.0
+				var far := to.length()
+				if far < 5.0 or (to / far).dot(k["normal"]) < 0.4:
+					continue
+				var score := d + (3.0 if bool(k["high"]) else 0.0) + randf() * 2.0
+				if towards != Vector3.INF:
+					var gain := from.distance_to(towards) - p.distance_to(towards)
+					if gain < 3.0:
+						continue
+					score -= gain * 0.8
+				list.append([score, k])
+	list.sort_custom(func(a, b): return a[0] < b[0])
+	var space := get_world_3d().direct_space_state
+	for i in mini(4, list.size()):
+		var k: Dictionary = list[i][1]
+		_ray.from = (k["pos"] as Vector3) + Vector3(0, 0.6, 0)
+		_ray.to = threat + Vector3(0, 1.3, 0)
+		_ray.collision_mask = 1
+		_ray.exclude = []
+		if not space.intersect_ray(_ray).is_empty():
+			_taken[k["pos"]] = true
+			return k
+	return {}
+
+
+func free_cover(k: Dictionary) -> void:
+	_taken.erase(k["pos"])
+
+
+## Who should this squadmate pick up? You first; the medic if they can, otherwise the nearest.
+func who_to_help(u: Node) -> Node:
+	var best: Node = null
+	for o in fighters:
+		if o.team != 1 or not o.downed or not o.alive or o == u:
+			continue
+		var helper: Node = null
+		var hk := 1e9
+		for s in fighters:
+			if s.team != 1 or s == o or s.is_player and not auto or not s.active():
+				continue
+			var k: float = s.global_position.distance_to(o.global_position) * (0.45 if s.kit_id == "medic" else 1.0)
+			if k < hk:
+				hk = k
+				helper = s
+		if helper == u and (best == null or o.is_player):
+			best = o
+	return best
+
+
+func help_up(u: Node, hurt: Node, dt: float) -> void:
+	var need := G.REVIVE * (0.5 if u.kit_id == "medic" else 1.0)
+	hurt.set_meta("help", float(hurt.get_meta("help", 0.0)) + dt)
+	hurt.bleed = maxf(hurt.bleed, 5.0)
+	if float(hurt.get_meta("help", 0.0)) >= need:
+		hurt.set_meta("help", 0.0)
+		hurt.get_up()
+		calls.on_revived(u, hurt)
+		if u == me:
+			stats["revives"] += 1
+
+
+## A squadmate far behind catches up where you can't see it happen.
+func sneak_up(u: Node) -> bool:
+	if me == null or not me.active() or auto and randf() < 0.0:
+		return false
+	var back := Vector3(sin(_yaw), 0, cos(_yaw))
+	for a in [0.0, 0.5, -0.5]:
+		var p: Vector3 = me.global_position + back.rotated(Vector3.UP, a) * randf_range(9.0, 13.0)
+		p.y = level.ground_at(p.x, p.z) if level.floor_of(me.global_position) < 0 else me.global_position.y
+		var path: PackedVector3Array = level.path(p, me.global_position)
+		if path.size() < 2 or path[0].distance_to(p) > 2.5:
+			continue
+		_ray.from = cam.global_position
+		_ray.to = path[0] + Vector3(0, 1.2, 0)
+		_ray.collision_mask = 1
+		if get_world_3d().direct_space_state.intersect_ray(_ray).is_empty() and cam.is_position_in_frustum(_ray.to):
+			continue
+		u.global_position = path[0] + Vector3(0, 0.1, 0)
+		u.velocity = Vector3.ZERO
+		return true
+	return false
+
+
+# ---------------------------------------------------------------- news
+func on_hurt(u: Node, dmg: float, from: Vector3, shooter: int, how: String, _at: Vector3) -> void:
+	if u.brain:
+		u.brain.alert(from, how != "blast")
+	if u.is_player:
+		hud.on_hurt(from, dmg)
+		_shake = minf(1.0, _shake + dmg * 0.012)
+	var s := by_uid(shooter)
+	if s and s.is_player and u.team == 0:
+		stats["hits"] += 1
+		hud.on_hit(how == "head", u.hp <= 0.0)
+	calls.on_hurt(u, from, s)
+
+
+func on_dead(u: Node, how: String) -> void:
+	var s := by_uid(u.last_shooter)
+	shots.pool_under(u.global_position, 1.5)
+	if u.brain:
+		u.brain._leave_cover()
+	if s and s.is_player and u.team == 0:
+		stats["kills"] += 1
+		if how == "head":
+			stats["heads"] += 1
+	calls.on_dead(u, s, how)
+	mission.on_dead(u)
+	hud.on_dead(u, s, how)
+	_tidy.call_deferred()
+
+
+## Bodies stay for the eye, but the lists only hold the living and the recent.
+func _tidy() -> void:
+	var bodies := fighters.filter(func(o): return not o.alive)
+	while bodies.size() > 26:
+		var b: Node = bodies.pop_front()
+		fighters.erase(b)
+		b.queue_free()
+
+
+func on_down(u: Node) -> void:
+	shots.pool_under(u.global_position, 1.1)
+	u.set_meta("help", 0.0)
+	if u.is_player:
+		stats["downs"] += 1
+		sight_on = false
+		_crouch_on = false
+	calls.on_down(u)
+
+
+func on_up(u: Node) -> void:
+	if u.is_player:
+		_crouch_on = false
+
+
+func by_uid(id: int) -> Node:
+	for u in fighters:
+		if u.uid == id:
+			return u
+	return null
+
+
+func on_awake(u: Node) -> void:
+	# one shouts, the ones close by know
+	for o in fighters:
+		if o.team == 0 and o != u and o.active() and o.brain and not o.brain.awake and o.global_position.distance_to(u.global_position) < 16.0:
+			o.brain.alert(u.brain.known if u.brain.known != Vector3.INF else u.global_position)
+	calls.on_awake(u)
+
+
+func on_reload(u: Node) -> void:
+	calls.on_reload(u)
+
+
+func on_grenade(u: Node) -> void:
+	calls.on_grenade(u)
+
+
+func on_shot_at(u: Node) -> void:
+	calls.on_shot_at(u)
+
+
+func on_blast(p: Vector3, r: float, who: Node) -> void:
+	mission.on_blast(p, r, who)
+
+
+func on_drum(p: Vector3, who: Node) -> void:
+	if who and who.is_player:
+		stats["drums"] += 1
+	calls.on_drum(p)
+
+
+func on_wall_broken(p: Vector3, _who: Node) -> void:
+	hud.tip("wall", "You blew a hole in the wall. A new way in!", 6.0)
+	calls.on_wall(p)
+
+
+func shake(p: Vector3, r: float) -> void:
+	var d := cam.global_position.distance_to(p)
+	_shake = minf(1.2, _shake + clampf(r * 1.6 / maxf(3.0, d), 0.0, 1.0) * 0.7)
+
+
+# ---------------------------------------------------------------- your hands
+func on_my_weapon() -> void:
+	sight_on = false
+	if view and me:
+		view.show_weapon(str(me.gun()["id"]))
+	if hud and me:
+		hud.on_weapon()
+
+
+func on_my_reload(secs: float, empty: bool) -> void:
+	if view:
+		view.reload(secs, empty)
+	var id := str(me.gun()["id"])
+	var key: String = {"shotgun": "reload/shotgun", "pistol": "reload/pistol", "smg": "reload/rifle_b"}.get(id, "reload/rifle")
+	bank.play_flat(key, 2.0, 0.8 if id == "mg" else 1.0)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if me == null or auto:
+		return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var k: float = Settings.mouse_sensitivity / maxf(1.0, _zoom_now())
+		var d: Vector2 = e.relative * k
+		_yaw = wrapf(_yaw - d.x, -PI, PI)
+		_pitch = clampf(_pitch - d.y * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.45)
+		_look_d += e.relative
+	elif e.is_action_pressed("menu"):
+		hud.toggle_pause()
+	elif e.is_action_pressed("zoom"):
+		sight_on = not sight_on
+	elif e.is_action_pressed("crouch"):
+		_crouch_on = not _crouch_on
+	elif e.is_action_pressed("weapon_next") or e.is_action_pressed("weapon_prev"):
+		_want_slot = posmod(_want_slot + 1, me.guns.size())
+	elif e.is_action_pressed("weapon1"):
+		_want_slot = 0
+	elif e.is_action_pressed("weapon2"):
+		_want_slot = mini(1, me.guns.size() - 1)
+	elif e.is_action_pressed("help"):
+		Settings.show_help = not Settings.show_help
+		Settings.save()
+	elif e.is_action_pressed("boom"):
+		if not mission.blow_gate() and shots.set_off(me) > 0:
+			calls.on_boom()
+	elif e.is_action_pressed("answer"):
+		hud.toggle_answers()
+	elif e.is_action_pressed("animal"):
+		mission.on_animal_key()
+	elif e.is_action_pressed("unstuck"):
+		me.global_position = mission.checkpoint() + Vector3(0, 0.2, 0)
+	elif e.is_action_pressed("up") and me.downed:
+		mission.give_up()
+	elif e.is_action_pressed("up") and mission.step == 0:
+		mission.skip()
+
+
+func _zoom_now() -> float:
+	if me == null:
+		return 1.0
+	var z: float = view.sight_zoom() if view else 1.4
+	return lerpf(1.0, z, smoothstep(0.0, 1.0, me.ads))
+
+
+func _controls(dt: float) -> void:
+	var c: Dictionary = me.ctl
+	if auto:
+		_auto_step(dt)
+		_yaw = float(c["yaw"])
+		_pitch = float(c["pitch"])
+		return
+	var on: bool = playing and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	# a controller's right stick
+	for pad in Input.get_connected_joypads():
+		var s := Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
+		if s.length() > 0.14:
+			var k := 2.7 * dt * s.length() / maxf(1.0, _zoom_now())
+			_yaw = wrapf(_yaw - s.x * k, -PI, PI)
+			_pitch = clampf(_pitch - s.y * k * 0.7 * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.45)
+			on = playing and not get_tree().paused
+		break
+	c["yaw"] = _yaw + deg_to_rad(_kick.y)
+	c["pitch"] = clampf(_pitch + deg_to_rad(_kick.x), -1.5, 1.5)
+	if not on:
+		c["move"] = Vector2.ZERO
+		c["fire"] = false
+		return
+	c["move"] = Vector2(Input.get_axis("left", "right"), Input.get_axis("back", "forward"))
+	c["sprint"] = Input.is_action_pressed("sprint")
+	if c["sprint"] and c["move"].y > 0.4:
+		_crouch_on = false
+		sight_on = false
+	if Input.is_action_just_pressed("up") and _crouch_on:
+		_crouch_on = false
+	else:
+		c["jump"] = Input.is_action_pressed("up")
+	c["crouch"] = _crouch_on
+	c["ads"] = sight_on
+	c["fire"] = Input.is_action_pressed("fire")
+	c["reload"] = Input.is_action_just_pressed("reload")
+	c["grenade"] = Input.is_action_pressed("grenade")
+	if Input.is_action_just_pressed("grenade") and me.grenades > 0 and view:
+		view.throw_grenade()
+	c["slot"] = _want_slot
+	_use(dt, Input.is_action_pressed("use"))
+
+
+## Hold E: help somebody up, crack the safe, plant a bomb...
+func _use(dt: float, held: bool) -> void:
+	var best := {}
+	var bd := 1e9
+	for o in fighters:
+		if o.team == 1 and o != me and o.downed and o.alive:
+			var d: float = o.global_position.distance_to(me.global_position)
+			if d < 2.2 and d < bd:
+				bd = d
+				best = {"id": "help", "who": o, "pos": o.global_position, "text": "Hold E: get %s back up" % o.call_sign, "secs": G.REVIVE * (0.5 if me.kit_id == "medic" else 1.0)}
+	if best.is_empty():
+		for u in uses:
+			var d2: float = (u["pos"] as Vector3).distance_to(me.global_position + Vector3(0, 0.8, 0))
+			if d2 < float(u["r"]) and d2 < bd:
+				bd = d2
+				best = u
+	if best.get("id", "") != use_now.get("id", "") or best.get("who") != use_now.get("who"):
+		use_t = 0.0
+	use_now = best
+	if best.is_empty() or not held:
+		use_t = maxf(0.0, use_t - dt * 2.0)
+		return
+	use_t += dt
+	me.ctl["fire"] = false
+	if best["id"] == "help":
+		best["who"].bleed = maxf(best["who"].bleed, 5.0)
+	if use_t >= float(best["secs"]):
+		use_t = 0.0
+		if best["id"] == "help":
+			best["who"].get_up()
+			stats["revives"] += 1
+			calls.on_revived(me, best["who"])
+		else:
+			mission.on_use(best)
+
+
+# ---------------------------------------------------------------- the test player
+func _auto_step(dt: float) -> void:
+	var b = _auto_brain
+	if not me.active():
+		return
+	b._t -= dt
+	if b._t <= 0.0:
+		b._t = 0.25
+		b._watch()
+		var goal: Vector3 = mission.auto_goal()
+		me.ctl["ads"] = b.sees
+		me.ctl["jump"] = false
+		me.ctl["reload"] = int(me.gun()["ammo"]) < 8 and not b.sees
+		me.ctl["crouch"] = b.sees and me.global_position.distance_to(b.known) > 9.0
+		if b.sees and me.global_position.distance_to(b.known) < 60.0:
+			b._stop()
+		elif goal != Vector3.INF:
+			if me.global_position.distance_to(goal) > 1.0:
+				b._go(goal, me.global_position.distance_to(goal) > 12.0 and _heat < 0.4)
+			else:
+				b._stop()
+	b._steer(dt)
+	b._aim(dt)
+	# E on whatever is there
+	for u in uses:
+		if (u["pos"] as Vector3).distance_to(me.global_position + Vector3(0, 0.8, 0)) < float(u["r"]) and not b.sees:
+			use_t += dt
+			if use_t >= float(u["secs"]):
+				use_t = 0.0
+				mission.on_use(u)
+			break
+	mission.auto_keys()
+
+
+# ---------------------------------------------------------------- every step
+func _physics_process(dt: float) -> void:
+	clock += dt
+	_heat = maxf(0.0, _heat - dt * 0.11)
+	if me:
+		_controls(dt)
+		_kick_v += me.kick * 9.0
+		me.kick = Vector2.ZERO
+		# your health comes back when nobody has hit you for a while
+		if me.active() and clock - me.last_hit_t > float(level_data["heal"]) and me.hp < me.max_hp:
+			me.hp = minf(me.max_hp, me.hp + 22.0 * dt)
+	for u in fighters:
+		if u.brain and playing:
+			u.brain.step(dt)
+		elif u.brain:
+			u.ctl["fire"] = false
+		if u.team == 1 and not u.is_player and u.active() and clock - u.last_hit_t > 6.0 and u.hp < u.max_hp:
+			u.hp = minf(u.max_hp, u.hp + 14.0 * dt)
+	# where everybody is, a few at a time (for the radio)
+	_place_t -= dt
+	if _place_t <= 0.0 and not fighters.is_empty():
+		_place_t = 0.05
+		_place_i = (_place_i + 1) % fighters.size()
+		var u: Node = fighters[_place_i]
+		if is_instance_valid(u) and u.alive:
+			u.place = level.place_name(u.global_position)
+	if Settings.has_arg("probe"):
+		_probe_t -= dt
+		if _probe_t <= 0.0:
+			_probe_t = 5.0
+			_print_probe()
+
+
+func _process(dt: float) -> void:
+	_music_t -= dt
+	if _music_t <= 0.0:
+		_music_t = 0.25
+		if Sfx.has_method("music_intensity"):
+			Sfx.music_intensity(clampf(_heat * 1.2, 0.0, 1.0) if playing else 0.15)
+	_camera(dt)
+	if Settings.has_arg("line-shots") and playing:
+		_shot_t -= dt
+		if _shot_t <= 0.0:
+			_shot_t = float(Settings.arg("shot-every", "8"))
+			_shot_n += 1
+			var img := get_viewport().get_texture().get_image()
+			if img:
+				img.save_jpg("%s/%03d_step%d.jpg" % [Settings.arg("line-shots"), _shot_n, mission.step], 0.9)
+
+
+func _camera(dt: float) -> void:
+	if me == null:
+		return
+	# recoil: a kick, then a spring back
+	_kick += _kick_v * dt
+	_kick_v = _kick_v.lerp(Vector2.ZERO, minf(1.0, dt * 13.0))
+	_kick = _kick.lerp(Vector2.ZERO, minf(1.0, dt * 5.5))
+	_shake = maxf(0.0, _shake - dt * 1.5)
+	if mission.camera(dt):
+		if view:
+			view.visible = false
+		return
+	_down_cam = move_toward(_down_cam, 1.0 if not me.active() else 0.0, dt * 2.2)
+	var p: Vector3 = me.eye()
+	var t := clock * 31.0
+	var j := _shake * _shake * 0.05
+	var rot := Vector3(_pitch + deg_to_rad(_kick.x) + sin(t) * j, _yaw + deg_to_rad(_kick.y) + sin(t * 1.3 + 2.0) * j, sin(t * 0.9 + 4.0) * j * 1.4 + _down_cam * 0.55)
+	if auto:
+		rot = Vector3(_pitch, _yaw, _down_cam * 0.55)
+	cam.global_position = cam.global_position.lerp(p, 1.0 if cam.global_position.distance_to(p) > 2.0 else minf(1.0, dt * 26.0))
+	cam.rotation = rot
+	cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(Settings.fov) * 0.5) / _zoom_now()))
+	if view:
+		var scoped: bool = view.is_scope() and me.ads > 0.93
+		view.visible = me.active() and not scoped
+		if me.shot_count != _seen_shots:
+			view.fire()
+		view.update(dt, {"speed": me.speed, "sprint": me.sprinting, "crouch": me.crouch, "aim": me.ads, "air": not me.is_on_floor(), "look": _look_d})
+	stats["shots"] += maxi(0, me.shot_count - _seen_shots)
+	_seen_shots = me.shot_count
+	_look_d = Vector2.ZERO
+
+
+func _print_probe() -> void:
+	var tac := {}
+	for u in fighters:
+		if u.team == 0 and u.alive and u.brain:
+			var k: String = u.brain.tactic if u.brain.awake else "asleep"
+			tac[k] = int(tac.get(k, 0)) + 1
+	print("LINE t=%.0f step=%d me=%s hp=%.0f %s at %s | squad %s | foes %d %s | kills=%d downs=%d stuck=%d fps=%d" % [clock, mission.step,
+		str(me.global_position.snapped(Vector3.ONE * 0.1)) if me else "-", me.hp if me else 0.0, "DOWN" if me and me.downed else "", me.place if me else "",
+		", ".join(squad().map(func(s): return "%s %d%s" % [s.kit_id, int(s.hp), "!" if s.downed else ""])), foes().size(), str(tac), stats["kills"], stats["downs"],
+		stuck_count, Engine.get_frames_per_second()])

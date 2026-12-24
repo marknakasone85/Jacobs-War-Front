@@ -1,0 +1,132 @@
+extends Control
+## The start screen: who you are, how hard, and go.
+
+const G := preload("res://scripts/line/guns.gd")
+const Hud := preload("res://scripts/line/hud.gd")
+const GOLD := Color(1.0, 0.82, 0.38)
+
+var _kits := {}
+var _levels := {}
+var _desc: Label
+
+
+func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = false
+	if Sfx.has_method("music_play"):
+		Sfx.music_play("menu")
+	if Settings.has_arg("line-auto") or Settings.has_arg("line-step") or Settings.has_arg("line-go"):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/line.tscn")
+		return
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var sky := TextureRect.new()
+	var gr := Gradient.new()
+	gr.colors = PackedColorArray([Color(0.05, 0.07, 0.13), Color(0.27, 0.2, 0.27), Color(0.75, 0.43, 0.3), Color(0.1, 0.1, 0.13)])
+	gr.offsets = PackedFloat32Array([0.0, 0.45, 0.66, 0.67])
+	var gt := GradientTexture2D.new()
+	gt.gradient = gr
+	gt.fill_to = Vector2(0, 1)
+	sky.texture = gt
+	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sky.stretch_mode = TextureRect.STRETCH_SCALE
+	add_child(sky)
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for s in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + s, 90)
+	m.add_theme_constant_override("margin_top", 46)
+	m.add_theme_constant_override("margin_bottom", 60)
+	add_child(m)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 70)
+	m.add_child(row)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 12)
+	row.add_child(v)
+	_label(v, "JACOB'S WAR FRONT", 24, Color(0.9, 0.9, 0.88))
+	_label(v, "HOLD THE LINE", 76, GOLD)
+	_label(v, "Level 1: Harbour at Dawn.  A Greek island, held by the Regent's army. Bring us the fort.", 20, Color(0.9, 0.9, 0.88))
+	var go := Button.new()
+	go.text = "START THE MISSION"
+	go.custom_minimum_size = Vector2(420, 72)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	go.add_theme_font_size_override("font_size", 30)
+	go.pressed.connect(func() -> void:
+		Profile.save()
+		get_tree().change_scene_to_file("res://scenes/line.tscn"))
+	v.add_child(go)
+	_label(v, "Your call sign", 18, GOLD)
+	var name_box := LineEdit.new()
+	name_box.text = str(Profile.data.get("line_sign", ""))
+	name_box.placeholder_text = "Player 1"
+	name_box.max_length = 18
+	name_box.custom_minimum_size = Vector2(420, 44)
+	name_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	name_box.add_theme_font_size_override("font_size", 20)
+	name_box.text_changed.connect(func(t: String) -> void:
+		Profile.data["line_sign"] = t.strip_edges()
+		Profile.save())
+	v.add_child(name_box)
+	_label(v, "You are the", 18, GOLD)
+	var kr := HBoxContainer.new()
+	v.add_child(kr)
+	for k in ["rifleman", "heavy", "sniper", "engineer", "medic"]:
+		_kits[k] = _choice(kr, G.KIT[k]["name"], func() -> void:
+			Profile.data["line_kit"] = k
+			_refresh())
+	_desc = _label(v, "", 18, Color(0.9, 0.9, 0.88))
+	_label(v, "How hard", 18, GOLD)
+	var lr := HBoxContainer.new()
+	v.add_child(lr)
+	for l in ["easy", "normal", "hard"]:
+		_levels[l] = _choice(lr, l.capitalize(), func() -> void:
+			Profile.data["line_difficulty"] = l
+			_refresh())
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 14)
+	v.add_child(foot)
+	_choice(foot, "The vehicle battles (0.11)", func() -> void: get_tree().change_scene_to_file("res://scenes/menu.tscn")).toggle_mode = false
+	_choice(foot, "Quit", func() -> void: Settings.quit_game()).toggle_mode = false
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(430, 0)
+	side.add_theme_constant_override("separation", 10)
+	row.add_child(side)
+	_label(side, "Settings", 24, GOLD)
+	Hud.settings_rows(side)
+	_label(side, "\nW A S D  walk      Shift  run\nC  crouch      Space  jump\nMouse  look      Click  fire\nQ or right click  sights on and off\n1 2  your two guns      R  reload\nF  grenade      E (hold)  help, plant, open\nB  set off bombs      G  send the animal\nT  talk to your squad      Esc  pause", 17, Color(0.88, 0.88, 0.85))
+	_refresh()
+
+
+func _label(v: Control, t: String, size_px: int, c: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", size_px)
+	l.add_theme_color_override("font_color", c)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if size_px < 30 else TextServer.AUTOWRAP_OFF
+	v.add_child(l)
+	return l
+
+
+func _choice(r: Control, t: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.toggle_mode = true
+	b.custom_minimum_size = Vector2(130, 46)
+	b.add_theme_font_size_override("font_size", 18)
+	b.pressed.connect(cb)
+	r.add_child(b)
+	return b
+
+
+func _refresh() -> void:
+	var k := str(Profile.data.get("line_kit", "rifleman"))
+	if not _kits.has(k):
+		k = "rifleman"
+	for i in _kits:
+		(_kits[i] as Button).button_pressed = i == k
+	var d := str(Profile.data.get("line_difficulty", "normal"))
+	for i in _levels:
+		(_levels[i] as Button).button_pressed = i == d
+	_desc.text = str(G.KIT[k]["desc"])
+	Profile.save()
