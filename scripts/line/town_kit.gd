@@ -575,8 +575,11 @@ void vertex() {
 				VERTEX += nn * sin(a2 * 0.7) * 0.05 * g * h;
 				flap = (cos(a1) * 0.35 + cos(a2) * 0.2) * g;
 			} else {
-				VERTEX += nn * (sin(a1) * 0.060 + sin(a2) * 0.018) * g * s;
-				flap = (cos(a1) * 0.24 + cos(a2) * 0.16) * g * s;
+				// cushions, mats, rolled sails and awnings: every point moves by where it is, never by which way its side looks, or a
+				// solid thing comes apart at the edges. What really hangs is made with Geo.hanging().
+				float b1 = dot(op, vec3(2.1, 2.3, 1.7)) - TIME * 3.1;
+				VERTEX += vec3(breeze.x, kind == 8 ? 0.8 : 0.0, breeze.y) * sin(b1) * 0.022 * g;
+				flap = (cos(a1) * 0.24 + cos(a2) * 0.16) * g * s * (1.0 - smoothstep(0.5, 0.9, abs(on.y)));
 			}
 		}
 	}

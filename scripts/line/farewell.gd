@@ -8,6 +8,8 @@ extends Node3D
 
 signal finished
 
+var _all_t := 0.0
+
 const Soldiers := preload("res://scripts/line/soldier_model.gd")
 const Animals := preload("res://scripts/battle/models_animal.gd")
 const Banana := preload("res://scripts/line/banana.gd")
@@ -456,6 +458,19 @@ func _live(dt: float) -> void:
 			if st["wave"]:                    # they look back while they wave
 				st["look_at"] = n.to_local(_pet.to_global(_w["head"]))
 		Soldiers.animate(n, st, dt)
+
+
+## Whatever goes wrong, nobody waits here for ever.
+func _process(dt: float) -> void:
+	if not _on:
+		return
+	_all_t += dt
+	var limit := 6.0
+	for c in CUTS:
+		limit += float(c)
+	if _all_t > limit:
+		print("LINE the goodbye took too long and was ended")
+		_end()
 
 
 func _unhandled_input(e: InputEvent) -> void:

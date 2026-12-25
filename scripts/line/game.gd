@@ -1283,7 +1283,8 @@ func _camera(dt: float) -> void:
 	_kick_v = _kick_v.lerp(Vector2.ZERO, minf(1.0, dt * 13.0))
 	_kick = _kick.lerp(Vector2.ZERO, minf(1.0, dt * 5.5))
 	_shake = maxf(0.0, _shake - dt * 1.5)
-	if mission.camera(dt):
+	# the goodbye first: a level with a camera of its own mustn't be able to forget it (level 1 did, and stood still at the end)
+	if is_instance_valid(mission.farewell) and mission.farewell.camera(dt) or mission.camera(dt):
 		if view:
 			view.visible = false
 		return

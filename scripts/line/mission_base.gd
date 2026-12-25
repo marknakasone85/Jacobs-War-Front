@@ -60,6 +60,7 @@ var _said := {}
 var _last_n := -1
 var _later: Array = []            # [seconds, place]: bangs still to come
 var _coming: Array = []           # soldiers waiting for room: [kit, from, to]
+var _nth := -1                   # while a wave is being sent: which of its groups this is
 var _groups: Array = []           # the next groups of this wave: [seconds, how many, from, to, kits]
 var _ghost := {}                  # where a bomb pack goes: a gold one blinks there
 var _animal_path := PackedVector3Array()
@@ -169,8 +170,6 @@ func ride_in(cars: Array, secs: float, land: Callable) -> void:
 
 ## True while the mission moves the camera.
 func camera(dt: float) -> bool:
-	if farewell != null and is_instance_valid(farewell):
-		return farewell.camera(dt)
 	if step != 0 or done or _cars.is_empty():
 		return false
 	_ride_t += dt
@@ -520,7 +519,20 @@ func _some(n: int) -> int:
 	return maxi(1, int(round(n * float(game.level_data["many"]))))
 
 
+## `send` starts a wave. Its first group comes at once, every other one GAP seconds after the one before it (sooner when nobody's left):
+## all of them in the same second was more than anybody could stand up to.
+func _send_groups(send: Callable) -> void:
+	_nth = 0
+	send.call(_wave)
+	_nth = -1
+
+
 func _come(n: int, from: Vector3, to: Vector3, kits: Array, spread := 3.5) -> void:
+	if _nth >= 0:
+		_nth += 1
+		if _nth > 1:
+			_come_later((_nth - 1) * float({"easy": 20.0, "normal": 16.0, "hard": 12.0}[game.difficulty]), n, from, to, kits)
+			return
 	n = _some(n)
 	for i in n:
 		if game.foes().size() >= ALIVE:
@@ -886,7 +898,7 @@ func hold_place(dt: float, me: Vector3, o: Dictionary, send: Callable, finished:
 				_hold = 5.0
 				_wave = maxi(1, _wave)
 				if not _lost or _left() < 4:
-					send.call(_wave)
+					_send_groups(send)
 				_lost = false
 		2:
 			var n := _left()
@@ -929,7 +941,7 @@ func hold_place(dt: float, me: Vector3, o: Dictionary, send: Callable, finished:
 			counter = "Reload. Get your people up"
 			if _t > pause:
 				_phase = 2
-				send.call(_wave)
+				_send_groups(send)
 
 
 func supply(p: Vector3, key := "drop") -> void:

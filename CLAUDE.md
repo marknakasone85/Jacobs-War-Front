@@ -164,6 +164,8 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
   place you're taking are marked and come out (`hold_place`, `_hunt`), whichever step they belong to.
 - On the radio enemies are "tango", "hostile", "enemy", now and then "soldier" (`calls.gd _name`, the owner, 2026-12-25), with "Tango down!".
 - A show for people who are watching runs from its own copy of the game (`git ls-files | tar` + `.godot`), never from the files being edited.
+- `scripts/dev/goodbye_check.gd --line-level=N`: the goodbye ends by itself. The test player skips goodbyes (unless `--farewell`), so
+  nothing else notices when one hangs: level 1's did, because its own `camera()` never asked for it (now `game._camera` does).
 - After changing `mission_base.gd`, `--check-only` every `mission_*.gd`: a new variable there may already exist in one of them.
 - `--family`: the FAMILY version for a test or a show, whatever was picked. `--farewell`: the test player watches the goodbye too.
 - **Looks that cost next to nothing** (2026-12-25; measured, all four together about 1 ms of a 23 ms frame): puddles and wet stone

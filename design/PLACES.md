@@ -57,10 +57,11 @@ mission needs, the full paths of the 6 best pictures.
 - Ground bodies are named by what they are: "sand", "snow", "gravel", "mud", "scrub" take boot prints; "stone", "concrete", "wood", "metal" don't.
   A sandy path drawn on "grass" gets none.
 - The plan may say `"wet": 0..1` (puddles, wet stone; about 0.3 after rain) and `"wind": [x, y, 0..1]` (gusts in cloth, leaves, awnings);
-  `Geo.hanging()` makes washing, flags and cloth that swing. `details.gd` puts posters, stains, leaves, tyre marks and chalk about by itself:
+  `Geo.hanging()` makes washing, flags and cloth that swing. Everything else of `Kit.CLOTH` outdoors only stirs by 2 cm, in one piece. `details.gd` puts posters, stains, leaves, tyre marks and chalk about by itself:
   leave it some plain walls. No arrows of any kind that don't show the real way: a child follows them.
 - A vehicle people ride in must leave the view free. The rope: whoever waits hangs on (`set_physics_process(false)`).
 - Test runs: sound off (`--audio-driver Dummy` for windows), at most 2 headless copies and 1 hidden window at a time, nice 15; look at `uptime` first.
+  zsh adds 5 to `nice` for everything started with `&` (nice 15 becomes 20, which gets no time at all): put `unsetopt BG_NICE` first.
   A headless whole mission on each difficulty finds more than any picture. Report fixes for general files instead of making them.
 
 ## Level 8, The Big Dig (`bigdig`, 280 x 260 m, Chile's Atacama desert, 18:50, red evening sun)

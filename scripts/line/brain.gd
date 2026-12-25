@@ -604,7 +604,10 @@ func _steer(dt: float) -> void:
 	dir = _round_drums(_round_hulls(dir.normalized()))
 	var yaw := float(c["yaw"])
 	c["move"] = Vector2(dir.x * cos(yaw) - dir.z * sin(yaw), -dir.x * sin(yaw) - dir.z * cos(yaw))
-	# trying to move without moving
+	# trying to move without moving (whoever waits for a rope or slides down it isn't trying)
+	if not me.is_physics_processing():
+		_stuck = 0.0
+		return
 	_stuck += dt
 	if me.global_position.distance_to(_last_pos) > 0.35:
 		_stuck = 0.0
