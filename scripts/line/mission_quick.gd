@@ -13,7 +13,7 @@ const ARMIES := {
 	"iron": {"name": "The Iron Guard", "about": "Steel plates, slow, stubborn. Aim for the helmet.", "kits": ["e_armor", "e_rifle", "e_armor", "e_mg"], "many": 0.8},
 	"all": {"name": "Everything", "about": "All of them, with machine guns, snipers, rockets and drones.", "kits": ["e_rifle", "e_storm", "e_mg", "e_armor", "e_sniper", "e_rocket", "e_storm"], "many": 1.25}}
 const HOW_MANY := {"easy": 45, "normal": 70, "hard": 95}
-const AT_ONCE := {"easy": 9, "normal": 13, "hard": 18}
+const AT_ONCE := {"easy": 8, "normal": 11, "hard": 16}
 const LETTERS := ["A", "B", "C", "D", "E"]
 const REACH := 9.0                 # this close to a flag counts
 const POINTS := 100.0              # what you start with when there are flags

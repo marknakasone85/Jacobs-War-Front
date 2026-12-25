@@ -113,7 +113,7 @@ func _at(q: Vector2) -> Vector2:
 
 func _process(dt: float) -> void:
 	var m: Node = game.mission
-	visible = game.me != null and m != null and m.step > 0 and not m.done
+	visible = game.me != null and m != null and m.step > 0 and not m.done and not m.film()
 	if not visible:
 		return
 	_look_for_foes()

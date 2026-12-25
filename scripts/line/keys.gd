@@ -57,7 +57,7 @@ func setup(g: Node, h: CanvasLayer) -> void:
 func _process(dt: float) -> void:
 	var m: Node = game.mission
 	_k = move_toward(_k, 1.0 if Settings.line_keys and not hud.map.big and not game.orders.on else 0.0, dt * 7.0)
-	visible = _k > 0.0 and game.me != null and m != null and m.step > 0 and not m.done
+	visible = _k > 0.0 and game.me != null and m != null and m.step > 0 and not m.done and not m.film()
 	if visible:
 		queue_redraw()
 

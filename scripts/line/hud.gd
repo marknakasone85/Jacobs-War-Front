@@ -112,10 +112,10 @@ func on_weapon() -> void:
 
 
 ## A big message in the middle for a few seconds: something is done, or this is what comes next.
-func banner(what: String, next := "") -> void:
+func banner(what: String, next := "", now := false) -> void:
 	if what == "" or what == _ban[0] and _ban_t > 0.0:
 		return
-	if _ban_t > 1.2:                          # let the one that's there be read first
+	if _ban_t > 1.2 and not now:              # let the one that's there be read first
 		_ban_next = [what, next]
 		return
 	_ban = [what, next]

@@ -424,7 +424,7 @@ func _b_key() -> bool:
 	var w: Array = level.spots.get("wagons", [])
 	for i in w.size():
 		_later.append([0.2 + i * 0.3, (w[i] as Vector3) + Vector3(0, 1.5, 0)])
-	game.hud.banner("End of the line!", "")
+	game.hud.banner("End of the line!", "", true)
 	say("sniper", "Mind the gap.", "g1")
 	say("hq", "We have the map, we have the Admiral, and we know where Scorn lives. Come home.", "g2")
 	return true

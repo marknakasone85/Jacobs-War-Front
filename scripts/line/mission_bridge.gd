@@ -298,7 +298,7 @@ func _b_key() -> bool:
 	for u in game.foes():
 		if u.brain and u.global_position.distance_to(a.lerp(b, 0.5)) < a.distance_to(b) * 0.55:
 			u.fling(Vector3(randf_range(-3, 3), 7.0, randf_range(-3, 3)), game.me.uid)
-	game.hud.banner("The bridge is gone!", "And everybody who was on it is having a very wet day.")
+	game.hud.banner("The bridge is gone!", "And everybody who was on it is having a very wet day.", true)
 	say("heavy", "That's the best thing I've ever seen, and I've seen a gorilla sit in a general's chair.", "f4")
 	say("hq", "Nobody crosses today. Come home, all call signs.", "f5")
 	return true
