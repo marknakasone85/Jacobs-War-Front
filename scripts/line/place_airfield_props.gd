@@ -606,6 +606,17 @@ func _hulk(x: float, y: float, yaw: float) -> void:
 	var ins := Kit.C(Kit.METAL, 0.33, 0.35, 0.30)
 	var rings := [[-6.2, 1.36, 1.36, 1.02], [-3.0, 1.38, 1.38, 1.02], [1.0, 1.38, 1.38, 1.02], [4.4, 1.30, 1.30, 1.06], [6.4, 1.10, 1.16, 1.16]]
 	_body(m, xf, rings, skin, 22, 0.10, 0.90)
+	for e: Array in [[-6.2, 1.36, 1.02], [6.4, 1.13, 1.16]]:        # both ends torn: the skin runs out unevenly, bent a little
+		var last := []
+		for q in 27:
+			var a := lerpf(0.10, 0.90, q / 26.0) * TAU - PI * 0.5
+			var c := Vector3(cos(a), sin(a), 0)
+			var ln := signf(e[0]) * (0.05 + 0.42 * pow(vis.randf(), 2.0))
+			var now := [Vector3(0, e[2], e[0]) + c * float(e[1]), Vector3(0, e[2], float(e[0]) + ln) + c * (float(e[1]) + vis.randf_range(-0.10, 0.05))]
+			if last:
+				m.face(xf * (last[0] as Vector3), xf * (now[0] as Vector3), xf * (now[1] as Vector3), xf * (last[1] as Vector3), skin, xf.basis * c)
+				m.face(xf * (last[0] as Vector3), xf * (now[0] as Vector3), xf * (now[1] as Vector3), xf * (last[1] as Vector3), ins, xf.basis * -c)
+			last = now
 	m.day = Vector2(0.34, 0.0)
 	var in_ := rings.map(func(r: Array) -> Array: return [r[0], float(r[1]) - 0.05, float(r[2]) - 0.05, r[3]])
 	_body(m, xf, in_, ins, 22, 0.10, 0.90, true)
@@ -620,16 +631,6 @@ func _hulk(x: float, y: float, yaw: float) -> void:
 			m.tube(xf * Vector3(s * 1.33, 1.45, -4.6 + q * 1.5), xf * Vector3(s * 1.345, 1.45, -4.6 + q * 1.5), 0.20, 0.20, 12, Kit.C(Kit.PLAIN, 0.03, 0.035, 0.035), true, true)
 	for s: float in [-1.0, 1.0]:
 		m.face(xf * Vector3(s * 1.39, 0.92, -6.1), xf * Vector3(s * 1.39, 0.92, 3.0), xf * Vector3(s * 1.385, 1.10, 3.0), xf * Vector3(s * 1.385, 1.10, -6.1), Kit.C(Kit.METAL, 0.36, 0.17, 0.09), xf.basis * Vector3(s, 0, 0))
-		for q in 12:                                             # torn edges: what's left of the skin, bent this way and that
-			var a := (0.11 + q * 0.0325) * TAU - PI * 0.5
-			for z: float in [-6.2, 6.4]:
-				var r0 := 1.35 if z < 0.0 else 1.12
-				var c := Vector3(cos(a) * s, sin(a), 0.0)
-				var t := Vector3(-sin(a) * s, cos(a), 0.0) * rng.randf_range(0.12, 0.17)
-				var p := Vector3(0, 1.03 if z < 0.0 else 1.16, z) + c * r0
-				var tip := p + Vector3(0, 0, signf(z) * rng.randf_range(0.08, 0.52)) + c * rng.randf_range(-0.16, 0.10) + t * rng.randf_range(-0.8, 0.8)
-				m.tri(xf * (p - t), xf * (p + t), xf * tip, xf.basis * c, skin)
-				m.tri(xf * (p - t), xf * (p + t), xf * tip, xf.basis * -c, ins)
 		_b(m, xf, minf(s * 1.3, s * 3.4), 0.72, -1.7, maxf(s * 1.3, s * 3.4), 0.95, 0.5, skin)            # a stump of each wing
 		_s(xf, yaw, minf(s * 1.25, s * 3.4), 0.0, -1.7, maxf(s * 1.25, s * 3.4), 0.95, 0.5, "metal")
 		_s(xf, yaw, s * 1.28 - 0.10, 0.0, -6.2, s * 1.28 + 0.10, 2.0, 4.6, "metal")
@@ -894,15 +895,21 @@ static func tank_node(k: int) -> Node3D:
 		else:
 			var g_ := RandomNumberGenerator.new()
 			g_.seed = 31 + k
-			var n := 30
-			for q in n:                                         # what's left of the wall: bent, jagged
+			var n := 44
+			var tops := []                                       # the wall that's left: split down to the ground on one side, peeled outwards
+			for q in n:
+				var a := q * TAU / n
+				tops.append([maxf(0.35, 2.5 + 1.5 * sin(a + k * 2.1) + 0.7 * sin(a * 3.0 + k) + g_.randf_range(-0.35, 0.35)), maxf(0.0, 0.35 + 0.75 * sin(a * 2.0 + k * 1.3)) + g_.randf_range(0.0, 0.16)])
+			for q in n:
 				var a := q * TAU / n
 				var a1 := (q + 1) * TAU / n
-				var top := 1.1 + 2.3 * absf(sin(a * 1.5 + k)) + g_.randf_range(-0.5, 0.7)
-				var top1 := top + g_.randf_range(-0.7, 0.7)
-				var bend := g_.randf_range(0.0, 0.55)
+				var o := Vector3(cos(a), 0, sin(a))
+				var o1 := Vector3(cos(a1), 0, sin(a1))
+				var t: Array = tops[q]
+				var t1: Array = tops[(q + 1) % n]
 				for s: float in [1.0, -1.0]:
-					m.face(Vector3(cos(a) * r, 0.2, sin(a) * r), Vector3(cos(a1) * r, 0.2, sin(a1) * r), Vector3(cos(a1) * (r + bend), top1, sin(a1) * (r + bend)), Vector3(cos(a) * (r + bend), top, sin(a) * (r + bend)), col, Vector3(cos(a), 0, sin(a)) * s)
+					m.face(o * r + Vector3(0, 0.2, 0), o1 * r + Vector3(0, 0.2, 0), o1 * (r + float(t1[1]) * 0.3) + Vector3(0, float(t1[0]) * 0.6, 0), o * (r + float(t[1]) * 0.3) + Vector3(0, float(t[0]) * 0.6, 0), col, o * s)
+					m.face(o * (r + float(t[1]) * 0.3) + Vector3(0, float(t[0]) * 0.6, 0), o1 * (r + float(t1[1]) * 0.3) + Vector3(0, float(t1[0]) * 0.6, 0), o1 * (r + float(t1[1])) + Vector3(0, t1[0], 0), o * (r + float(t[1])) + Vector3(0, t[0], 0), col, o * s)
 			m.tube(Vector3(0, 0.25, 0), Vector3(0, 0.3, 0), r - 0.1, r - 0.1, 24, Kit.C(Kit.PLAIN, 0.03, 0.028, 0.026), false, true)
 			for q in 7:
 				var a := g_.randf() * TAU

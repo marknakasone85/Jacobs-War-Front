@@ -1,11 +1,14 @@
 extends "res://scripts/line/mission_base.gd"
 ## Mission 7, Sloth Border: down a rope from a helicopter into the forest, wake the slowest spy in the world, take the village
 ## on stilts, go through the tunnels under it, stop the bulldozers, hold the camp, and chase the Colonel down the river.
-## New here: the rope, traps in the leaves, tunnels, Flash the sloth (F: slow, but he sees everything).
+## New here: the rope, traps in the leaves, tunnels, and Flash the sloth (sloth.gd): a leaf, F, and the giant sloth slap.
 
 var _bird: Node3D
 var _boat: Node3D
-var _spy_t := 0.0
+const Sloth := preload("res://scripts/line/sloth.gd")
+
+var flash: Node3D
+var _slap_t := 8.0                # the test player's F
 var _got_map := false
 
 
@@ -19,6 +22,15 @@ func _set_up() -> void:
 		game.mines.add(_pt(p))
 	for p in plan.get("mounts", []):
 		add_mount("hmg", _pt(p.slice(0, 2)), float(p[2]), 1.3)
+	for p in level.spots.get("leaves", []):
+		game.finds.add("leaf", p)
+	flash = Sloth.new()
+	game.add_child(flash)
+	flash.setup(game, _spot("sloth"))
+	animal = flash.node
+	animal_name = "Flash"
+	animal_kind = "flash"
+	animal_state = "waiting"
 	add_targets("dozer", level.spots.get("dozers", []), {"mark": "Bulldozer", "text": "put a bomb pack on the bulldozer", "lift": 0.5, "bangs": 1})
 	add_targets("fuel", level.spots.get("fuel", []), {"mark": "Fuel store", "text": "put a bomb pack on the fuel tank", "lift": 0.4, "bangs": 5, "r": 3.6})
 
@@ -77,15 +89,11 @@ func _step(n: int) -> void:
 			hint = "Slowly. There are traps in the leaves, and ears in the trees."
 			aim = _spot("village")
 			aim_name = "Village"
-			put_animal("sloth", "Flash", _spot("sloth"))
-			animal_does = {"hang": true, "wave": true}
-			animal_always = {"hang": true}
-			_animal_flies = true
 			_guards("forest", ["e_rifle", "e_sniper", "e_rifle", "e_storm"])
 			_guards("village", ["e_rifle", "e_storm", "e_rifle", "e_armor", "e_sniper"])
 			_houses("village", 1, _spot("clearing"), ["e_rifle", "e_storm"])
-			say("engineer", "This is Flash. Nobody ever looks up, and nobody has ever seen him move.", "a1", _spot("sloth"))
-			game.hud.tip("animal", "F sends Flash along his vine to the village. He takes a while, so send him early. Then you see everybody there.", 11.0)
+			say("engineer", "This is Flash. He does anything for a leaf, and nobody has ever seen him move.", "a1", _spot("sloth"))
+			game.hud.tip("animal", "Look at a soldier and press F. Flash wants one leaf for it, and then... wait for it. With nobody in sight he shows you where they all are.", 11.0)
 			game.hud.tip("traps", "A small dark plate in the leaves is a trap. Walk round it, or shoot it from far away.", 9.0)
 		3:
 			_check = _by(_spot("village"))
@@ -134,8 +142,6 @@ func _step(n: int) -> void:
 
 
 func _skipped(n: int) -> void:
-	if n >= 3:
-		put_animal("sloth", "Flash", _spot("village") + Vector3(0, 6, 0))
 	if n >= 6:
 		for g in ["dozer", "fuel"]:
 			for t in _targets[g]:
@@ -144,7 +150,6 @@ func _skipped(n: int) -> void:
 
 func _run(dt: float, me: Vector3) -> void:
 	var n := _left()
-	_spy(dt)
 	if step in [3, 5]:
 		_flush(dt, n)
 	match step:
@@ -197,33 +202,23 @@ func _run(dt: float, me: Vector3) -> void:
 
 # ---- Flash
 func _animal_key() -> void:
-	if step < 2 or animal == null:
+	if step < 2 or game.me.riding:
 		return
-	if animal_state != "waiting":
-		game.hud.note("Flash is on his way. This is him hurrying." if animal_state == "going" else "Flash is watching")
-		return
-	var way: Array = level.spots.get("vine", [])
-	if way.size() < 2:
-		return
-	send_animal(PackedVector3Array(way), 0.85, 999.0)
-	say("medic", "He's off! Or... is he? He's off.", "", animal.global_position)
+	var t: String = flash.order(flash.look())
+	if t != "":
+		game.hud.note(t)
 
 
-func _animal_there() -> void:
-	animal_state = "clear"
-	_spy_t = 0.1
-	say("engineer", "Flash is over the village. He's waving. Look for the red marks!", "a3", animal.global_position)
+func _walk_animal(_dt: float) -> void:          # he does that himself
+	pass
 
 
-## From up there he shows you everybody, for the rest of the level.
-func _spy(dt: float) -> void:
-	if _spy_t <= 0.0 or animal == null or animal_state != "clear":
-		return
-	_spy_t -= dt
-	if _spy_t <= 0.0:
-		_spy_t = 2.0
-		var p := animal.global_position
-		game.mark_enemies(Vector3(p.x, level.ground_at(p.x, p.z), p.z), 42.0, 3.0)
+func f_hint() -> String:
+	return flash.hint() if flash and step >= 2 and not game.me.riding else ""
+
+
+func f_line() -> String:
+	return flash.line() if flash and step >= 2 else ""
 
 
 func _used(u: Dictionary) -> void:
@@ -293,10 +288,14 @@ func _downriver() -> void:
 
 # ---------------------------------------------------------------- the test player's plans
 func _auto() -> Vector3:
+	_slap_t -= game.get_physics_process_delta_time()
+	if _slap_t <= 0.0 and step >= 2 and flash.job == "idle":
+		_slap_t = 14.0
+		var near: Array = game.foes().filter(func(u): return u.brain and u.global_position.distance_to(game.me.global_position) < 40.0)
+		if not near.is_empty():
+			flash.order({"kind": "soldier", "ref": near[0], "pos": near[0].global_position})
 	match step:
 		2:
-			if animal_state == "waiting":
-				_animal_key()
 			return _spot("village")
 		3:
 			return _spot("map")

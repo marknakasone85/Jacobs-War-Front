@@ -30,14 +30,14 @@ const MORE := {
 	"guard": [["desk", 1], ["cot", 1], ["locker", 1], ["files", 1]],
 	"generator": [["genset", 1], ["switchboard", 1], ["drums", 1], ["rack", 1]],
 	"pumps": [["pump", 2], ["switchboard", 1], ["drums", 1], ["parts", 1], ["worktable", 1]],
-	"works": [["toolbench", 2], ["toolboard", 2], ["parts", 3], ["engine", 1], ["toolbox", 2], ["drums", 2], ["tyres", 2], ["pallet", 2], ["sawbench", 1]],
+	"works": [["gantry", 1], ["engine", 2], ["blades", 1], ["pallet", 5], ["trolley", 2], ["sawbench", 1], ["drums", 2], ["parts", 5], ["toolbox", 3], ["tyres", 2]],
 	"bunker": [["ammo", 7], ["shells", 4], ["pallet", 2], ["crates", 2]],
 	"rangers": [["desk", 1], ["radio", 1], ["shelf", 1], ["table", 1], ["chest", 1]],
 	"rangers_bunk": [["bunk", 2], ["locker", 1], ["chest", 1], ["table", 1]],
 	"radio_room": [["safe", 1], ["radio", 3], ["longtable", 1], ["switchboard", 2], ["files", 3], ["desk", 1], ["parts", 1]],
-	"entry": [["counter", 1], ["pallet", 1], ["bench", 2], ["locker", 2], ["crates", 2], ["parts", 1]],
+	"entry": [["counter", 1], ["pallet", 3], ["parts", 2], ["bench", 2], ["locker", 2], ["crates", 2], ["parts", 1]],
 	"tower_store": [["pallet", 4], ["parts", 3], ["crates", 2], ["ammo", 3], ["drums", 1]],
-	"tower_bunk": [["bunk", 4], ["table", 2], ["locker", 3], ["chest", 2]],
+	"tower_bunk": [["table", 2], ["locker", 3], ["chest", 2]],
 	"tower_map": [["longtable", 2], ["files", 3], ["bookcase", 2], ["radio", 1], ["desk", 1]],
 	"wash": [["troughs", 2], ["barrels", 1], ["bench", 2], ["locker", 1]],
 	"cab": [["console", 1]],
@@ -150,6 +150,40 @@ func _panel(k: int, f: Dictionary, a0: float, a1: float, op: Dictionary, th: flo
 	p["ranges"][0][2] = shell.i.size() - int(p["ranges"][0][1])
 
 
+## A door stands open outside, flat against the wall: nobody gets caught on it in these small rooms.
+func _dress(k: int, f: Dictionary, a0: float, a1: float, c: float, ow: float, b0: float, b1: float, kind: String, side: String, rm: Dictionary, pid: int) -> void:
+	if kind != "door":
+		super._dress(k, f, a0, a1, c, ow, b0, b1, kind, side, rm, pid)
+		return
+	var h0 := k * fh
+	var ln := w if side in ["S", "N"] else d
+	var inner := _inner(side, c, 0.0)
+	var hw := ow + 0.25
+	match side:
+		"S": keep[k].append(Rect2(inner.x - hw, T, hw * 2.0, 1.45))
+		"N": keep[k].append(Rect2(inner.x - hw, d - T - 1.45, hw * 2.0, 1.45))
+		"W": keep[k].append(Rect2(T, inner.y - hw, 1.45, hw * 2.0))
+		"E": keep[k].append(Rect2(w - T - 1.45, inner.y - hw, 1.45, hw * 2.0))
+	posts.append({"pos": fp(f, c, h0, T + 0.95), "look": f["N"], "place": nm, "floor": k, "kind": "door"})
+	var trim: Color = cfg["trim"]
+	var rim := Kit.C(Kit.PAINT, 0.66, 0.62, 0.52) if not cfg.get("corr", false) else trim
+	for s: float in [-1.0, 1.0]:
+		fbox(det, f, minf(c + s * ow, c + s * (ow + 0.10)), maxf(c + s * ow, c + s * (ow + 0.10)), h0, b1 + 0.10, -0.06, 0.02, rim, 1)
+	fbox(det, f, c - ow, c + ow, b1, b1 + 0.10, -0.06, 0.02, rim)
+	var hs := -1.0 if c > ln * 0.5 else 1.0
+	var l0 := c + hs * (ow + 0.13)
+	var l1 := c + hs * (ow + 0.13 + 1.22)
+	fbox(det, f, minf(l0, l1), maxf(l0, l1), h0 + 0.04, b1 - 0.02, -0.115, -0.065, trim)
+	for hh: float in [0.35, 1.15, 1.9]:
+		fbox(det, f, minf(l0, l1) + 0.03, maxf(l0, l1) - 0.03, h0 + hh, h0 + hh + 0.09, -0.135, -0.11, trim)
+	var lc := c - hs * (ow + 0.32)
+	var lp := fp(f, lc, h0 + 2.12, -0.14)
+	fbox(det, f, lc - 0.02, lc + 0.02, h0 + 2.2, h0 + 2.24, -0.16, 0.0, DARK)
+	det.box(lp.x - 0.06, lp.y - 0.09, lp.z - 0.06, lp.x + 0.06, lp.y + 0.07, lp.z + 0.06, Kit.C(Kit.PLAIN, 0.72, 0.69, 0.58))
+	if cfg.get("flowers", false):
+		_flowers(fp(f, lc, h0, -0.35), 0.19, 0.36)
+
+
 # ================================================================ all of it
 func make() -> void:
 	super.make()
@@ -198,6 +232,14 @@ func _first(k: int, r: Dictionary, role: String) -> void:
 					u += 0.12
 			for q in 5:                                            # lamps down the middle
 				_hang(Vector2(lerpf(r["u0"], r["u1"], (q + 0.5) / 5.0), d * 0.5), k, 0.35, q % 2 == 0)
+		"tower_bunk":                                              # two-storey beds with their heads between the windows
+			for i in range(1, nu):
+				for v: float in [T + 0.02, d - T - 2.02]:
+					if place_at(k, i * bw - 0.475, v, 2.0, 0.95, 1, 0.4):
+						draw("bunk", r)
+			for i in range(1, nv):
+				if place_at(k, w - T - 2.02, i * bh - 0.475, 2.0, 0.95, 0, 0.4):
+					draw("bunk", r)
 		"waiting":
 			keep[k].append(Rect2(float(r["u0"]), d * 0.5 - 0.7, float(r["u1"]) - float(r["u0"]), 1.4))
 		"works":

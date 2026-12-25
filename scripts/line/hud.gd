@@ -83,8 +83,8 @@ func on_plate() -> void:
 
 
 func on_dead(u: Node, s: Node, how: String) -> void:
-	if how == "gorilla":
-		_feed.append(["The gorillas: %s" % G.KIT[u.kit_id]["name"], 3.0])
+	if how in ["gorilla", "sloth"]:
+		_feed.append([("The gorillas: %s" if how == "gorilla" else "SLAP! %s") % G.KIT[u.kit_id]["name"], 3.0])
 		if _feed.size() > 4:
 			_feed.pop_front()
 		return

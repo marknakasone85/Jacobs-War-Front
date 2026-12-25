@@ -84,7 +84,7 @@ func make() -> void:
 	keep[0].append(Rect2(w * 0.5 - 0.95, 0.0, 1.9, d))          # you can walk straight through
 	# the floor: earth trodden hard, a mat
 	inn.lit = l
-	inn.tube(P(w * 0.5, d * 0.5, -0.1), P(w * 0.5, d * 0.5, 0.02), R + 0.1, R + 0.1, 24, Kit.C(Kit.DIRT, 0.52, 0.38, 0.26), false, true)
+	inn.tube(P(w * 0.5, d * 0.5, -0.1), P(w * 0.5, d * 0.5, 0.02), R + 0.1, R + 0.1, 24, Kit.C(Kit.CONCRETE, 0.50, 0.37, 0.26), false, true)
 	_ibox(w * 0.5 - 0.6, d * 0.5 - 0.9, 0.02, w * 0.5 + 0.6, d * 0.5 + 0.9, 0.035, Kit.C(Kit.STRIPES, 0.46, 0.13, 0.08), 1)
 	inn.lit = null
 	_grass_roof(c, l)

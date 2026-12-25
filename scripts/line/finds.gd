@@ -5,7 +5,7 @@ extends Node3D
 const G := preload("res://scripts/line/guns.gd")
 const Plates := preload("res://scripts/line/plates.gd")
 const FALL := 5.5                    # metres a second under a parachute
-const LOOK := {"ammo": Color(0.45, 0.9, 0.45), "grenade": Color(1.0, 0.62, 0.2), "armor": Color(0.55, 0.78, 1.0), "banana": Color(1.0, 0.85, 0.25)}
+const LOOK := {"ammo": Color(0.45, 0.9, 0.45), "grenade": Color(1.0, 0.62, 0.2), "armor": Color(0.55, 0.78, 1.0), "banana": Color(1.0, 0.85, 0.25), "leaf": Color(0.5, 0.95, 0.35)}
 const Banana := preload("res://scripts/line/banana.gd")
 
 var game: Node
@@ -52,14 +52,16 @@ func _put_near(p: Vector3, kind: String) -> void:
 
 
 func add(kind: String, p: Vector3) -> void:
-	var g: Dictionary = game.ground_under(p + Vector3(0, 0.4, 0)) if kind != "banana" else {}          # (bananas hang)
+	var g: Dictionary = game.ground_under(p + Vector3(0, 0.4, 0)) if not kind in ["banana", "leaf"] else {}          # (bananas hang)
 	if not g.is_empty():
 		p = g["position"]
 	var n := Node3D.new()
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = {"ammo": Color(0.17, 0.27, 0.13), "grenade": Color(0.20, 0.22, 0.13), "armor": Color(0.40, 0.44, 0.50), "banana": Color(0.94, 0.74, 0.10)}[kind]
+	mat.albedo_color = {"ammo": Color(0.17, 0.27, 0.13), "grenade": Color(0.20, 0.22, 0.13), "armor": Color(0.40, 0.44, 0.50), "banana": Color(0.94, 0.74, 0.10), "leaf": Color(0.30, 0.55, 0.16)}[kind]
 	mat.roughness = 0.6
 	mat.metallic = 0.5 if kind == "armor" else 0.0
+	if kind == "leaf":
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.emission_enabled = true
 	mat.emission = LOOK[kind]
 	if kind == "banana":
@@ -103,6 +105,12 @@ func _parts(kind: String) -> Array:
 				c.bottom_radius = 0.022
 				c.height = 0.05
 				out.append([c, Transform3D(Basis(Vector3.RIGHT, 1.2), Vector3(-0.08 + i * 0.16, 0.08, 0.075 + i * 0.05))])
+		"leaf":                       # a twig with seven big leaves
+			for i in 7:
+				var q := QuadMesh.new()
+				q.size = Vector2(0.13, 0.26)
+				var a := TAU * i / 7.0
+				out.append([q, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 1.0 + 0.12 * (i % 3)), Vector3(sin(a) * 0.11, 0.02 * (i % 3), cos(a) * 0.11))])
 		"armor":
 			out.append([Plates._plate(0.24, 0.85, 0.34, 0.9), Transform3D(Basis(Vector3.RIGHT, -1.25), Vector3(0, -0.05, 0.05))])
 	_mesh[kind] = out
@@ -183,7 +191,7 @@ func _physics_process(dt: float) -> void:
 		return
 	for o in items:
 		var p: Vector3 = o["pos"]
-		if absf(p.y - me.global_position.y) < (1.3 if o["kind"] != "banana" else 3.4) and Vector2(p.x - me.global_position.x, p.z - me.global_position.z).length() < 1.15:
+		if absf(p.y - me.global_position.y) < (1.3 if not o["kind"] in ["banana", "leaf"] else 3.4) and Vector2(p.x - me.global_position.x, p.z - me.global_position.z).length() < 1.15:
 			if _take(o["kind"]):
 				(o["node"] as Node3D).queue_free()
 				items.erase(o)
@@ -191,7 +199,7 @@ func _physics_process(dt: float) -> void:
 				return
 			elif _full_t <= 0.0:
 				_full_t = 6.0
-				game.hud.note({"ammo": "Your pockets are full", "grenade": "You can't carry more grenades", "armor": "Your armour is still good", "banana": "Your pack is full of bananas"}[o["kind"]])
+				game.hud.note({"ammo": "Your pockets are full", "grenade": "You can't carry more grenades", "armor": "Your armour is still good", "banana": "Your pack is full of bananas", "leaf": "You have all the leaves you can carry"}[o["kind"]])
 
 
 func _process(_dt: float) -> void:
@@ -226,6 +234,8 @@ func _take(kind: String) -> bool:
 			me.armor = minf(me.max_armor, me.armor + 45.0)
 			game.hud.note("Armour plate")
 			return true
+		"leaf":
+			return is_instance_valid(game.mission.get("flash")) and game.mission.flash.found_leaves()
 		"banana":
 			return is_instance_valid(game.mission.get("troop")) and game.mission.troop.found_bananas()
 	return false

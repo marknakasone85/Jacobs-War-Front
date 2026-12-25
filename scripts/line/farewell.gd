@@ -32,6 +32,8 @@ const WHO := {
 		"lines": [["engineer", "A metre of steel door, and she didn't even blink."], ["heavy", "She's chewing my sleeve."], ["medic", "Leave it. It looks better on her."]], "end": "Duchess never looked back. Then, once, she did."},
 	"sloth": {"head": Vector3(0, 0.3, -0.3), "size": 0.55, "pet": Vector3(0.10, 0.30, -0.05), "medal": Vector3(0, 0.14, -0.24), "on": 0.7, "does": [{}, {"wave": true}, {"wave": true}],
 		"lines": [["sniper", "Quietest spy I ever worked with."], ["medic", "He's waving. He started this morning."], ["engineer", "Wait for it... there."]], "end": "Flash is on his way home. He'll be there by spring."},
+	"flash": {"head": Vector3(0, 0.78, -0.12), "size": 0.8, "pet": Vector3(0.12, 0.88, -0.02), "medal": Vector3(0, 0.42, -0.20), "on": 0.5, "does": [{"eat": true}, {"wave": true}, {"wave": true}],
+		"lines": [["sniper", "Quietest partner I ever had. And then: SLAP."], ["medic", "He's waving. He started this morning."], ["engineer", "Wait for it... there."]], "end": "Flash is on his way home. He'll be there by spring."},
 	"llama": {"head": Vector3(0, 1.65, -0.72), "size": 1.1, "pet": Vector3(0.14, 1.25, -0.50), "medal": Vector3(0, 0.95, -0.52), "does": [{}, {"cross": true, "spit": true}, {"cross": true}],
 		"lines": [["medic", "You know what? I think she likes me."], ["heavy", "She does not like you."], ["medic", "She missed on purpose. That's love."]], "end": "Carmen runs the mine now. Nobody has complained."},
 	"kangaroo": {"head": Vector3(0, 1.4, -0.35), "size": 1.0, "pet": Vector3(0.14, 1.25, -0.22), "medal": Vector3(0, 0.85, -0.30), "does": [{"alert": true}, {"alert": true}, {}],

@@ -369,6 +369,11 @@ func on_dead(u: Node, s: Node, how: String) -> void:
 		if f3:
 			say(f3.call_sign, _pick(["The %s is finished!", "Scratch one %s!", "That %s isn't going anywhere!"]) % str({"e_truck": "truck", "e_heli": "helicopter"}.get(u.kit_id, "armoured car")), 3, "wreck", 3.0, u.global_position)
 		return
+	if how == "sloth":
+		var f5 := _voice_for(game.me.global_position)
+		if f5:
+			say(f5.call_sign, _pick(["He never saw it coming. Nobody ever does.", "I felt that from here.", "Slowest slap in the world. Hardest, too.", "Good night!", "Do it again! Do it again!"]), 3, "slap", 5.0)
+		return
 	if how == "gorilla":
 		var f4 := _voice_for(game.me.global_position)
 		if f4:

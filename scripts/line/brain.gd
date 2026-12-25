@@ -43,6 +43,7 @@ var _peek_t := 0.0
 var _burst := 0.0
 var _rest := 0.0
 var _scared_until := -9.0
+var _puzzled_until := -9.0
 var _scared_of := Vector3.ZERO
 var _on_target := 0.0             # seconds this target has been in sight (aim gets better)
 var _react := 0.0
@@ -74,6 +75,13 @@ func setup(g: Node, m: Node, start_mode: String) -> void:
 	_last_pos = m.global_position
 
 
+## Something's behind him, he's sure of it. He stands still, looks about and doesn't shoot.
+func puzzled(secs: float) -> void:
+	_puzzled_until = game.clock + secs
+	_stop()
+	me.ctl["fire"] = false
+
+
 ## Something big and hairy is coming at him: he runs for a while.
 func scare(from: Vector3, secs: float) -> void:
 	if game.clock > _scared_until - secs * 0.5:
@@ -99,6 +107,12 @@ func alert(where: Vector3, sure := false) -> void:
 # ---------------------------------------------------------------- every physics step
 func step(dt: float) -> void:
 	if not me.active():
+		return
+	if game.clock < _puzzled_until:
+		me.ctl["move"] = Vector2.ZERO
+		me.ctl["fire"] = false
+		me.ctl["crouch"] = false
+		me.ctl["pitch"] = 0.12 * sin(game.clock * 2.0)
 		return
 	_t -= dt
 	if _t <= 0.0:

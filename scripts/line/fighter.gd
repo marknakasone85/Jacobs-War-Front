@@ -162,7 +162,7 @@ func _physics_process(dt: float) -> void:
 			move_and_slide()
 		_animate(dt)
 		if not Settings.blood:
-			if _dead_t > (0.85 if last_how != "gorilla" else 1.5) and not is_player:      # the gentle version: a puff of dust, and nobody lies about
+			if _dead_t > ({"gorilla": 1.5, "sloth": 3.6}.get(last_how, 0.85)) and not is_player:      # the gentle version: a puff of dust, and nobody lies about
 				game.vanish(self)
 		elif _dead_t > 45.0 and not is_player and game.far_from_people(global_position):
 			game.fighters.erase(self)
@@ -401,13 +401,13 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 
 
 ## A gorilla picks him up and throws him into the bushes. He's out, whatever he wears.
-func fling(push: Vector3, by: int) -> void:
+func fling(push: Vector3, by: int, how := "gorilla") -> void:
 	if not alive:
 		return
 	last_shooter = by
 	hp = 0.0
 	armor = 0.0
-	_die(push, "gorilla", false)
+	_die(push, how, false)
 
 
 func _go_down() -> void:
@@ -440,7 +440,7 @@ func _die(push: Vector3, how: String, blown: bool) -> void:
 	died_t = game.clock
 	downed = false
 	collision_layer = 0
-	velocity = push if Settings.blood or how == "gorilla" else push * 0.2               # gentle: they sit down, they don't fly (unless a gorilla throws them)
+	velocity = push if Settings.blood or how in ["gorilla", "sloth"] else push * 0.2               # gentle: they sit down, they don't fly (unless a gorilla throws them)
 	floor_snap_length = 0.0
 	_cap.height = 0.8
 	_cs.position.y = 0.4
@@ -469,7 +469,7 @@ func _animate(dt: float) -> void:
 	_anim["crouch"] = crouch if active() else 0.0
 	_anim["downed"] = downed
 	_anim["gentle"] = not Settings.blood          # out of the fight = he sits down (and is gone a second later)
-	_anim["flying"] = not alive and last_how == "gorilla" and not is_on_floor()
+	_anim["flying"] = not alive and last_how in ["gorilla", "sloth"] and not is_on_floor()
 	_anim["air"] = active() and not is_on_floor() and absf(velocity.y) > 2.0
 	_anim["firing"] = fired_t > 0.0
 	_anim["dead"] = not alive
