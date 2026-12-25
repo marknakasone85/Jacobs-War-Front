@@ -100,7 +100,7 @@ scary, needs a FAMILY twin. Tests: `scripts/dev/line_gentle.gd`, `scripts/dev/ve
 A run with `--profile=` never saves the settings, so tests can't change what the owner picked.
 
 The owner wants this game redone as an **infantry** game (Goat War Front is the vehicle one). Plan and the owner's
-decisions: `HOLD_THE_LINE_PLAN.md`; story, 12 levels, mission 1, radio: `HOLD_THE_LINE_STORY.md`; sounds: `SOUND_LIST.md`,
+decisions: `HOLD_THE_LINE_PLAN.md`; story, 13 levels, mission 1, radio: `HOLD_THE_LINE_STORY.md`; sounds: `SOUND_LIST.md`,
 `sounds/CREDITS.md`. `main` stays at 0.11 until the owner says to release. **Step 1 is done and the owner played it on
 2026-12-25: "feels amazing... just what i wanted", "level 1 was great"**: Harbour at Dawn, single player. Not yet: Wi-Fi
 play, the blueprint, drones, base weapons you fire, night vision, the team room / store, levels 2-12.

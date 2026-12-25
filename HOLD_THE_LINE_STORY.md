@@ -1,6 +1,6 @@
 # Hold the Line: the story, the levels, the first mission
 
-Written 2026-12-24 with the owner's ideas. **Mission 1 is built; levels 2 to 12 aren't.** The rules of the game are in
+Written 2026-12-24 with the owner's ideas. **Mission 1 is built; level 2 too, the others are on the way.** The rules of the game are in
 `HOLD_THE_LINE_PLAN.md`.
 
 ## The villain
@@ -53,7 +53,7 @@ Press F to send yours in. Guards mostly ignore an animal. It has two jobs:
 **The animals always get out.** The trigger stays locked until yours is safe, and gunfire makes it run home so you can
 send it again later. Scorn's army is what blows up.
 
-## The 12 levels
+## The 13 levels
 
 | # | Level | Where | Light and weather | The mission | The big thing to blow up | Animal |
 |---|---|---|---|---|---|---|
@@ -61,14 +61,20 @@ send it again later. Scorn's army is what blows up.
 | 2 | Rooftops | Lisbon | Bright midday | Clear steep streets building by building | Ammo trucks and barricades | **Pigeon** with a camera |
 | 3 | Avalanche Station | the Swiss Alps | Snowfall | Climb to the Regent's radar station | The radar dish, which starts an avalanche | **Saint Bernard**: finds wounded soldiers |
 | 4 | Savanna Airfield | Kenya | Hot, dusty afternoon | Stop the Marshal's helicopters | Parked helicopters and fuel trucks | **Giant pouched rat**: sniffs out mines |
-| 5 | Canyon Road | desert canyons in Jordan | Blazing sun, sandstorm | Bring down the Falconer's drone base in the cliffs | The drone hangar | **Camel**: carries heavy charges |
-| 6 | Sloth Border | the Amazon jungle, on a border river | Steamy, light through the leaves | Find the Colonel's hidden camp and save the sloths' forest from his bulldozers | The bulldozers and the fuel store | **Sloth**: the best spy, because nobody looks up. Very slow: send it early! |
-| 7 | The Big Dig | a mine in Chile's Atacama desert | Red evening sun | Fight down into a giant open pit | The explosives store and the huge diggers | **Llama**: spits at guards |
-| 8 | Container Port | Sydney | Clear, windy | Close fighting between stacked containers | Cranes and fuel tanks | **Kangaroo**: a charge in the pouch, and very fast |
-| 9 | Monsoon Bridge | a river town in Thailand | Heavy rain | Hold a bridge against wave after wave | The bridge, at the last moment | **Elephant**: pushes wrecks off the road |
-| 10 | The Iron Train | Japan's snowy mountains | Snow and steam | Ambush the Admiral's armoured train | The train and the bridge under it | **Snow monkey**: steals keys and maps |
-| 11 | **Lights Out** | Svalbard, in the far north | **Polar night** | Cut the power and raid the lab where the monsters are made. One gets loose | The generators, then the lab | **Polar bear**: the guards run |
-| 12 | The Fortress | Scorn's volcano island | Night turning to dawn | Everybody you helped comes to help you. Take Scorn himself | The fortress, from the gate to the top | All of them |
+| 5 | **Gorilla Country** | the Congo rainforest | Morning mist, sun in stripes through the leaves | The Marshal has run to his jungle fortress. Go up the river, make friends with the gorillas, and take it with them | The fortress walls: the gorillas do that | **A whole troop of gorillas**, led by Tumbo |
+| 6 | Canyon Road | desert canyons in Jordan | Blazing sun, sandstorm | Bring down the Falconer's drone base in the cliffs | The drone hangar | **Camel**: carries heavy charges |
+| 7 | Sloth Border | the Amazon jungle, on a border river | Steamy, light through the leaves | Find the Colonel's hidden camp and save the sloths' forest from his bulldozers | The bulldozers and the fuel store | **Sloth**: the best spy, because nobody looks up. Very slow: send it early! |
+| 8 | The Big Dig | a mine in Chile's Atacama desert | Red evening sun | Fight down into a giant open pit | The explosives store and the huge diggers | **Llama**: spits at guards |
+| 9 | Container Port | Sydney | Clear, windy | Close fighting between stacked containers | Cranes and fuel tanks | **Kangaroo**: a charge in the pouch, and very fast |
+| 10 | Monsoon Bridge | a river town in Thailand | Heavy rain | Hold a bridge against wave after wave | The bridge, at the last moment | **Elephant**: pushes wrecks off the road |
+| 11 | The Iron Train | Japan's snowy mountains | Snow and steam | Ambush the Admiral's armoured train | The train and the bridge under it | **Snow monkey**: steals keys and maps |
+| 12 | **Lights Out** | Svalbard, in the far north | **Polar night** | Cut the power and raid the lab where the monsters are made. One gets loose | The generators, then the lab | **Polar bear**: the guards run |
+| 13 | The Fortress | Scorn's volcano island | Night turning to dawn | Everybody you helped comes to help you. Take Scorn himself | The fortress, from the gate to the top | All of them |
+
+**Level 5 is the owner's idea** (2026-12-25): "I love the idea of animal allies. Can you make another level in the Congo where the
+animal ally will be a troop of gorillas, and the gorillas you meet, and then you give them a banana from your pack, and
+then they ally with you and go chimp out on the enemy and help break the walls to one of the jungle fortresses." It's
+planned in `design/LEVELS.md`.
 
 Scorn is captured, not killed: he has a lot of questions to answer.
 
@@ -80,9 +86,9 @@ getting overrun but then it's repelled."
 **The wall map (after every level, about 15 seconds, a key skips it).** Headquarters, a cork wall, a paper map of the
 world. A pin goes in where you were, red string runs from it towards an empty patch of sea, and the photo of whoever
 ruled there gets a stamp: **CAPTURED**. The levels in between add a piece of paper instead: a bill, a stamp, a coordinate.
-After level 10 all the strings cross in one spot.
+After level 11 all the strings cross in one spot.
 
-**Level 12, the twist** (the owner's version: "the squad can be holding a position and then hundreds with infantry and
+**Level 13, the twist** (the owner's version: "the squad can be holding a position and then hundreds with infantry and
 vehicles come to overrun but air support shows up and destroys them all. They can leave on a helicopter with the head
 villain in their custody with zip tie handcuffs").
 

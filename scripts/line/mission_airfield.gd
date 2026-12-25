@@ -1,6 +1,6 @@
 extends "res://scripts/line/mission_base.gd"
 ## Mission 4, Savanna Airfield: through a minefield with a giant rat called Peanut, past the fence, blow up the parked
-## helicopters and the fuel, hold out against the ones that got off the ground, take the tower and the Marshal, and leave
+## helicopters and the fuel, hold out against the ones that got off the ground, take the tower (the Marshal gets away: level 5), and leave
 ## by truck. New here: mines, helicopters in the air, anti-air guns you use yourself.
 
 const Heli := preload("res://scripts/line/heli.gd")
@@ -133,7 +133,7 @@ func _step(n: int) -> void:
 		5:
 			_check = _near(_spot("hold"))
 			title = "Take the control tower"
-			hint = "Five floors. The radio room with the safe is up there, and so is the Marshal."
+			hint = "Five floors. The radio room with the safe is up there."
 			aim = _spot("safe")
 			aim_name = "Radio room"
 			tasks = [["Get up the tower", false, "stairs inside"], ["Crack the safe", false, "hold E there for ten seconds"], ["Get to the truck", false, ""]]
@@ -315,12 +315,12 @@ func _used(u: Dictionary) -> void:
 	game.uses.erase(u)
 	_phase = 2
 	game.bank.play("door/metal_open", _spot("safe"), 4.0)
-	say("medic", "Radio orders. Every day at six, from very far south. And the circle with the line.", "e2")
-	say("hq", "Then the Marshal takes orders too. Bring him. There's a ranger truck at the east gate.", "e3", _spot("exit"), 0.7)
+	say("medic", "It's a map. A fortress, right in the middle of the rainforest. And the circle with the line.", "e2")
+	say("hq", "So that's where he's running to. Bring me that map. There's a ranger truck at the east gate.", "e3", _spot("exit"), 0.7)
 	title = "Get to the truck"
 	hint = "Out through the east gate. The rangers are waiting, engine running."
 	tasks = [["Get up the tower", true, ""], ["Crack the safe", true, ""], ["Get to the truck", false, "follow the dots on the map"]]
-	game.hud.banner("You have the Marshal!", "Now get him to the truck at the east gate.")
+	game.hud.banner("You have his map!", "The Marshal flew off to his fortress. Get to the truck at the east gate.")
 	aim = _spot("exit")
 	aim_name = "Truck"
 	_check = _near(_spot("hold"))

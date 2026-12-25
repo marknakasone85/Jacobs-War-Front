@@ -14,21 +14,22 @@ const RED := Color(0.78, 0.10, 0.08)
 const GOLD := Color(1.0, 0.82, 0.38)
 const MAP := Rect2(330, 120, 1240, 660)          # the paper map on the wall (in a 1600 x 900 picture)
 const ISLAND := [-36.0, 74.0]                    # where all the strings end: nothing is drawn there
-const PINS := {1: [37.0, 25.3], 2: [38.7, -9.1], 3: [46.6, 8.0], 4: [-1.6, 36.2], 5: [30.0, 35.4], 6: [-4.2, -69.9], 7: [-23.6, -68.6], 8: [-33.9, 151.2],
-	9: [15.0, 100.6], 10: [36.6, 137.8], 11: [78.2, 16.5], 12: [-36.0, 74.0]}
+const PINS := {1: [37.0, 25.3], 2: [38.7, -9.1], 3: [46.6, 8.0], 4: [-1.6, 36.2], 5: [-0.8, 17.5], 6: [30.0, 35.4], 7: [-4.2, -69.9], 8: [-23.6, -68.6], 9: [-33.9, 151.2],
+	10: [15.0, 100.6], 11: [36.6, 137.8], 12: [78.2, 16.5], 13: [-36.0, 74.0]}
+const LAST := 13
 ## Who rules where, and after which level they're caught. All made up.
 const FACES := [
 	{"id": "regent", "name": "The Regent", "caught": 3, "of": [1, 2, 3], "note": "Europe"},
-	{"id": "marshal", "name": "The Marshal", "caught": 4, "of": [4], "note": "Africa"},
-	{"id": "falconer", "name": "The Falconer", "caught": 5, "of": [5], "note": "Middle East"},
-	{"id": "colonel", "name": "The Colonel", "caught": 7, "of": [6, 7], "note": "South America"},
-	{"id": "admiral", "name": "The Admiral", "caught": 10, "of": [8, 9, 10], "note": "East Asia, Pacific"},
-	{"id": "scorn", "name": "?", "caught": 12, "of": [11, 12], "note": "no address"},
+	{"id": "marshal", "name": "The Marshal", "caught": 5, "of": [4, 5], "note": "Africa"},
+	{"id": "falconer", "name": "The Falconer", "caught": 6, "of": [6], "note": "Middle East"},
+	{"id": "colonel", "name": "The Colonel", "caught": 8, "of": [7, 8], "note": "South America"},
+	{"id": "admiral", "name": "The Admiral", "caught": 11, "of": [9, 10, 11], "note": "East Asia, Pacific"},
+	{"id": "scorn", "name": "?", "caught": LAST, "of": [12, LAST], "note": "no address"},
 ]
 ## What each level pinned to the wall besides a string.
-const CLUES := {1: "A stamp: a black circle, one line through it", 2: "The same stamp. Two armies that never met", 3: "A bill for one radar. Paid in advance", 4: "Orders by radio, from very far south",
-	5: "Every drone: made in one factory", 6: "A contract: 'clear the forest, ask nothing'", 7: "Crates marked for an island on no map", 8: "The ship's owner: M. Scorn", 9: "His name again. And a photo", 10: "All the lines meet in one place",
-	11: "The lab's landlord: Magnus Scorn", 12: "Taken alive"}
+const CLUES := {1: "A stamp: a black circle, one line through it", 2: "The same stamp. Two armies that never met", 3: "A bill for one radar. Paid in advance", 4: "A map: a fortress in the rainforest",
+	5: "Orders by radio, from very far south", 6: "Every drone: made in one factory", 7: "A contract: 'clear the forest, ask nothing'", 8: "Crates marked for an island on no map", 9: "The ship's owner: M. Scorn", 10: "His name again. And a photo",
+	11: "All the lines meet in one place", 12: "The lab's landlord: Magnus Scorn", 13: "Taken alive"}
 
 var _font: Font
 var _t := 0.0
@@ -77,7 +78,7 @@ func play_all() -> void:
 func skip() -> void:
 	if _done:
 		return
-	if _all and _n < 12:
+	if _all and _n < LAST:
 		_next()
 		return
 	_t = maxf(_t, 60.0)
@@ -114,9 +115,9 @@ func _input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	if _all:
-		if _t > (6.2 if _n < 12 else 9.0) and _n < 12:
+		if _t > (6.2 if _n < LAST else 9.0) and _n < LAST:
 			_next()
-		elif _n == 12 and _t > 9.0 + 2.2 * credits.size() + 6.0:
+		elif _n == LAST and _t > 9.0 + 2.2 * credits.size() + 6.0:
 			_finish()
 	elif _t > 11.0:
 		_finish()
@@ -210,12 +211,12 @@ func _paper() -> void:
 
 
 func _string(n: int, k: float) -> void:
-	if n == 12 or k <= 0.0:
+	if n == LAST or k <= 0.0:
 		return
 	var a := _pin(n)
 	var b := ISLAND_AT()
-	# each one hangs a little; before level 10 they stop short: nobody knows where they lead
-	var far := k * (1.0 if _n >= 10 else 0.62)
+	# each one hangs a little; before level 11 they stop short: nobody knows where they lead
+	var far := k * (1.0 if _n >= 11 else 0.62)
 	var pts := PackedVector2Array()
 	for i in 25:
 		var u := i / 24.0 * far
@@ -242,7 +243,7 @@ func _pinhead(n: int) -> void:
 				bank.play_flat("hit/wood", 2.0, 0.8)
 	draw_circle(p + Vector2(4, 6 + drop * 0.3), 6.0, Color(0, 0, 0, 0.3))
 	draw_line(p, p + Vector2(0, -8 - drop), Color(0.5, 0.5, 0.5), 2.0)
-	draw_circle(p + Vector2(0, -12 - drop), 7.5, RED if n != 12 else Color(0.08, 0.08, 0.08))
+	draw_circle(p + Vector2(0, -12 - drop), 7.5, RED if n != LAST else Color(0.08, 0.08, 0.08))
 	draw_circle(p + Vector2(-2, -14 - drop), 2.4, Color(1, 1, 1, 0.55))
 	_small(p + Vector2(12, 4), str(Levels.row(n)["name"]), 12, INK)
 
@@ -286,7 +287,7 @@ func _view() -> Transform2D:
 	var home := Vector2(800, 450)
 	var a := smoothstep(0.8, 2.2, _t)
 	var b := smoothstep(4.6, 5.6, _t)
-	var c := smoothstep(8.2, 9.6, _t) if not _all else (smoothstep(8.4, 10.0, _t) if _n == 12 else 0.0)
+	var c := smoothstep(8.2, 9.6, _t) if not _all else (smoothstep(8.4, 10.0, _t) if _n == LAST else 0.0)
 	var at := home.lerp(_pin(_n).lerp(ISLAND_AT(), 0.12), a).lerp(_photo_at(_face_of(_n)) + Vector2(240, 30), b).lerp(home, c)
 	var zoom := lerpf(lerpf(lerpf(1.0, 2.1, a), 2.0, b), 1.0, c)
 	return Transform2D(0.0, Vector2.ONE * zoom * k, 0.0, sz * 0.5 - at * zoom * k)
@@ -360,7 +361,7 @@ func _mid(p: Vector2, s: String, fs: int, c: Color) -> void:
 func _words(sz: Vector2, k: float) -> void:
 	var lv: Dictionary = Levels.row(_n)
 	var a := smoothstep(1.6, 2.4, _t)
-	if _all and _n == 12 and _t > 9.0:
+	if _all and _n == LAST and _t > 9.0:
 		_credits(sz, k)
 		return
 	_mid(Vector2(sz.x * 0.5, sz.y - 128 * k), str(lv["name"]).to_upper(), int(46 * k), Color(GOLD, a))

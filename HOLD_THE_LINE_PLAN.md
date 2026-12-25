@@ -45,7 +45,7 @@ Amazon is in both: the owner asked for it, with a completely different mission).
 - Cutscenes, many of them soldiers being delivered by vehicle, especially at the start of a mission.
 - Monster Hunt stays, as defending your base from monsters.
 - A battle starts with a blueprint of the base, where you place troops and weapon systems.
-- The campaign has **12 levels** in very different places.
+- The campaign has **13 levels** in very different places (12 at first; the owner added the gorillas on 2026-12-25).
 - Maybe one level at night, with green night vision (light amplifying) and thermal, and a switch between the two.
 - Lots of enemy infantry to hit, and lots of things to blow up.
 - **Real radio communication, with real voices and sounds:** teammates say where the enemy is coming from and who is
@@ -129,12 +129,12 @@ Next, with the team room (step 2):
 
 Base weapons make every step easier. Only soldiers on foot can take a position or the headquarters.
 
-## The 12 levels
+## The 13 levels
 
 They're in `HOLD_THE_LINE_STORY.md`, with the mission, the weather, the big explosion and the animal for each. Each level
 adds one new thing, so kids learn a step at a time.
 
-## Night vision and thermal (level 11, and the start of level 12)
+## Night vision and thermal (level 12, and the start of level 13)
 
 One key (N is free) steps through: your own eyes, green night vision, thermal. Each is better at something:
 
