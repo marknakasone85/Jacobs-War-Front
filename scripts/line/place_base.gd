@@ -25,6 +25,7 @@ extends Node3D
 signal wall_broke(p: Vector3, n: Vector3)
 signal glass_broke(p: Vector3)
 
+const Crew := preload("res://scripts/crew.gd")
 const Kit := preload("res://scripts/line/town_kit.gd")
 const Ground := preload("res://scripts/line/place_ground.gd")
 const House := preload("res://scripts/line/town_house.gd")
@@ -289,7 +290,10 @@ func build(p: Dictionary, q: int) -> void:
 	Kit.glass_material()
 	var t1 := Time.get_ticks_usec()
 	_part_us.resize(_houses.size() + 3)
-	var job := WorkerThreadPool.add_group_task(_work, _houses.size() + 3, -1, true, "a place")
+	var kinds := PackedInt32Array([0, 1, 2])          # the ground, what grows, what lies about; then the houses
+	for i in _houses.size():
+		kinds.append(3)
+	var job := Crew.start(_work, _houses.size() + 3, "a place", true, kinds)
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	var t2 := Time.get_ticks_usec()
 	_commit()

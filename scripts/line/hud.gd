@@ -666,6 +666,8 @@ func _paint_hurt(sz: Vector2, me: Node) -> void:
 func _spot(sz: Vector2, p: Vector3) -> Array:
 	var cam: Camera3D = game.cam
 	var behind := cam.is_position_behind(p)
+	if absf((p - cam.global_position).dot(cam.global_basis.z)) < 0.02:          # exactly beside you: that has no place in the picture
+		p -= cam.global_basis.z * 0.05
 	var q := cam.unproject_position(p)          # already in this layer's units, whatever the window's size
 	if behind:
 		q = sz - q

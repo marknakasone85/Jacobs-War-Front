@@ -158,6 +158,19 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
   that's only decoration must not have one, and must not be red.
 - `scripts/dev/wall_check.gd`: runs, jumps and leans against everything like a child would, and finds walls that let you
   through and places with no way out (`--line-level=N --part=1/3`; `--selftest` proves it still finds planted faults).
+- **Work on several cores: only through `scripts/crew.gd`** (its header says why: a Godot race that closed the game at start-up).
+- Waves come in groups (`_come_later(secs, n, from, to, kits)`; it counts in "enemies left", and comes sooner when nobody's left):
+  twenty at once on level 3's plateau cost the test player 260 downs on Hard, the same soldiers in groups 5. The last ones near a
+  place you're taking are marked and come out (`hold_place`, `_hunt`), whichever step they belong to.
+- `--family`: the FAMILY version for a test or a show, whatever was picked. `--farewell`: the test player watches the goodbye too.
+- **Looks that cost next to nothing** (2026-12-25; measured, all four together about 1 ms of a 23 ms frame): puddles and wet stone
+  (`town_kit.gd` `wetness`/`raining`, set by `weather.gd _soak`; plan `"wet": 0..1`; real reflections cost 3-4 ms, so only in heavy
+  rain on Best), wind in gusts (`breeze`, plan `"wind": [x, y, 0..1]`; washing hangs with `Geo.hanging`), `details.gd` (posters,
+  stains, leaves, tyre marks, chalk; it finds its own places; **no painted arrows, a child would follow them**), `prints.gd` (boot
+  prints: they stay in snow, wet ones on stone). What anything costs: `scripts/dev/gfx_bench.gd --what=ssr,puddles,details,prints,...`
+  (it takes turns, so other programs don't spoil it). Pictures: `wet_show.gd`, `details_show.gd`, `wind_show.gd`, `prints_show.gd`.
+- Starting again (`mission_base.give_up`): `quiet_spot()` puts you behind cover where the fewest enemies can see you, and nobody can
+  hurt you for 4.5 s unless you shoot (`game.safe_until`). The test player takes cover when hurt (`--auto-bold`: it never does).
 - Tips have their own setting (`line_help`), because `show_help` may be off from the vehicle game.
 
 ## Layout

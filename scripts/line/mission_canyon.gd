@@ -195,6 +195,8 @@ func _drones(dt: float, me: Vector3) -> void:
 	if up >= {"easy": 2, "normal": 3, "hard": 5}[game.difficulty]:
 		return
 	var from: Vector3 = me + Vector3(randf_range(-40, 40), 26, -45)
+	if step == 5:                          # over the valley: behind you is the mountain, and they would hang inside it for good
+		from = _spot("terrace") + Vector3(randf_range(-14, 14), 24, randf_range(12, 26))
 	for m in _masts:
 		if m["up"]:
 			from = (m["pos"] as Vector3) + Vector3(0, 14, 0)

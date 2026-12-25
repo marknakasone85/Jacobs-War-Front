@@ -10,6 +10,7 @@ extends "res://scripts/line/site_ground.gd"
 ## Heights are worked out once, on a net of lines that also runs along every house wall; nature() reads that net, so what
 ## people stand on, what is drawn and what ground_at() says are the same to the millimetre.
 
+const Crew := preload("res://scripts/crew.gd")
 const STEP := 1.5
 const NEAR0 := -15.0                   # the fine net reaches this far outside the map
 const TILE := 52.0
@@ -214,12 +215,12 @@ func _make_net() -> void:
 	var ny := _ys.size()
 	var rows := []                                                # every row is worked out by itself, on all the threads there are
 	rows.resize(ny)
-	var job := WorkerThreadPool.add_group_task(func(j: int) -> void:
+	var job := Crew.start(func(j: int) -> void:
 		var row := PackedFloat32Array()
 		row.resize(nx)
 		for i in nx:
 			row[i] = raw(_xs[i], _ys[j])
-		rows[j] = row, ny, -1, true, "the mountain")
+		rows[j] = row, ny, "the mountain")
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	var hs := PackedFloat32Array()
 	for r: PackedFloat32Array in rows:

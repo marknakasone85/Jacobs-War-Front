@@ -285,8 +285,10 @@ func _footsteps(dt: float, on: bool) -> void:
 	_step = 2.1 if sprinting else (1.7 if crouch < 0.5 else 1.4)
 	var s: Dictionary = game.ground_under(global_position)
 	_surface = str(s.get("surface", "stone"))
+	if game.prints:
+		game.prints.step(self, s, global_position.y < game.water_at - 0.03)
 	var key: String = {"stone": "step/concrete", "concrete": "step/concrete", "wood": "step/wood", "gravel": "step/gravel",
-		"sand": "step/grass", "snow": "step/snow", "ice": "step/snow", "mud": "step/mud", "grass": "step/grass", "metal": "step/stairs", "water": "step/mud"}.get(_surface, "step/concrete")
+		"sand": "step/grass", "snow": "step/snow", "ice": "step/snow", "mud": "step/mud", "scrub": "step/grass", "grass": "step/grass", "metal": "step/stairs", "water": "step/mud"}.get(_surface, "step/concrete")
 	var db := (3.0 if sprinting else 0.0) - 9.0 * crouch
 	if is_player:
 		game.bank.play_flat(key, db - 3.0)

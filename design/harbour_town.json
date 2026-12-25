@@ -1,7 +1,7 @@
 {
   "name": "Harbour at Dawn",
   "about": "Level 1, a Greek island. Meters; x = east, y = north, (0,0) = the bottom left corner. h = height above the sea. Buildings: [name, x, y, width, depth, floors, roof you can walk on (1/0)]. Everybody can go into every building; two floors or more have stairs.",
-  "size": [260, 232],
+  "wet": 0.34, "size": [260, 232],
   "coast": [[0, 38], [40, 42], [56, 50], [225, 50], [234, 42], [260, 40]],
   "beach": [[0, 38], [40, 42], [56, 50], [56, 60], [20, 60], [0, 56]],
   "quay": [56, 50, 169, 12],

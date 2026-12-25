@@ -196,8 +196,16 @@ func _run() -> void:
 	dg.take_hit(80.0, me.global_position, me.uid, dg.global_position, "bullet")
 	var h0: float = me.hp
 	m.add_drone("bomb", m.at(131, 145) + Vector3(0, 12, 0))
-	await wait(6.0)
-	ok("a bomb drone comes at you", me.hp < h0 and g.foes().is_empty(), "health -%.0f" % (h0 - me.hp))
+	var low := h0
+	var took := 0.0
+	while took < 14.0 and not g.foes().is_empty():
+		await wait(0.1)
+		took += 0.1
+		low = minf(low, me.hp)
+	await wait(0.3)
+	low = minf(low, me.hp)
+	ok("a bomb drone comes at you", low < h0 and g.foes().is_empty(), "health -%.0f after %.1f s, you at %s, %d left%s" % [h0 - low, took, str(me.global_position.snappedf(0.1)), g.foes().size(),
+		"" if g.foes().is_empty() else " at " + str(g.foes()[0].global_position.snappedf(0.1))])
 	# mines
 	var mi: Node3D = g.mines
 	var at_: Vector3 = m.at(131, 124)

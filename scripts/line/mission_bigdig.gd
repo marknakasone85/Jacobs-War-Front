@@ -94,7 +94,7 @@ func _step(n: int) -> void:
 		3:
 			_check = _by(_spot("lift"), Vector3(-3, 0, 0))
 			title = "Take the lift platform"
-			hint = "It's the only way to the bottom, and everybody can see it."
+			hint = "It's the quickest way to the bottom, and everybody can see it."
 			aim = _spot("lift")
 			aim_name = "Lift"
 			_hold = 0.0
@@ -154,7 +154,10 @@ func _run(dt: float, me: Vector3) -> void:
 			hold_place(dt, me, {"at": _spot("lift"), "name": "lift", "won": "The lift is yours!", "check": _by(_spot("lift"), Vector3(-3, 0, 0)), "fall": "the crusher",
 				"then": "It takes a while to come up. They'll be on the terraces above you, and on the ramp below.",
 				"lines": ["Never fight under somebody. Who said that? Somebody above me, probably.", "One more. The lift's nearly here."],
-				"ready": func() -> void: say("hq", "The lift is on its way up. Hold that platform.", "h1", Vector3.INF, 0.7)},
+				"ready": func() -> void:
+					if level.has_method("lift"):
+						level.lift(false)
+					say("hq", "The lift is on its way up. Hold that platform.", "h1", Vector3.INF, 0.7)},
 				_send_wave, _lift_down)
 		4:
 			tasks = [["Blow up the explosives store", targets_left("store") == 0, "stand very far back"], ["Stop the great digger", targets_left("digger") == 0, "a bomb pack on each foot"]]

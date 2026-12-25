@@ -11,6 +11,7 @@ extends RefCounted
 ## while they're on the ground), plant() (puts the legs there).
 ## Faces -Z, +Y up, metres, origin on the ground under the middle. Left is -X.
 
+const Crew := preload("res://scripts/crew.gd")
 const FUR_CODE := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
@@ -401,8 +402,7 @@ class Sculpt extends Object:
 		got.resize(n)
 		var job := func(i: int) -> void:
 			got[i] = _block(box.position, h, i % nb.x, (i / nb.x) % nb.y, i / (nb.x * nb.y), nx, ny, skip, use)
-		var id := WorkerThreadPool.add_group_task(job, n, -1, true, "animal")
-		WorkerThreadPool.wait_for_group_task_completion(id)
+		Crew.all(job, n, "animal")
 		var cell := PackedInt32Array()
 		cell.resize(nx * ny * nb.z * 4)
 		cell.fill(-1)

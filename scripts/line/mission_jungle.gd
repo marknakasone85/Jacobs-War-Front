@@ -64,6 +64,7 @@ func _down_the_rope() -> void:
 	var i := 0
 	for u in [game.me] + game.squad():
 		_bird.let_off(u, a)
+		u.set_physics_process(false)          # whoever waits for the rope hangs on; _slide lets them go at the bottom
 		_sliders.append({"who": u, "a": a, "b": b + Vector3((i % 2) * 0.9 - 0.45, 0.1, (i / 2) * 0.9), "s": 0.0, "v": 0.0, "wait": i * 1.1})
 		i += 1
 	game.bank.play("knife/swish", a, 4.0, 0.5)
@@ -135,7 +136,7 @@ func _step(n: int) -> void:
 			hint = "His boat is gone. Yours is at the jetty."
 			aim = _spot("dock")
 			aim_name = "Boat"
-			_boat = carrier("boat", _spot("dock") + Vector3(0, 0, 0))
+			_boat = carrier("boat", (level.spots.get("river", [_spot("dock")]) as Array)[0], PI)          # in the river, beside the jetty
 			_boat.hover()
 			offer_ride(_boat, _spot("dock"), "get on the boat", "Boat", _downriver)
 			say("hq", "The Colonel's on the river! There's a boat at the jetty, and nobody's using it.", "g1", _spot("dock"), 0.9)

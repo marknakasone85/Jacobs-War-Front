@@ -966,6 +966,50 @@ static func dress_colonel(b, bd: Dictionary) -> void:
 	Head.straw_hat(b)
 
 
+## The Admiral: a dark blue coat with two rows of gold buttons, gold on his shoulders and sleeves, a white cap and a white moustache.
+static func dress_admiral(b, bd: Dictionary) -> void:
+	bd["belly"] = 0.018
+	var navy := Color(0.045, 0.062, 0.115)
+	var gold := Color(0.82, 0.64, 0.23)
+	var skin := Color(0.66, 0.48, 0.38)
+	var k := {"cloth": M.CLOTH, "jacket": navy, "trousers": navy.lightened(0.02), "glove": skin, "palm": skin.lightened(0.05), "guard": skin, "bare": true}
+	Body.trousers(b, bd, k)
+	var t := Body.jacket(b, bd, k, 0.790)
+	Body.sleeves(b, bd, k, false)
+	Body.boots(b, Color(0.025, 0.025, 0.028))
+	Body.hands(b, k)
+	collar(b, Color(0.86, 0.86, 0.83), M.CLOTH, 0.030, 0.050)
+	# it closes to one side, with two rows of buttons
+	t.folds = 0.4
+	b.mat(M.CLOTH, navy.lightened(0.018), 0.88, 0.1)
+	b.lods([2, 2], [])
+	along(b, t, [[0.050, 1.430], [0.054, 1.22], [0.056, 1.0], [0.056, 0.80]], 0.022, 0.001, 0.003, 4)
+	b.mat(M.METAL, gold, 0.3)
+	for v: float in [1.350, 1.245, 1.140, 1.035, 0.930]:
+		for s: float in [-1.0, 1.0]:
+			b.rigid(R.SPINE if v > 1.05 else R.HIPS)
+			b.ball(t.at(s * 0.056, v) + t.normal(s * 0.056, v) * 0.004, Vector3(0.0088, 0.0088, 0.0052), 10, 5)
+	# ribbons: one row, and one big star he gave himself
+	b.rigid(R.SPINE)
+	b.lods([4, [0, 3, 5]], [])
+	var cols := [Color(0.10, 0.25, 0.50), Color(0.82, 0.80, 0.74), Color(0.55, 0.06, 0.05), Color(0.80, 0.62, 0.18)]
+	for i in 4:
+		b.mat(M.CLOTH, cols[i], 0.7)
+		b.pad(on(t, -0.128 + i * 0.0230, 1.375, 0.002), 0.0215, 0.0115, 0.004, 0.002, 0.05)
+	t.folds = 1.0
+	# shoulder boards, all gold
+	for s: float in [-1.0, 1.0]:
+		b.mat(M.METAL, gold.darkened(0.12), 0.5)
+		b.lods([4, [0, 3, 5]], [])
+		b.rigid(R.SPINE)
+		b.pad(Transform3D(Basis(Vector3(0, 0, 1), Vector3(s, 0, 0), Vector3(0, s, 0)) if s > 0.0 else Basis(Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)), Vector3(s * 0.157, 1.470, 0.010)), 0.056, 0.110, 0.008, 0.014, 0.1)
+		b.mat(M.CLOTH, navy, 0.8)
+		for q in 3:
+			b.ball(Vector3(s * (0.130 + q * 0.026), 1.4795, 0.010), Vector3(0.007, 0.004, 0.007), 8, 4)
+	Head.head(b, Head.ADMIRAL, true, true)
+	Head.officer_cap(b, Color(0.88, 0.88, 0.86), navy.darkened(0.2))
+
+
 ## Scorn himself: a plain black coat to the hip, a black collar up to his chin, no hair, one white eyebrow.
 static func dress_boss(b, bd: Dictionary) -> void:
 	bd["w"] = 0.97

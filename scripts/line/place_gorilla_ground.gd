@@ -11,6 +11,7 @@ extends "res://scripts/line/site_ground.gd"
 ## The mask (one dot a metre) tells the shader and the plants what grows where: r = bare earth, g = trodden leaves,
 ## b = old paving, a = open (light, grass).
 
+const Crew := preload("res://scripts/crew.gd")
 const STEP := 2.0
 const OX := -44.0                       # the net's corner in plan metres
 const OY := -44.0
@@ -75,7 +76,7 @@ func setup(p: Dictionary) -> void:
 		level_.append(r)
 	grid.resize(NX * NY)
 	var paint := WorkerThreadPool.add_task(_paint_mask, true, "the mask")      # (the trees ask it where they may stand)
-	var job := WorkerThreadPool.add_group_task(_row, NY, -1, true, "the ground")
+	var job := Crew.start(_row, NY, "the ground")
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	WorkerThreadPool.wait_for_task_completion(paint)
 

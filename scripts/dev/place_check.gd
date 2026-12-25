@@ -13,6 +13,7 @@ extends Node3D
 ##   --probe-ground=x,y   the solid ground against ground_at() round a spot
 ##   pictures (needs a hidden window): --shots=<folder> [--views=a,b | all] [--quality=2] [--stage=1..3 [--after=7]: weak walls]; the views are the plan's "views":
 ##                  {name: [x, y, eye height above the ground, look at x, y, h, field of view, "abs" = the eye height is absolute]}
+##                  [--fell=dozer0,fuel1]  with these already blown up
 ## Prints one PASS or FAIL line per check and a summary. The harbour has its own: harbour_check.gd.
 
 var level: Node3D
@@ -301,7 +302,7 @@ func _flat(nm: String, v: Variant, out: Array) -> void:
 				_flat("%s.%s" % [nm, k], v[k], out)
 
 
-const NOT_WALKED := ["boats", "wire", "safe_look", "trucks", "car", "river", "bananas", "chair", "chair_look", "cupboard_in", "cupboard_look"]
+const NOT_WALKED := ["boats", "wire", "rails", "safe_look", "trucks", "car", "river", "bananas", "chair", "chair_look", "cupboard_in", "cupboard_look", "water"]
 
 func _check_spots() -> void:
 	var all := []
@@ -885,6 +886,9 @@ func _shots() -> void:
 	add_child(cam)
 	cam.current = true
 	var views: Dictionary = plan.get("views", {})
+	for id in _arg("fell").split(",", false):                         # --fell=dozer0,fuel1: what a mission blows up, already blown up
+		if level.has_method("fell"):
+			level.fell(id)
 	var names := Array(_arg("views", "all").split(","))
 	if names == ["all"]:
 		names = views.keys()

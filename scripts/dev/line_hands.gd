@@ -247,6 +247,7 @@ func _run() -> void:
 	ok("and his friend heard nothing", g2.alive and not g2.brain.awake)
 	calm()
 	await wait(0.8)
+	g.calm = true                                  # or somebody of ours shoots the same man, and the numbers are wrong
 	var g3: Node = m._put("e_mg", "guard", m.at(61.6, 110), Vector3(-1, 0, 0))
 	g3.brain.awake = true
 	g3.ctl["yaw"] = PI * 0.5
@@ -266,6 +267,7 @@ func _run() -> void:
 	await wait(0.1)
 	g4.take_hit(36.0, me.global_position, me.uid, g4.global_position + Vector3(0, 1.2, 0), "bullet")
 	ok("plates take most of a bullet", g4.alive and g4.max_hp - g4.hp < 6.0 and g4.armor < g4.max_armor, "health -%.1f, armour -%.1f" % [g4.max_hp - g4.hp, g4.max_armor - g4.armor])
+	g.calm = false
 	g4.take_hit(12.0, me.global_position, me.uid, g4.global_position + Vector3(0, 1.62, 0), "bullet")
 	ok("one shot to the head is enough", not g4.alive)
 	me.armor = me.max_armor
@@ -365,10 +367,10 @@ func _run() -> void:
 	var skipped: int = m._left()
 	me.global_position = m.at(131, 118) + Vector3(0, 0.3, 0)
 	await wait(0.4)
-	ok("the ones you slipped past don't count in the waves", m.step == 4 and m._left() == 0, "skipped %d, counted %d" % [skipped, m._left()])
+	ok("the ones you slipped past don't count in the waves", m.step == 4 and m._left() <= m._in_the_way.size() and m._left() <= 3, "skipped %d, counted %d, in the way %d" % [skipped, m._left(), m._in_the_way.size()])
 	calm()
 	await wait(8.0)
-	ok("the square can be taken", m._phase >= 1, "phase %d" % m._phase)
+	ok("the square can be taken", m._phase >= 1 and m._in_the_way.is_empty() and m._left() == 0, "phase %d, counted %d" % [m._phase, m._left()])
 	m._t = 23.9
 	await wait(1.5)
 	ok("the first wave comes", m._phase == 2 and m._wave == 1 and m._left() > 3, "%d" % m._left())

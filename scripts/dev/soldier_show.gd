@@ -233,9 +233,10 @@ func _v_villains() -> void:
 	clear()
 	put("assault", 0, 0, Vector3(-0.9, 0, 0), PI - 0.3, {"look": "falconer"})
 	put("assault", 0, 0, Vector3(0.0, 0, 0), PI + 0.3, {"look": "colonel"})
+	put("assault", 0, 0, Vector3(-1.8, 0, 0), PI - 0.2, {"look": "admiral"})
 	put("assault", 0, 3, Vector3(0.9, 0, 0), PI - 0.2, {"look": "scorn:face", "captive": true})
 	put("assault", 0, 6, Vector3(1.8, 0, 0), PI - 0.2, {"look": "scorn:face"})
-	look(Vector3(0.45, 1.35, 3.4), Vector3(0.45, 1.05, 0), 40)
+	look(Vector3(0.0, 1.35, 4.2), Vector3(0.0, 1.05, 0), 40)
 	await _shot("villains2")
 
 
@@ -419,6 +420,7 @@ func _check() -> void:
 	all.append(["assault", 0, "scorn_boss", 0])
 	all.append(["assault", 0, "falconer", 0])
 	all.append(["assault", 0, "colonel", 0])
+	all.append(["assault", 0, "admiral", 0])
 	all.append(["assault", 0, "scorn:face", 4])
 	all.append(["heavy", 0, "scorn:armor", 0])
 	var t0 := Time.get_ticks_msec()

@@ -25,6 +25,8 @@ func _ready() -> void:
 	if not apple_gpu():
 		quality = 1
 	_load()
+	if has_arg("family"):                  # tests and shows: this version, whatever was picked (nothing is saved with --profile=)
+		blood = false
 	if has_arg("quality"):
 		quality = clampi(int(arg("quality")), 0, 2)
 	apply_audio()

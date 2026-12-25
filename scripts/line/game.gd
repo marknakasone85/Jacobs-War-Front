@@ -88,6 +88,8 @@ var _paths_left := 2
 var _blaster: Node = null           # whose explosion is breaking walls now
 var see_far := 120.0                # how far anybody can see in this weather (weather.gd)
 var mounts: Array = []              # guns fixed to the ground (mount.gd)
+var details: Node3D                 # posters, stains, leaves, tyre marks
+var prints: Node3D                  # boot prints
 var pixel: Node3D                   # the heartbeat sensor and the drone guy (team room)
 var mounted: Node = null            # the one you're using
 var weather: Node3D
@@ -241,6 +243,14 @@ func _ready() -> void:
 	add_child(finds)
 	finds.setup(self)
 	mission.setup(self)
+	details = (load("res://scripts/line/details.gd") as GDScript).new()
+	details.name = "Details"
+	add_child(details)
+	details.setup(self)
+	prints = (load("res://scripts/line/prints.gd") as GDScript).new()
+	prints.name = "Prints"
+	add_child(prints)
+	prints.setup(self)
 	if Sfx.has_method("music_play"):
 		Sfx.music_play("battle")
 
@@ -366,6 +376,8 @@ func noise(p: Vector3, r: float, who: Node) -> void:
 	if who != null and int(who.team) == 0:
 		return
 	if r > 25.0:                      # a shot or a bang, not a footstep
+		if who != null and who == me:
+			safe_until.erase(who.uid)       # whoever shoots can be shot at
 		our_shot = clock
 	for u in fighters:
 		if u.team != 0 or not u.active() or u.brain == null:
@@ -388,17 +400,22 @@ func my_muzzle() -> Node3D:
 	return view.muzzle() if view else null
 
 
+var safe_until := {}                # uid -> until when nobody can hurt them: a few seconds after starting again
+
+
 func is_protected(u: Node) -> bool:
-	return u.team == 1 and not playing
+	return u.team == 1 and (not playing or clock < float(safe_until.get(u.uid, -1.0)))
 
 
 ## Deeper than this nobody can stand: under water over their heads, or off the map. Worked out once the place is built.
 var too_deep := -6.0
+var water_at := -999.0               # the level of the sea, river or lake, if this place has one
 
 
 func _find_too_deep() -> void:
 	if level._has_water():
-		too_deep = float(level_plan.get("water", 0.0)) - 1.7
+		water_at = float(level_plan.get("water", 0.0))
+		too_deep = water_at - 1.7
 		return
 	var low := 1e9
 	for p in level.posts + level.covers:
@@ -600,11 +617,24 @@ func help_up(u: Node, hurt: Node, dt: float) -> void:
 
 
 ## Somebody who can't get anywhere is put back on the nearest walkable ground (when you're not looking, if possible).
+func _touching(u: Node) -> String:
+	var out := "move %s, touches" % str((u.ctl["move"] as Vector2).snappedf(0.1))
+	for k in u.get_slide_collision_count():
+		var c: KinematicCollision3D = u.get_slide_collision(k)
+		if c.get_normal().y < 0.7 and is_instance_valid(c.get_collider()):
+			out += " %s %s n=%s" % [str((c.get_collider() as Node).name), str(c.get_collider().get("kit_id")), str(c.get_normal().snappedf(0.1))]
+	var by := []
+	for o in fighters + hulls:
+		if o != u and is_instance_valid(o) and o.global_position.distance_to(u.global_position) < 4.0:
+			by.append("%s %.1f" % [str(o.kit_id), o.global_position.distance_to(u.global_position)])
+	return out + " near " + str(by)
+
+
 func free_up(u: Node) -> void:
 	if Settings.has_arg("probe") and u.brain != null:
 		print("STUCK %s at plan(%.1f, %.1f) h=%.2f ground=%.2f %s going to plan(%.1f, %.1f) path=%d/%d on_floor=%s cover=%s" % [u.kit_id, plan_of(u.global_position).x, plan_of(u.global_position).y,
 			u.global_position.y, level.ground_at(u.global_position.x, u.global_position.z), u.brain.tactic if u.brain else "", plan_of(u.brain._path_to).x, plan_of(u.brain._path_to).y, u.brain._pi, u.brain._path.size(),
-			str(u.is_on_floor()), str(not u.brain._cover.is_empty())])
+			str(u.is_on_floor()), str(not u.brain._cover.is_empty())] + " | " + _touching(u))
 	_ray.from = cam.global_position
 	_ray.to = u.chest()
 	_ray.collision_mask = 1
@@ -725,6 +755,8 @@ func on_down(u: Node) -> void:
 			u.bleed = minf(u.bleed, 7.0)          # nobody is coming: don't make them wait
 		sight_on = false
 		_crouch_on = false
+	elif u.team == 1 and me and me.downed and alone():          # the last one who could have come is down too
+		me.bleed = minf(me.bleed, 5.0)
 	calls.on_down(u)
 
 
@@ -1130,9 +1162,15 @@ func _use(dt: float, held: bool) -> void:
 
 
 # ---------------------------------------------------------------- the test player
+## It takes cover when it's hurt and stays there till it's better, as anybody would. (--auto-bold: it never does.)
+var _auto_hide := Vector3.INF
+var _auto_stand := 0.0             # how long it has stood there shooting; nobody stands for minutes to hit a window 70 m away
+
+
 func _auto_step(dt: float) -> void:
 	var b = _auto_brain
 	if not me.active():
+		_auto_hide = Vector3.INF
 		if me.downed and squad().is_empty():          # nobody left to help: start again, as you would with Space
 			me.bleed = minf(me.bleed, 2.0)
 		return
@@ -1141,13 +1179,27 @@ func _auto_step(dt: float) -> void:
 		b._t = 0.25
 		b._watch()
 		var goal: Vector3 = mission.auto_goal()
+		if not mission.auto_runs and not me.riding and not Settings.has_arg("auto-bold"):
+			if _auto_hide == Vector3.INF and me.hp < me.max_hp * 0.5:
+				_auto_hide = mission.quiet_spot(me.global_position, 0.0)
+			elif _auto_hide != Vector3.INF and me.hp > me.max_hp * 0.92:
+				_auto_hide = Vector3.INF
+			if _auto_hide != Vector3.INF:
+				goal = _auto_hide
+			elif mission._phase == 2 and mission._hold > 0.0 and goal != Vector3.INF and me.global_position.distance_to(goal) < 12.0:          # holding a place: no need to stand in the middle
+				goal = me.global_position
 		me.ctl["ads"] = b.sees
 		me.ctl["jump"] = false
 		me.ctl["reload"] = int(me.gun()["ammo"]) < 8 and not b.sees
-		me.ctl["crouch"] = b.sees and me.global_position.distance_to(b.known) > 9.0
-		if b.sees and me.global_position.distance_to(b.known) < 60.0 and not mission.auto_runs:
+		me.ctl["crouch"] = b.sees and me.global_position.distance_to(b.known) > 9.0 or _auto_hide != Vector3.INF and me.global_position.distance_to(_auto_hide) < 1.5
+		if _auto_hide == Vector3.INF and b.sees and me.global_position.distance_to(b.known) < 60.0 and not mission.auto_runs and _auto_stand < 9.0:
+			_auto_stand += 0.25
 			b._stop()
 		elif goal != Vector3.INF:
+			if _auto_stand >= 9.0:          # on for a few seconds, then it may stop and shoot again
+				_auto_stand += 0.25
+				if _auto_stand > 14.0:
+					_auto_stand = 0.0
 			if me.global_position.distance_to(goal) > 1.0:
 				b._go(goal, me.global_position.distance_to(goal) > 12.0 and _heat < 0.4)
 			else:

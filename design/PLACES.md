@@ -49,6 +49,20 @@ other games' folders. No `class_name`; `var x := <Variant>` doesn't parse, give 
 **Report:** every spot, the numbers of the checks, how far the test player got, build time, triangles, what isn't right yet, fixes the
 mission needs, the full paths of the 6 best pictures.
 
+### Learnt on 2026-12-25 (read this too)
+- Work on several cores only through `scripts/crew.gd` (`Crew.start`, `Crew.all`), never `WorkerThreadPool.add_group_task`: its header says why.
+- Every wave start and every truck stop needs 4 m of ground around it with a way to the middle: whoever appears behind the edge of the map stands
+  there for ever. Parked vehicles (`ammo_trucks`) aren't on the walking map: leave 3 m free on both sides, no drum or wall right beside them.
+- Where you start again and where a place is held there must be cover on every side, a few steps away. On bad-weather levels people see 30 m.
+- Ground bodies are named by what they are: "sand", "snow", "gravel", "mud", "scrub" take boot prints; "stone", "concrete", "wood", "metal" don't.
+  A sandy path drawn on "grass" gets none.
+- The plan may say `"wet": 0..1` (puddles, wet stone; about 0.3 after rain) and `"wind": [x, y, 0..1]` (gusts in cloth, leaves, awnings);
+  `Geo.hanging()` makes washing, flags and cloth that swing. `details.gd` puts posters, stains, leaves, tyre marks and chalk about by itself:
+  leave it some plain walls. No arrows of any kind that don't show the real way: a child follows them.
+- A vehicle people ride in must leave the view free. The rope: whoever waits hangs on (`set_physics_process(false)`).
+- Test runs: sound off (`--audio-driver Dummy` for windows), at most 2 headless copies and 1 hidden window at a time, nice 15; look at `uptime` first.
+  A headless whole mission on each difficulty finds more than any picture. Report fixes for general files instead of making them.
+
 ## Level 8, The Big Dig (`bigdig`, 280 x 260 m, Chile's Atacama desert, 18:50, red evening sun)
 
 An open pit like a giant's staircase: five terraces going down, 9 m each, walls striped in rust, violet, turquoise and gold, long

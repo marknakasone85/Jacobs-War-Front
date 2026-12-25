@@ -35,6 +35,8 @@ var crates: Array = []            # green ammo boxes
 var gates: Array = []             # shut gates for the map: [[x0, y0], [x1, y1]] in the plan
 var animal: Node3D                # the level's helper
 var _sweep_t := 4.0
+var _in_the_way: Array = []            # whoever you had walked past and has to come out now
+var _hunt := Vector3.INF           # the last one who keeps you from taking a place
 var _tries := 0                   # how often you had to start again in this mission
 var new_medals := 0                # earned with this level just now
 var auto_runs := false             # the test player runs for it and doesn't stop to shoot
@@ -58,6 +60,7 @@ var _said := {}
 var _last_n := -1
 var _later: Array = []            # [seconds, place]: bangs still to come
 var _coming: Array = []           # soldiers waiting for room: [kit, from, to]
+var _groups: Array = []           # the next groups of this wave: [seconds, how many, from, to, kits]
 var _ghost := {}                  # where a bomb pack goes: a gold one blinks there
 var _animal_path := PackedVector3Array()
 var _animal_i := 0
@@ -526,10 +529,46 @@ func _come(n: int, from: Vector3, to: Vector3, kits: Array, spread := 3.5) -> vo
 		_one(str(kits[i % kits.size()]), from, to, spread)
 
 
+## A spot near `from` with a way to it. Not behind the edge of the map or a wall: whoever stands there can't come, and the wave
+## never ends (level 2's street ends, 2026-12-25). A short way is quick to ask for.
+func _beside(from: Vector3, spread: float) -> Vector3:
+	for i in 8:
+		var r := spread * (1.0 - i * 0.11)
+		var p := from + Vector3(randf_range(-r, r), 0, randf_range(-r, r))
+		p.y = level.ground_at(p.x, p.z) + 0.05
+		if absf(p.y - from.y) > 2.5:
+			continue
+		var way: PackedVector3Array = level.path(p, from)
+		if way.is_empty():
+			continue
+		var l := 0.0
+		for k in range(1, way.size()):
+			l += way[k].distance_to(way[k - 1])
+		if l < spread * 3.0 + 2.0:
+			return p
+	return Vector3(from.x, level.ground_at(from.x, from.z) + 0.05, from.z)
+
+
+## The next group of the same wave, so many seconds from now; sooner when nobody's left. It counts in "enemies left" already.
+func _come_later(secs: float, n: int, from: Vector3, to: Vector3, kits: Array) -> void:
+	_groups.append([secs, n, from, to, kits])
+
+
+func _next_groups(dt: float) -> void:
+	if _groups.is_empty():
+		return
+	var alone := _mine.all(func(u): return not is_instance_valid(u) or not u.alive) and _coming.is_empty()
+	for g in _groups:
+		g[0] = float(g[0]) - dt
+	if alone:
+		_groups[0][0] = minf(_groups[0][0], 5.0)
+	if float(_groups[0][0]) <= 0.0:
+		var g: Array = _groups.pop_front()
+		_come(g[1], g[2], g[3], g[4])
+
+
 func _one(kit: String, from: Vector3, to: Vector3, spread := 3.5) -> void:
-	var p := from + Vector3(randf_range(-spread, spread), 0, randf_range(-spread, spread))
-	p.y = level.ground_at(p.x, p.z) + 0.05
-	var f := _put(kit, "wave", p, to - from)
+	var f := _put(kit, "wave", _beside(from, spread), to - from)
 	f.brain.goal = to
 	f.brain.alert(to)
 
@@ -618,6 +657,8 @@ func add_drone(sort: String, from: Vector3) -> Node:
 func _left() -> int:
 	_mine = _mine.filter(func(u): return is_instance_valid(u) and u.alive and not u.is_queued_for_deletion())
 	var n := _coming.size()
+	for g in _groups:
+		n += _some(g[1])
 	for u in _mine:
 		n += int(u.cargo) if u.kit_id == "e_truck" else 1
 	return n
@@ -642,6 +683,13 @@ func _nearest_foe(fallback: Vector3) -> Vector3:
 ## The car can't sit there for ever because everybody has run out: the gunner digs up another rocket now and then.
 func _more_rockets(dt: float) -> void:
 	if not game.hulls.any(func(h): return is_instance_valid(h) and h.alive):
+		return
+	if not game.squad().any(func(s): return s.kit_id == "heavy"):          # nobody left who could stop it: somebody new comes, with a rocket
+		_rocket_t += dt
+		if _rocket_t > 24.0:
+			_rocket_t = 0.0
+			_replace_lost()
+			say("hq", "You're sending rifles against armour. Somebody with a rocket is on the way to you.", "", Vector3.INF, 0.8)
 		return
 	for s in game.squad():
 		if s.kit_id == "heavy" and s.active() and int(s.guns[1]["ammo"]) + int(s.guns[1]["spare"]) == 0:
@@ -691,14 +739,17 @@ func _flush(dt: float, n: int) -> void:
 # ---------------------------------------------------------------- the steps
 func _begin(n: int) -> void:
 	step = n
+	_hunt = Vector3.INF
 	_t = 0.0
 	_coming = []
+	_groups = []
 	_mine = []                       # whoever you slipped past is still there, but doesn't count any more
 	_replace_lost()
 	game.orders.recall("all")
 	for u in [game.me] + game.squad():
 		refill(u, false)
 	_phase = 0
+	_hold = 0.0
 	_flush_t = 0.0
 	progress = -1.0
 	progress_text = ""
@@ -740,6 +791,7 @@ func _physics_process(dt: float) -> void:
 	_slide(dt)
 	_ghosts()
 	_sweep(dt)
+	_next_groups(dt)
 	if not _coming.is_empty() and game.foes().size() < ALIVE:
 		var w: Array = _coming.pop_front()
 		_one(w[0], w[1], w[2])
@@ -768,6 +820,13 @@ func _sweep(dt: float) -> void:
 		u.queue_free()
 
 
+## They only counted while they were in the way.
+func _forget_found() -> void:
+	for u in _in_the_way:
+		_mine.erase(u)
+	_in_the_way = []
+
+
 ## "4 enemies left" in the panel, for steps where that's what counts.
 func _count_left() -> void:
 	var n := _left()
@@ -783,18 +842,34 @@ func _count_left() -> void:
 func hold_place(dt: float, me: Vector3, o: Dictionary, send: Callable, finished: Callable) -> void:
 	var c: Vector3 = o["at"]
 	var waves := int(o.get("waves", 3))
-	var near: int = game.foes().filter(func(u): return u.global_position.distance_to(c) < float(o.get("clear", 17.0))).size()
+	var here: Array = game.foes().filter(func(u): return u.global_position.distance_to(c) < float(o.get("clear", 17.0)))
+	var near := here.size()
 	var ours: bool = game.fighters.any(func(u): return u.team == 1 and u.active() and u.global_position.distance_to(c) < float(o.get("r", 15.0)))
 	var nm := str(o.get("name", "place"))
 	match _phase:
 		0:
 			if near == 0 and me.distance_to(c) < float(o.get("r", 15.0)):
 				_hold += dt
+			_hunt = Vector3.INF
+			if near > 0 and near <= 3 and me.distance_to(c) < float(o.get("r", 15.0)) + 6.0:
+				# the last few, perhaps in a hut you've walked past long ago: they count now, you see where they are, and they come out
+				for u in here:
+					if not _mine.has(u):
+						_mine.append(u)
+						_in_the_way.append(u)
+				here.sort_custom(func(a, b): return a.global_position.distance_squared_to(me) < b.global_position.distance_squared_to(me))
+				_hunt = here[0].global_position
+				aim = _hunt + Vector3(0, 1.0, 0)
+				_flush(dt, near)
+			else:
+				_forget_found()
+				aim = c + Vector3(0, 1.4, 0)
 			progress = clampf(_hold / 5.0, 0.0, 1.0)
 			progress_text = "Taking the %s" % nm if near == 0 else "%d enem%s still here" % [near, "y" if near == 1 else "ies"]
 			if _hold >= 5.0:
 				_phase = 1
 				_t = 0.0
+				_forget_found()
 				if o.has("check"):
 					_check = o["check"]
 				title = "Hold the %s" % nm
@@ -1182,6 +1257,7 @@ func give_up() -> void:
 		return
 	game.off_mount()
 	_ease_off()
+	var home: Vector3 = _check if game.me.riding else quiet_spot(_check)
 	var i := 0
 	for u in [game.me] + game.squad():
 		if u.riding:                       # shot down on the skids: you hang on, and it goes on
@@ -1194,7 +1270,11 @@ func give_up() -> void:
 			u.get_up(1.0)
 		u.hp = u.max_hp
 		refill(u)
-		u.global_position = _check + Vector3((i % 3) * 1.2 - 1.2, 0.25, (i / 3) * 1.3)
+		var q := home if i == 0 else home + Vector3((i % 3) * 1.2 - 1.2, 0, (i / 3) * 1.3)
+		if i > 0 and home != _check:            # beside a wall: not in it
+			q = level.near(q) if level.has_method("near") else q
+		u.global_position = q + Vector3(0, 0.25, 0)
+		game.safe_until[u.uid] = game.clock + 4.5
 		u.velocity = Vector3.ZERO
 		if u.brain:
 			u.brain.helping = null
@@ -1207,7 +1287,7 @@ func give_up() -> void:
 	for u in game.foes():
 		if u.brain == null:
 			continue
-		if u.global_position.distance_to(_check) < 26.0:
+		if u.global_position.distance_to(home) < 26.0:
 			game.fighters.erase(u)
 			u.brain._leave_cover()
 			u.queue_free()
@@ -1217,6 +1297,45 @@ func give_up() -> void:
 		u.brain.seen_t = -99.0
 	if _phase == 2 and _hold > 0.0:          # holding a place: it's still yours for a moment
 		_hold = 5.0
+	if _tries > 1:
+		game.hud.banner("Get behind cover!", "Nobody can hurt you for 4 seconds, unless you shoot.")
+
+
+## Where you start again: near `p`, but behind something, where the fewest of theirs can see you.
+func quiet_spot(p: Vector3, from := 26.0) -> Vector3:
+	var them: Array = game.foes().filter(func(u): return u.active() and u.global_position.distance_to(p) > from and u.global_position.distance_to(p) < 110.0)
+	var low := _watched(p, them) * 10.0
+	var best := p
+	if low <= 0.0:
+		return p
+	var near: Array = level.covers.filter(func(c): return absf(c["pos"].y - p.y) < 2.5 and c["pos"].distance_to(p) < 24.0)
+	near.sort_custom(func(a, b): return a["pos"].distance_squared_to(p) < b["pos"].distance_squared_to(p))
+	for c in near:
+		var q: Vector3 = c["pos"]
+		var w := _watched(q, them) * 10.0 + q.distance_to(p) * 0.3
+		if w >= low:
+			continue
+		var way: PackedVector3Array = level.path(p, q)
+		var l := 0.0
+		for i in range(1, way.size()):
+			l += way[i].distance_to(way[i - 1])
+		if way.is_empty() or l > 45.0 or way[-1].distance_to(q) > 1.5:          # the other side of a wall
+			continue
+		low = w
+		best = q
+		if w < 10.0:
+			break
+	return best
+
+
+## How many of them have a clear line to somebody crouching here.
+func _watched(p: Vector3, them: Array) -> int:
+	var n := 0
+	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	for u in them:
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(u.eye(), p + Vector3(0, 0.95, 0), 1)).is_empty():
+			n += 1
+	return n
 
 
 ## A squadmate who was lost is replaced at the next checkpoint: the same job, a new call sign.
@@ -1245,7 +1364,7 @@ func _replace_lost() -> void:
 
 # ---------------------------------------------------------------- the test player's plans
 func auto_goal() -> Vector3:
-	return _auto()
+	return _hunt if _phase == 0 and _hunt != Vector3.INF else _auto()
 
 
 func _ground(p: Vector3) -> Vector3:

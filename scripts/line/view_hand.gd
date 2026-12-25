@@ -10,6 +10,7 @@ extends RefCounted
 ## at -X. The left hand is the mirror image. A pose is 21 numbers: bend, bend, bend, spread for each finger from the
 ## index to the little one, then the thumb: across, out, bend, bend, twist.
 
+const Crew := preload("res://scripts/crew.gd")
 const Mats := preload("res://scripts/line/view_mats.gd")
 const K := preload("res://scripts/battle/models_mats.gd")
 
@@ -486,7 +487,7 @@ static func _skin_glove(b: Buf, fl: Field, lk: Dictionary) -> void:
 
 ## Run job(0 .. n - 1) on all the computer's cores.
 static func _spread(job: Callable, n: int) -> void:
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(job, n, -1, true, "gloves"))
+	Crew.all(job, n, "gloves")
 
 
 static func _net(b: Buf, i: int, j: int, k: int, l: int) -> void:

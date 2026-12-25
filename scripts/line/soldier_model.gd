@@ -4,7 +4,7 @@ extends RefCounted
 ##   var man := Soldiers.build("assault", 1, "desert", seed)      # cls: assault heavy scout engineer; look: a cloth of
 ##                                                                # models_mats.gd ("desert", "winter"...), "medic",
 ##                                                                # "medic:winter", "scorn", "scorn:face" (mask off), "scorn:armor",
-##                                                                # "marshal", "falconer", "colonel", "scorn_boss"
+##                                                                # "marshal", "falconer", "colonel", "admiral", "scorn_boss"
 ##   Soldiers.animate(man, {"speed": 4.2, "move": Vector2(0, 1), "weapon": "rifle"}, delta)
 ##   Soldiers.prepare([["assault", 1, "desert", 0], ...])         # make them beforehand, on other threads
 ## The old soldiers (models_soldier.gd) stay as they are for the vehicle battles; this has the same way in, the same node
@@ -14,6 +14,7 @@ extends RefCounted
 ## The parts: soldier_rig.gd (bones), soldier_mesh.gd (sheets), soldier_body.gd (clothes, hands), soldier_head.gd,
 ## soldier_gear.gd, soldier_guns.gd, soldier_mats.gd (the shader), soldier_move.gd (how they move).
 
+const Crew := preload("res://scripts/crew.gd")
 const R := preload("res://scripts/line/soldier_rig.gd")
 const M := preload("res://scripts/line/soldier_mesh.gd")
 const Body := preload("res://scripts/line/soldier_body.gd")
@@ -29,9 +30,9 @@ const GD := preload("res://scripts/data/game_data.gd")
 const DETAIL := [0.0160, 0.0520]
 
 ## What they carry: [in the hands, slung or in a holster].
-const CARRY := {"marshal": ["", ""], "scorn_boss": ["", ""], "falconer": ["", ""], "colonel": ["", ""], "assault": ["rifle", ""], "medic": ["smg", ""], "heavy": ["lmg", "at_rocket"], "scout": ["sniper", "smg"], "engineer": ["carbine", ""]}
+const CARRY := {"marshal": ["", ""], "scorn_boss": ["", ""], "falconer": ["", ""], "colonel": ["", ""], "admiral": ["", ""], "assault": ["rifle", ""], "medic": ["smg", ""], "heavy": ["lmg", "at_rocket"], "scout": ["sniper", "smg"], "engineer": ["carbine", ""]}
 ## The villains with faces, as on the wall map.
-const FACED := {"marshal": Head.MARSHAL, "scorn_boss": Head.BOSS, "falconer": Head.FALCONER, "colonel": Head.COLONEL}
+const FACED := {"marshal": Head.MARSHAL, "scorn_boss": Head.BOSS, "falconer": Head.FALCONER, "colonel": Head.COLONEL, "admiral": Head.ADMIRAL}
 ## Shapes of people: w chest, sh shoulders, hip, limb, belly, bust.
 const SHAPES := {
 	"m": {"w": 1.0, "sh": 1.0, "hip": 1.0, "limb": 1.0}, "b": {"w": 1.06, "sh": 1.04, "hip": 1.02, "limb": 1.07, "belly": 0.006}, "s": {"w": 0.95, "sh": 0.96, "hip": 0.98, "limb": 0.95},
@@ -263,6 +264,8 @@ static func _person(w: Dictionary) -> Dictionary:
 			Gear.dress_falconer(b, bd)
 		"colonel":
 			Gear.dress_colonel(b, bd)
+		"admiral":
+			Gear.dress_admiral(b, bd)
 	if FACED.has(w["kit"]):
 		pass
 	elif w["scorn"]:
@@ -306,5 +309,5 @@ static func prepare(list: Array) -> void:
 		for w: Dictionary in ws:
 			_person(w)
 		return
-	var id := WorkerThreadPool.add_group_task(func(i: int) -> void: _person(ws[i]), ws.size())
+	var id := Crew.start(func(i: int) -> void: _person(ws[i]), ws.size(), "soldiers", false)
 	WorkerThreadPool.wait_for_group_task_completion(id)

@@ -36,6 +36,7 @@ const FACADE := 25         # a far house's wall with its windows painted on (2.7
 const MOSAIC := 26         # pavement of small pale stones
 const DIAMONDS := 27       # glazed tiles: diamonds and squares
 const WAVES := 28          # the pale pavement with dark waves in it
+const HANG := 29           # 29..32: cloth hanging from a line; 29 holds on to it, 32 is the lower edge (Rooms.laundry)
 
 ## the same by name, for colours in a plan: [r, g, b, "kind"]
 const KINDS := {"plaster": PLASTER, "masonry": MASONRY, "wood": WOOD, "tile": TILE, "paving": PAVING, "concrete": CONCRETE, "paint": PAINT, "metal": METAL,
@@ -52,6 +53,20 @@ const SKIP_NZ := 32
 
 static var _mat: ShaderMaterial
 static var _glass: ShaderMaterial
+
+
+## Where the wind goes (a level's plan may say "wind": [x, y, how strong 0..1]).
+static func breeze(to: Vector2, how: float) -> void:
+	if _mat:
+		var d := to.normalized() if to.length() > 0.01 else Vector2(0.8, 0.6)
+		_mat.set_shader_parameter("breeze", Vector3(d.x, d.y, how))
+
+
+## How wet it is outside (0..1) and how hard it rains (0..1).
+static func wet(how: float, rain := 0.0) -> void:
+	if _mat:
+		_mat.set_shader_parameter("wetness", how)
+		_mat.set_shader_parameter("raining", rain)
 
 
 static func C(kind: int, r: float, g: float, b: float) -> Color:
@@ -103,6 +118,20 @@ class Geo:
 		i.append(k)
 		i.append(k + 2)
 		i.append(k + 3)
+
+	## A sheet hanging from its upper edge a-b, w pieces across and 3 down: it swings in the wind. Seen from both sides.
+	func hanging(a: Vector3, b: Vector3, down: Vector3, col: Color, w := 2) -> void:
+		var nn := (b - a).cross(down).normalized()
+		for sd: float in [1.0, -1.0]:
+			for x in w:
+				for y in 3:
+					var p := a.lerp(b, float(x) / w) + down * (y / 3.0)
+					var q := a.lerp(b, float(x + 1) / w) + down * (y / 3.0)
+					var k := c.size()
+					face(p, q, q + down / 3.0, p + down / 3.0, col, nn * sd)
+					for m in range(k, k + 4):
+						var row := roundi((v[m] - a).dot(down) / down.length_squared() * 3.0)
+						c[m] = Color(col.r, col.g, col.b, (HANG + clampi(row, 0, 3)) / 255.0)
 
 	func tri(a: Vector3, b: Vector3, d: Vector3, nn: Vector3, col: Color) -> void:
 		if (d - a).cross(b - a).dot(nn) < 0.0:
@@ -501,11 +530,15 @@ uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_enable; 
 uniform vec3 warm : source_color = vec3(1.0, 0.80, 0.58);
 uniform float warm_energy = 1.0;
 uniform float glow_energy = 3.2;
+uniform float wetness = 0.0;          // 0 dry, 0.3 the morning after rain or near the sea, 1 it's pouring
+uniform float raining = 0.0;          // rings in the puddles
+uniform vec3 breeze = vec3(0.8, 0.6, 0.4);   // where the wind goes (x, z) and how strong it is (0..1)
 
 varying vec3 op;
 varying vec3 on;
 varying flat int kind;
 varying flat vec3 base;
+varying float flap;
 
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -513,11 +546,39 @@ void vertex() {
 	op = VERTEX;
 	on = NORMAL;
 	kind = int(COLOR.a * 255.0 + 0.5);
+	int hang = 0;
+	if (kind >= 29 && kind <= 32) {       // washing on a line
+		hang = kind - 29;
+		kind = 19;
+	}
 	base = pow(COLOR.rgb, vec3(2.2));
-	if (kind == 18 || kind == 19) {       // leaves and laundry move a little in the breeze
-		float ph = dot(op.xz, vec2(0.6, 0.45));
-		float s = kind == 19 ? 0.05 : 0.02;
-		VERTEX.xz += vec2(sin(TIME * 1.3 + ph + op.y * 1.7), cos(TIME * 1.1 + ph * 1.3 + op.y)) * s;
+	flap = 0.0;
+	if (kind == 18 || kind == 19 || kind == 8) {       // leaves, laundry and awnings: gusts run through the streets; indoors it's still
+		float gust = textureLod(noise_tex, op.xz * 0.016 - breeze.xy * TIME * 0.045, 0.0).r;
+		float g = breeze.z * (0.30 + 1.7 * smoothstep(0.38, 0.72, gust)) * smoothstep(0.45, 0.80, UV.x);
+		if (kind == 18) {
+			float ph = dot(op.xz, vec2(0.6, 0.45));
+			VERTEX.xz += breeze.xy * g * 0.045 * (0.7 + 0.8 * sin(TIME * 1.9 + ph + op.y));
+			VERTEX += vec3(sin(TIME * 7.1 + op.x * 11.0 + op.y * 5.0), sin(TIME * 5.7 + op.z * 9.0), cos(TIME * 6.3 + op.z * 11.0)) * 0.009 * g;
+		} else {
+			vec3 nn = on * sign(dot(on, vec3(0.73, 0.31, 0.61)));      // both sides of a sheet go the same way
+			float along = abs(nn.x) > abs(nn.z) ? op.z : op.x;
+			float a1 = along * 3.6 + op.y * 2.3 - TIME * 3.4;
+			float a2 = along * 9.0 + op.y * 4.1 - TIME * 6.7;
+			float s = kind == 8 ? 0.35 : 1.0;
+			if (kind == 19 && COLOR.a * 255.0 > 28.0) {               // it swings from the line, the lower edge most
+				float h = float(hang) / 3.0;
+				float id = floor(along * 0.8);
+				float swing = g * (0.34 + 0.26 * sin(TIME * 1.7 + id * 2.1) + 0.12 * sin(TIME * 3.9 + id + along * 2.0));
+				VERTEX += nn * sign(dot(nn.xz, breeze.xy) + 0.001) * swing * h;
+				VERTEX.y += swing * swing * h * 0.55;
+				VERTEX += nn * sin(a2 * 0.7) * 0.05 * g * h;
+				flap = (cos(a1) * 0.35 + cos(a2) * 0.2) * g;
+			} else {
+				VERTEX += nn * (sin(a1) * 0.060 + sin(a2) * 0.018) * g * s;
+				flap = (cos(a1) * 0.24 + cos(a2) * 0.16) * g * s;
+			}
+		}
 	}
 }
 
@@ -737,7 +798,7 @@ void fragment() {
 	} else if (kind == 19) {               // laundry, sails, curtains
 		col *= 0.88 + 0.16 * n1.r;
 		rough = 0.95;
-		slope = vec2(sin(uv.x * 9.0 + n1.r * 4.0) * 0.12, 0.0);
+		slope = vec2(sin(uv.x * 9.0 + n1.r * 4.0) * 0.12 + flap, 0.0);
 	} else if (kind == 20) {               // square setts in rows
 		vec2 q = (uv + (n1.rg - 0.5) * 0.05) / vec2(0.285, 0.20);
 		float row = floor(q.y);
@@ -860,6 +921,36 @@ void fragment() {
 		ao = mix(1.0, 0.7, joint);
 	}
 
+	if (wetness > 0.001) {                 // outside only: UV.x is how much sky it sees
+		float out_ = smoothstep(0.72, 0.92, UV.x) * wetness;
+		float up_ = smoothstep(0.55, 0.92, n.y);
+		float soaks = kind == 18 || kind == 13 || kind == 25 ? 0.0 : 1.0;
+		col *= mix(1.0, 0.70, out_ * soaks * (0.35 + 0.65 * up_));
+		rough = mix(rough, rough * 0.5, out_ * soaks * (0.30 + 0.70 * up_));
+		if (up_ > 0.01 && (kind == 4 || kind == 5 || kind == 10 || kind == 20 || kind == 21 || kind == 22 || kind == 26 || kind == 28)) {
+			float low = n3.r * 0.58 + texture(noise_tex, uv / 5.1 + 0.77).r * 0.42;
+			float edge_ = 0.655 - 0.21 * wetness;
+			float pud = smoothstep(edge_, edge_ + 0.055, low) * up_ * smoothstep(0.0, 0.25, out_);
+			vec2 ring = vec2(0.0);
+			if (raining > 0.01 && pud > 0.01 && fw < 0.03) {
+				for (int l = 0; l < 2; l++) {
+					vec2 q = uv * (2.6 + 1.3 * float(l)) + float(l) * 7.3;
+					vec2 id = floor(q);
+					float t = fract(TIME * (0.8 + 0.3 * h2(id + 2.0)) + h2(id));
+					vec2 c = fract(q) - 0.5 - (vec2(h2(id + 4.0), h2(id + 9.0)) - 0.5) * 0.4;
+					float r = length(c);
+					float w = sin((r - t * 0.42) * 70.0) * smoothstep(0.09, 0.0, abs(r - t * 0.42)) * (1.0 - t);
+					ring += c / max(r, 0.001) * w * raining;
+				}
+			}
+			rough = mix(rough, 0.03, pud);
+			col = mix(col, col * 0.50, pud);
+			slope = mix(slope, ring * 0.55 + (n2.rg - 0.5) * 0.012, pud);
+			spec = mix(spec, 0.65, pud);
+			ao = mix(ao, 1.0, pud);
+			metal = mix(metal, 0.0, pud);
+		}
+	}
 	vec3 bump = normalize(n - (T * slope.x + B * slope.y));
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(bump, 0.0)).xyz);
 	ALBEDO = col;

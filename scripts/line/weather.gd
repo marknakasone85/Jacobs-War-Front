@@ -7,16 +7,18 @@ extends Node3D
 
 const KINDS := {
 	"snow": {"n": 9000, "life": 6.0, "size": Vector2(0.085, 0.085), "fall": 1.7, "color": Color(1.0, 1.0, 1.0, 1.0), "fog": 0.030, "haze": Color(0.80, 0.84, 0.90), "far": 38.0, "loop": "loop/wind"},
-	"rain": {"n": 9000, "life": 0.9, "size": Vector2(0.018, 0.75), "fall": 18.0, "color": Color(0.80, 0.86, 0.94, 0.55), "fog": 0.012, "haze": Color(0.45, 0.50, 0.55), "far": 60.0, "loop": "loop/rain"},
+	"rain": {"n": 9000, "life": 0.9, "size": Vector2(0.012, 0.62), "fall": 18.0, "color": Color(0.80, 0.86, 0.94, 0.55), "fog": 0.012, "haze": Color(0.45, 0.50, 0.55), "far": 60.0, "loop": "loop/rain"},
 	"sand": {"n": 2600, "life": 2.2, "size": Vector2(2.4, 1.0), "fall": 0.3, "color": Color(0.80, 0.62, 0.38, 0.30), "fog": 0.085, "haze": Color(0.72, 0.54, 0.33), "far": 16.0, "loop": "loop/wind"},
 }
 const BOX := Vector3(13, 12, 13)
+const Kit := preload("res://scripts/line/town_kit.gd")
 
 var game: Node
 var kind := ""
 var strength := 0.0
 var wind := Vector3(2, 0, 1)
 var _to := 0.0
+var _wet := 0.0                    # how wet the ground is (plan "wet": how it is at the start)
 var _rate := 1.0
 var _p: GPUParticles3D
 var _mat: ParticleProcessMaterial
@@ -29,11 +31,33 @@ var _roof: GPUParticlesCollisionHeightField3D
 
 func setup(g: Node) -> void:
 	game = g
+	_wet = float(g.level_plan.get("wet", 0.0))
+	var w: Array = g.level_plan.get("wind", [0.8, 0.6, 0.4])
+	Kit.breeze(Vector2(w[0], w[1]), w[2])
+	_soak(0.0)
+
+
+## Wet stones and puddles, with the sky and the houses in them (reflections only where it's wet, and not on Low).
+func _soak(rain: float) -> void:
+	Kit.wet(_wet, rain)
+	var we := get_viewport().find_world_3d().environment if is_inside_tree() else null
+	if we == null:
+		for n in game.find_children("*", "WorldEnvironment", true, false):
+			we = (n as WorldEnvironment).environment
+	# measured (gfx_bench.gd, 1920 x 1080 in full): puddles 1 ms a frame, reflections of people and houses in them 3 to 4 ms.
+	# So those are only there when it really rains, on Best; otherwise the puddles mirror the sky.
+	if we and Settings.quality >= 2 and _wet > 0.5 and not we.ssr_enabled:
+		we.ssr_enabled = true
+		we.ssr_max_steps = 40
+		we.ssr_fade_in = 0.12
+		we.ssr_fade_out = 1.6
+		we.ssr_depth_tolerance = 0.35
 
 
 func start(what: String, how_strong: float, blow := Vector3(2, 0, 1)) -> void:
 	kind = what
 	wind = blow
+	Kit.breeze(Vector2(blow.x, blow.z), clampf(blow.length() * 0.11 + 0.15, 0.3, 1.2))
 	_to = how_strong
 	strength = how_strong
 	var d: Dictionary = KINDS[kind]
@@ -87,6 +111,10 @@ func start(what: String, how_strong: float, blow := Vector3(2, 0, 1)) -> void:
 	m.billboard_keep_scale = true
 	m.albedo_texture = _soft(kind == "rain")
 	m.disable_receive_shadows = true
+	if kind == "rain":                     # a drop right in front of your eye would be as thick as a plank
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		m.distance_fade_min_distance = 1.2
+		m.distance_fade_max_distance = 5.0
 	m.proximity_fade_enabled = kind == "sand"
 	m.proximity_fade_distance = 1.5
 	q.material = m
@@ -121,6 +149,9 @@ func _process(dt: float) -> void:
 	if kind == "":
 		return
 	strength = move_toward(strength, _to, _rate * dt)
+	if kind == "rain":
+		_wet = move_toward(_wet, maxf(strength, _wet if strength < _wet else 0.0), dt / 22.0)          # it takes a while to get wet, and longer to dry
+		_soak(strength)
 	var d: Dictionary = KINDS[kind]
 	game.see_far = lerpf(120.0, float(d["far"]), pow(strength, 0.7))
 	var c: Vector3 = game.cam.global_position

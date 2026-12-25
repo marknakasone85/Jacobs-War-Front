@@ -56,6 +56,7 @@ var _look_at := Vector3.INF
 var _flank := Vector3.INF
 var _flank_until := 0.0
 var _stuck_n := 0
+var _other_way := -1.0           # until then: round the other side of a car, this side is blocked
 var _frag_t := 0.0
 var _side := 1.0
 var _wander_t := 0.0
@@ -612,6 +613,7 @@ func _steer(dt: float) -> void:
 	elif _stuck > 1.1:
 		_stuck = 0.0
 		_stuck_n += 1
+		_other_way = -1.0 if game.clock < _other_way else game.clock + 4.5
 		_flank = Vector3.INF
 		if tactic == "flank":
 			tactic = ""
@@ -653,11 +655,16 @@ func _round_hulls(dir: Vector3) -> Vector3:
 		if absf(p.x) > 2.7 or absf(p.z) > 5.2:
 			continue
 		var side := signf(p.x) if absf(p.x) > 0.25 else _side
+		var turn: bool = game.clock < _other_way          # a wall or a drum is in the way on this side
+		if turn and absf(p.z) > 3.9:
+			side = -side if absf(p.x) > 0.6 else _side
 		var ax: Vector3 = _flat(h.global_basis.x).normalized()
 		var az: Vector3 = _flat(h.global_basis.z).normalized()
 		var along := az * signf(dir.dot(az) if absf(dir.dot(az)) > 0.05 else p.z)
 		if absf(p.z) > 3.9:
 			return (ax * side + dir * 0.35).normalized()         # at the nose or the tail: out to the side first
+		if turn:                       # back to the nose or the tail it came from
+			along = -along
 		return (along + ax * side * clampf(2.6 - absf(p.x), 0.0, 1.2)).normalized()
 	return dir
 

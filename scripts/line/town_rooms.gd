@@ -1219,8 +1219,7 @@ static func laundry(m: Kit.Geo, a: Vector3, b: Vector3, up: float, g: RandomNumb
 		var t0 := p.lerp(q, s / ln)
 		var t1 := p.lerp(q, minf((s + w) / ln, 1.0))
 		var dn := Vector3(0, -hh, 0)
-		m.face(t0, t1, t1 + dn, t0 + dn, Kit.CK(Kit.CLOTH, c), n)
-		m.face(t0, t1, t1 + dn, t0 + dn, Kit.CK(Kit.CLOTH, c), -n)
+		m.hanging(t0, t1, dn, c)
 		s += w + g.randf_range(0.08, 0.4)
 
 

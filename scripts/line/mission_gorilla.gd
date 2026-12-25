@@ -133,8 +133,8 @@ func _skipped(n: int) -> void:
 
 func _run(dt: float, me: Vector3) -> void:
 	var n := _left()
-	if step >= 2:
-		_flush(dt, n if step in [3, 6] else 0)
+	if step in [3, 6]:                     # (hold_place does it in the courtyard)
+		_flush(dt, n)
 	match step:
 		1:
 			_count_left()

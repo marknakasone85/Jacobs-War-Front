@@ -271,14 +271,14 @@ func _run(dt: float, me: Vector3) -> void:
 func _send_wave(n: int) -> void:
 	var c := _spot("plateau")
 	match n:
-		1:
-			_come(8, _wave_from("plateau_west"), c, ["e_rifle", "e_storm", "e_rifle"])
-			_come(5, _wave_from("plateau_east"), c, ["e_rifle", "e_storm"])
+		1:                                 # you see 30 m in this snow: they come one side after the other, with time to reload
+			_come(6, _wave_from("plateau_west"), c, ["e_rifle", "e_storm", "e_rifle"])
+			_come_later(22.0, 4, _wave_from("plateau_east"), c, ["e_rifle", "e_storm"])
 			say("sniper", "Shapes in the snow, both sides!", "w1", _wave_from("plateau_west"), 0.9)
 		2:
-			_come(8, _wave_from("plateau_east"), c, ["e_armor", "e_rifle", "e_storm"])
-			_come(7, _wave_from("plateau_west"), c, ["e_rifle", "e_rocket", "e_storm"])
-			_come(5, _wave_from("tunnel"), c, ["e_storm", "e_armor"])
+			_come(6, _wave_from("plateau_east"), c, ["e_armor", "e_rifle", "e_storm"])
+			_come_later(24.0, 5, _wave_from("plateau_west"), c, ["e_rifle", "e_rocket", "e_storm"])
+			_come_later(50.0, 4, _wave_from("tunnel"), c, ["e_storm", "e_armor"])
 			say("heavy", "All of them now! I can't even see how many!", "w2", _wave_from("plateau_east"), 1.0)
 
 

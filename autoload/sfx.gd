@@ -55,6 +55,7 @@ extends Node
 ##   one AudioStreamSynchronized (they start on the same sample and stay locked); intensity only moves their volumes.
 ## - A radio call is planned at once (so its length is known) and rendered by a worker task while it waits its turn.
 
+const Crew := preload("res://scripts/crew.gd")
 const S := preload("res://scripts/audio/synth.gd")
 const WEAPONS := preload("res://scripts/audio/sounds_weapons.gd")
 const WORLD := preload("res://scripts/audio/sounds_world.gd")
@@ -273,10 +274,10 @@ func _ready() -> void:
 	_make_music_players()
 	_plan_jobs()
 	# high priority: low-priority tasks may only use a third of the threads
-	_task = WorkerThreadPool.add_group_task(_prewarm_one, _jobs.size(), -1, true, "Sfx: build sounds")
+	_task = Crew.start(_prewarm_one, _jobs.size(), "Sfx: build sounds")
 	# the music after them, low priority: it never holds up the game's own background work
 	_plan_music()
-	_m_task = WorkerThreadPool.add_group_task(_music_one, _m_jobs.size(), -1, false, "Sfx: build music")
+	_m_task = Crew.start(_music_one, _m_jobs.size(), "Sfx: build music", false)
 	var st := get_node_or_null(^"/root/Settings")
 	var mv: Variant = st.get("music_volume") if st else null
 	set_music_volume(float(mv) if (mv is float or mv is int) else 0.6)

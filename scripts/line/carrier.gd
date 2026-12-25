@@ -15,7 +15,7 @@ signal chosen
 const Models := preload("res://scripts/battle/models.gd")
 const SEATS := {
 	"heli": [Vector3(1.32, 0.25, -0.35), Vector3(-1.32, 0.25, -0.35), Vector3(1.32, 0.25, 0.55), Vector3(-1.32, 0.25, 0.55), Vector3(0.0, 0.45, 0.75)],
-	"jeep": [Vector3(0.62, 0.62, 0.75), Vector3(-0.62, 0.62, 0.75), Vector3(0.45, 0.35, -0.2), Vector3(-0.45, 0.35, -0.2), Vector3(0.0, 0.75, 1.45)],
+	"jeep": [Vector3(0.0, 1.25, 0.55), Vector3(-0.62, 0.62, 0.75), Vector3(0.45, 0.35, -0.2), Vector3(-0.45, 0.35, -0.2), Vector3(0.0, 0.75, 1.45)],
 	"boat": [Vector3(0.0, 0.75, -2.3), Vector3(0.85, 0.6, 0.6), Vector3(-0.85, 0.6, 0.6), Vector3(0.75, 0.6, 2.0), Vector3(-0.75, 0.6, 2.0)],
 }
 
@@ -56,6 +56,8 @@ func setup(g: Node, what: String, at: Vector3, yaw := 0.0) -> void:
 		_:
 			model = _boat()
 	add_child(model)
+	if kind == "jeep" and model.get_node_or_null("Turret"):          # you stand where the gun was: a free view all round
+		model.get_node("Turret").visible = false
 	_sound = AudioStreamPlayer3D.new()
 	var a: Array = game.bank._sets.get("loop/helicopter", []) if kind == "heli" else []
 	if not a.is_empty():
