@@ -132,6 +132,16 @@ func _b_key() -> bool:
 	return false
 
 
+## True while B isn't for now (packs on a bridge you're still standing on): the screen doesn't ask for it then.
+func b_waits() -> bool:
+	return false
+
+
+## True while the camera shows something: only the picture, the words and the radio, no buttons and no map.
+func film() -> bool:
+	return false
+
+
 ## What F would do right now, in the middle of the screen ("" = nothing), and what's left of it, beside the grenades.
 func f_hint() -> String:
 	return ""
@@ -1192,7 +1202,8 @@ func on_use(u: Dictionary) -> void:
 		game.uses.erase(u)
 		var pack: Dictionary = game.shots.plant(game.me, u["pos"], Vector3.UP)
 		pack["task"] = u["id"]
-		game.hud.tip("packs", "Get well back, then press B.", 7.0)
+		if not b_waits():
+			game.hud.tip("packs", "Get well back, then press B.", 7.0)
 		say("engineer", "Pack's on. Get back and light it up!", "o_%s" % u["id"], u["pos"], 0.7)
 	if str(u["id"]) == "board":
 		game.uses.erase(u)

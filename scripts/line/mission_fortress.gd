@@ -561,6 +561,10 @@ func _away() -> void:
 	say("hq", "Thank you, all call signs. Go home.", "z6")
 
 
+func film() -> bool:
+	return not _film.is_empty()
+
+
 ## The camera belongs to the film while there is one.
 func camera(dt: float) -> bool:
 	if _film.is_empty():

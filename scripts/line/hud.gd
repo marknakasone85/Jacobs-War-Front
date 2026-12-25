@@ -292,6 +292,13 @@ func _paint() -> void:
 		return
 	if game.mission.done:
 		return
+	if game.mission.film():
+		map.shrink()
+		_paint_subtitles(sz)
+		_paint_banner(sz)
+		if _fade > 0.0:
+			draw.draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, minf(1.0, _fade)))
+		return
 	_paint_hurt(sz, me)
 	if not me.active():
 		map.shrink()
@@ -643,7 +650,7 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 	_paint_guns(r, me)
 	var extra := ""
 	var out: Array = game.shots.packs_of(me)
-	var packs: int = out.size()
+	var packs: int = 0 if game.mission.b_waits() else out.size()
 	if packs > 0:
 		var near := 1e9
 		for k in out:
@@ -802,7 +809,7 @@ func _paint_marks(sz: Vector2, me: Node) -> void:
 			if far < 45.0 and sp[1]:
 				_txt((sp[0] as Vector2) + Vector2(0, 47), str(u.get("job", "")), 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	for k in game.shots.packs_of(me):
-		if k.has("task") and me.global_position.distance_to(k["pos"]) > 3.0:
+		if k.has("task") and not game.mission.b_waits() and me.global_position.distance_to(k["pos"]) > 3.0:
 			_diamond(_spot(sz, (k["pos"] as Vector3) + Vector3(0, 1.2, 0)), RED, "Bomb pack: press B", 0.6 + 0.4 * sin(game.clock * 8.0))
 	if aim != Vector3.INF:
 		var d: float = me.global_position.distance_to(aim)

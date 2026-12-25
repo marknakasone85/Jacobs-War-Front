@@ -401,6 +401,14 @@ func _brake_step(me: Vector3) -> void:
 		_finish()
 
 
+func b_waits() -> bool:
+	return step == 6 and _phase == 1
+
+
+func film() -> bool:
+	return step == 6 and _phase == 3
+
+
 func _b_key() -> bool:
 	if step == 6 and _phase == 1:
 		game.hud.note("Not while you're standing on it!")

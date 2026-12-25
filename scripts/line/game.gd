@@ -852,6 +852,13 @@ func on_my_weapon() -> void:
 			_carried = mine
 			view.skip = [me.get_rid()] as Array[RID]
 			view.carry(me.guns)
+			var loud := []
+			for q in me.guns:
+				if str(q["id"]) in ["p45", "p57", "wheel", "gl40"]:
+					loud.append(str(q["id"]))
+				if q["g"].get("quiet", false) and not "quiet" in loud:
+					loud.append("quiet")
+			bank.add_guns(loud)
 		view.show_weapon(str(s["id"]), s.get("fit", {}))
 	if hud and me:
 		hud.on_weapon()
@@ -974,7 +981,8 @@ func _bomb_key() -> void:
 	if hit.is_empty():
 		hit = {"position": me.global_position, "normal": Vector3.UP}
 	shots.plant(me, hit["position"], hit["normal"])
-	hud.tip("mypack", "Bomb pack down. Get well back, then press B again.", 7.0)
+	if not mission.b_waits():
+		hud.tip("mypack", "Bomb pack down. Get well back, then press B again.", 7.0)
 
 
 func _zoom_now() -> float:

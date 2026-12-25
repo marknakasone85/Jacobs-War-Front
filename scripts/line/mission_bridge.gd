@@ -105,6 +105,8 @@ func _step(n: int) -> void:
 
 
 func _off() -> void:
+	if step > 1:                               # (a test has gone on without the jeep)
+		return
 	get_off(_jeep, _by(_spot("west")))
 	_jeep.hover()
 	_begin(2)
@@ -264,8 +266,12 @@ func _goodbye_bridge(me: Vector3) -> void:
 			hint = ""
 			game.hud.banner(title, "Blow the bridge.")
 			say("engineer", "NOW!", "f3", Vector3.INF, 1.0)
-	elif _phase == 3 and _t > 6.5:
+	elif _phase == 3 and _t > 8.0:
 		_finish()
+
+
+func b_waits() -> bool:
+	return step == 5 or step == 6 and _phase < 2
 
 
 func _b_key() -> bool:
@@ -295,6 +301,23 @@ func _b_key() -> bool:
 	game.hud.banner("The bridge is gone!", "And everybody who was on it is having a very wet day.")
 	say("heavy", "That's the best thing I've ever seen, and I've seen a gorilla sit in a general's chair.", "f4")
 	say("hq", "Nobody crosses today. Come home, all call signs.", "f5")
+	return true
+
+
+## The fall, seen from the river: from the hill the smoke hides the best of it.
+func film() -> bool:
+	return step == 6 and _phase == 3 and _t > 0.45 and _t < 5.6
+
+
+func camera(dt: float) -> bool:
+	if not film():
+		return super.camera(dt)
+	var k := (_t - 0.45) / 5.15
+	var from := _pt([140.0 + 5.0 * k, 66.0 + 2.0 * k]) * Vector3(1, 0, 1) + Vector3(0, 4.4 + 0.8 * k, 0)
+	var to := _pt([146.0 + 14.0 * k, 101.0]) * Vector3(1, 0, 1) + Vector3(0, 6.8 - 1.6 * k, 0)
+	game.cam.global_position = from + Vector3(sin(_t * 31.0), cos(_t * 27.0), 0) * 0.05 * game._shake
+	game.cam.look_at(to, Vector3.UP)
+	game.cam.fov = lerpf(72.0, 62.0, k)
 	return true
 
 

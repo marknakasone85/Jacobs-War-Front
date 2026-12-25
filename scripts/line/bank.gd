@@ -18,7 +18,9 @@ const LOUD := {
 	"loop": -6.0, "reload/pistol": -5.0, "reload/pump": -17.5, "reload/rifle": -8.4, "reload/rifle_b": -12.5,
 	"reload/shotgun": -17.0, "knife/swish": -15.0, "fire/crackle": -11.0, "step/concrete": -12.2, "step/grass": -1.0, "step/gravel": -7.7, "step/mud": -4.6,
 	"step/snow": -13.0, "step/stairs": -13.7, "step/stone": -6.7, "step/wood": -16.2, "weather/siren": 14.7,
-	"weather/thunder": -6.0, "ape/drum": -7.0, "ape/grunt": -5.0, "ape/hoot": -14.0, "ape/munch": -20.0, "sloth/up": -10.0, "sloth/stars": -6.0, "ape/slam": 6.0}
+	"weather/thunder": -6.0, "ape/drum": -7.0, "ape/grunt": -5.0, "ape/hoot": -14.0, "ape/munch": -20.0, "sloth/up": -10.0, "sloth/stars": -6.0, "ape/slam": 6.0,
+	"guns/p45_near": -3.6, "guns/p45_far": 3.0, "guns/p57_near": -1.0, "guns/p57_far": 6.0, "guns/wheel_near": -5.0, "guns/wheel_far": 3.0, "guns/gl40_near": -7.6, "guns/gl40_far": -1.0,
+	"guns/quiet_near": -6.7, "guns/quiet_far": -5.0, "reload/wheel": -5.0, "reload/gl40": -6.0}
 ## The same for your own gun, hands and feet (play_flat).
 const MINE := {
 	"knife/swish": -8.0,
@@ -26,7 +28,8 @@ const MINE := {
 	"guns/shotgun_near": 18.4, "guns/smg_near": 16.3, "guns/sniper_near": 20.1, "reload/pistol": -14.0,
 	"reload/pump": -16.6, "reload/rifle": -8.5, "reload/rifle_b": -14.1, "reload/shotgun": -17.6,
 	"step/concrete": -12.8, "step/grass": -14.1, "step/gravel": -14.6, "step/mud": -7.6, "step/snow": -13.8,
-	"step/stairs": -16.2, "step/stone": -6.6, "step/wood": -19.1}
+	"step/stairs": -16.2, "step/stone": -6.6, "step/wood": -19.1,
+	"guns/p45_near": -2.4, "guns/p57_near": 0.4, "guns/wheel_near": -3.8, "guns/gl40_near": -5.0, "guns/quiet_near": -6.8, "reload/wheel": -6.0, "reload/gl40": -9.0}
 ## How far away a sound is still as loud as beside you (metres): big things carry.
 const SIZE := {"guns": 16.0, "big": 45.0, "boom": 34.0, "break": 9.0, "hit": 6.0, "step": 4.0, "reload": 4.0, "loop": 18.0,
 	"door": 7.0, "weather": 60.0, "ape": 12.0}
@@ -81,6 +84,20 @@ func _ready() -> void:
 		q.bus = bus
 		add_child(q)
 		_flat.append(q)
+
+
+## The sounds of the guns from the armoury (gun_sounds.gd makes them): only the ones somebody carries. Started when you put them on,
+## fetched when they're done, so nobody waits for them.
+func add_guns(names: Array) -> void:
+	if names.is_empty():
+		return
+	var s := load("res://scripts/line/gun_sounds.gd") as GDScript
+	s.start(names)
+	while not s.ready():
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	_sets.merge(s.take(), true)
 
 
 ## The gorillas' voices are only made in the level that has gorillas.

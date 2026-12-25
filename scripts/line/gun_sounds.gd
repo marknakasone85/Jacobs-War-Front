@@ -54,6 +54,10 @@ static func start(names: Array) -> void:
 		_lock.unlock(), _jobs.size(), "gun sounds", false, kinds)
 
 
+static func ready() -> bool:
+	return _group < 0 or WorkerThreadPool.is_group_task_completed(_group)
+
+
 static func take() -> Dictionary:
 	if _group >= 0:
 		WorkerThreadPool.wait_for_group_task_completion(_group)
