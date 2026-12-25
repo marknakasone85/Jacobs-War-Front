@@ -43,9 +43,10 @@ static func build_soldier(class_id: String, team: int, camo: String) -> Node3D:
 	if not GD.CLASSES.has(class_id):
 		push_warning("Models: unknown class '%s', using assault" % class_id)
 		class_id = "assault"
-	var key := "s|" + class_id
+	var look := "scorn" if camo == "scorn" else ""        # the masked enemy of Hold the Line has his own shape
+	var key := "s|" + class_id + look
 	if not _templates.has(key):
-		_templates[key] = _pack(Soldier.build(class_id, GD.CLASSES[class_id]))
+		_templates[key] = _pack(Soldier.build(class_id, GD.CLASSES[class_id], look))
 	var m: Node3D = (_templates[key] as PackedScene).instantiate()
 	m.name = class_id
 	_dress(m, team, camo, "soldier")

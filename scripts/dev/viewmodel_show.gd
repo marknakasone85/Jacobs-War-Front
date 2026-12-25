@@ -1,0 +1,429 @@
+extends Node3D
+## Test scene for the first-person hands and guns (scripts/line/viewmodel.gd) and the soldiers' new poses.
+##   godot --headless --path . res://scenes/dev/viewmodel_show.tscn -- --check
+##   (pictures need a window) ... -- --shots=<folder> [--only=rifle,smg] [--views=hip,aim,...] [--fov=75]
+
+const View := preload("res://scripts/line/viewmodel.gd")
+const Hand := preload("res://scripts/line/view_hand.gd")
+const Guns := preload("res://scripts/line/view_guns.gd")
+const Models := preload("res://scripts/battle/models.gd")
+
+var cam: Camera3D
+var view: View
+var side_cam: Camera3D
+var fx: Node
+var flash := 0.0                 # set: the game's muzzle flash goes off just before the picture
+
+
+func _arg(n: String, fallback := "") -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--" + n + "="):
+			return a.substr(n.length() + 3)
+		if a == "--" + n:
+			return "1"
+	return fallback
+
+
+func _ready() -> void:
+	_world()
+	cam = Camera3D.new()
+	cam.fov = float(_arg("fov", "75"))
+	cam.near = 0.05
+	cam.position = Vector3(0, 1.62, 0)
+	add_child(cam)
+	cam.current = true
+	side_cam = Camera3D.new()
+	side_cam.near = 0.01
+	add_child(side_cam)
+	view = View.new()
+	cam.add_child(view)
+	var t0 := Time.get_ticks_msec()
+	view.setup("blue")
+	print("setup %d ms" % (Time.get_ticks_msec() - t0))
+	if _arg("soldiers") != "":
+		_soldiers()
+		return
+	if _arg("check") != "":
+		_check()
+		return
+	_pictures()
+
+
+func _world() -> void:
+	var env := Environment.new()
+	var sky := Sky.new()
+	var psm := ProceduralSkyMaterial.new()
+	psm.sky_top_color = Color(0.30, 0.42, 0.60)
+	psm.sky_horizon_color = Color(0.70, 0.72, 0.74)
+	psm.ground_horizon_color = Color(0.5, 0.48, 0.45)
+	psm.ground_bottom_color = Color(0.25, 0.24, 0.22)
+	sky.sky_material = psm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.75, 0.75, 0)
+	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun.light_energy = 1.5
+	sun.shadow_enabled = true
+	add_child(sun)
+	# a street corner: something behind the gun, and a wall close enough to poke
+	_block(Vector3(0, -0.1, 10), Vector3(60, 0.2, 130), Color(0.42, 0.40, 0.36))
+	_block(Vector3(-7, 3, -14), Vector3(8, 6, 10), Color(0.66, 0.58, 0.46))
+	_block(Vector3(8, 4, -18), Vector3(9, 8, 12), Color(0.58, 0.50, 0.42))
+	_block(Vector3(0, 2.5, -40), Vector3(26, 5, 4), Color(0.50, 0.47, 0.44))
+
+
+func _block(p: Vector3, s: Vector3, c: Color) -> void:
+	var m := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = s
+	m.mesh = b
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = c
+	mt.roughness = 0.95
+	m.material_override = mt
+	m.position = p
+	add_child(m)
+
+
+var bad := 0
+
+
+func _fail(t: String) -> void:
+	bad += 1
+	print("  FAIL: " + t)
+
+
+## How far (mm) a hand's finger pads and bones are from what they hold.
+func _touch(t: Transform3D, mir: bool, ps: PackedFloat32Array, shapes: Array) -> String:
+	var o := ""
+	for f in 5:
+		var k := Hand.fk(ps, f)
+		var pts := [k[1][0], k[1][1], k[1][2], k[2]]
+		var rr: Array = Hand.F_RAD[f] if f < 4 else Hand.T_RAD
+		var near := 1.0
+		for j in 3:
+			for q in 4:
+				var u := (q + 1) / 4.0
+				var p: Vector3 = (pts[j] as Vector3).lerp(pts[j + 1], u)
+				if mir:
+					p.x = -p.x
+				near = minf(near, Hand._dist(shapes, t * p) - lerpf(rr[j], rr[j + 1], u))
+		o += "%5.1f" % (near * 1000.0)
+	return o
+
+
+## Is every number of the gun, its parts and both arms a sane one?
+func _sane(where: String) -> bool:
+	var root: Node3D = view.gun["root"]
+	var all := [root.transform, view.muzzle().transform]
+	for n: String in view.gun["parts"]:
+		all.append((view.gun["parts"][n] as Node3D).transform)
+	for arm in [view.arm_r, view.arm_l]:
+		for i in arm.sk.get_bone_count():
+			all.append(Transform3D(Basis(arm.sk.get_bone_pose_rotation(i)), arm.sk.get_bone_pose_position(i)))
+	for t: Transform3D in all:
+		if not t.is_finite() or t.origin.length() > 3.0:
+			_fail("%s: a part is lost at %s" % [where, t.origin])
+			return false
+	return true
+
+
+## Do all parts sit where they belong again?
+func _at_rest(where: String) -> void:
+	for n: String in view.gun["parts"]:
+		var p: Node3D = view.gun["parts"][n]
+		if p.position.distance_to(view.gun["pivots"][n]) > 0.0006 and n != "Shell":
+			_fail("%s: %s is %.1f mm out of place" % [where, n, p.position.distance_to(view.gun["pivots"][n]) * 1000.0])
+
+
+func _check() -> void:
+	print("--- hands: %d triangles an arm (glove, guards, sleeve)" % int((Hand.meshes("blue")[0] as Mesh).get_meta("tris")))
+	print("--- guns: how the hands hold them")
+	for w in Guns.ORDER:
+		view.warm([w])
+		var g: Dictionary = view.guns[w]
+		var ps: Dictionary = view.poses[w]
+		print("%s: %d triangles" % [w, g["tris"]])
+		print("  right hand, mm from the grip (index .. little, thumb):", _touch(g["hand_r"], false, ps["r_on"], g["shape_r"]), "  trigger finger's pad %.1f mm from the trigger" % (
+			Hand._miss(g["hand_r"], false, ps["r_on"], 0, g["trigger"], []) * 1000.0))
+		var sl: Array = g["shape_l"]
+		if g.has("over_right"):
+			sl = sl + Hand.finger_shapes(g["hand_r"], false, ps["r_on"])
+		print("  left hand:", _touch(g["hand_l"], true, ps["l"], sl))
+		if Hand._miss(g["hand_r"], false, ps["r_on"], 0, g["trigger"], []) > 0.006:
+			_fail("the trigger finger misses the trigger")
+	print("--- in the sights: how far the sights are from the middle of the screen (mm, at the sight)")
+	for w in Guns.ORDER:
+		for fov: float in [60.0, 75.0, 90.0]:
+			cam.fov = fov
+			view._next = ""
+			view._act = ""
+			view._swap(w)
+			view._up = 1.0
+			_run(3.0, _st({"aim": 1.0}))
+			var worst := 0.0
+			var wf := 0.0
+			for i in 200:            # also while breathing
+				view.update(0.016, _st({"aim": 1.0}))
+				var t := (view.gun["root"] as Node3D).transform
+				var r: Vector3 = t * (view.gun["sight"] as Vector3)
+				var f: Vector3 = t * (view.gun["front"] as Vector3)
+				worst = maxf(worst, Vector2(r.x, r.y).length() * 1000.0)
+				wf = maxf(wf, Vector2(f.x, f.y).length() * 1000.0)
+			# the muzzle node must be where the tip of the barrel is drawn
+			var g2 := (view.gun["root"] as Node3D).transform
+			var tip: Vector3 = g2 * (view.gun["muzzle"] as Vector3)
+			var kv := tan(deg_to_rad(54.0) * 0.5)
+			var kc := tan(deg_to_rad(fov) * 0.5)
+			var seen := Vector2(tip.x, tip.y) / (-tip.z * kv)
+			var node := view.muzzle().position
+			var at_ := Vector2(node.x, node.y) / (-node.z * kc)
+			var off := (seen - at_).length() * 360.0
+			if fov == 75.0:
+				print("  %-9s back sight %.3f  front sight %.3f   muzzle node %.2f pixels from the barrel's tip, %.2f m out" % [w, worst, wf, off, -node.z])
+			if worst > 0.4 or wf > 0.4:
+				_fail("%s: sights off by %.2f / %.2f mm" % [w, worst, wf])
+			if off > 0.5 or absf(node.z - tip.z) > 0.0001:
+				_fail("%s: muzzle off by %.1f pixels" % [w, off])
+	cam.fov = 75
+	print("--- everything it can do, start to finish")
+	for w in Guns.ORDER:
+		view.show_weapon(w)
+		_run(0.8, _st())
+		if view.id != w or view.busy():
+			_fail(w + ": not up after 0.8 s")
+		_run(1.0, _st({"speed": 4.2}))
+		_run(1.0, _st({"speed": 6.2, "sprint": true}))
+		_run(0.5, _st({"speed": 2.0, "crouch": 1.0}))
+		_run(0.4, _st({"air": true}))
+		_run(0.5, _st())
+		_sane(w + " moving")
+		for i in 12:
+			view.fire()
+			_run(0.09, _st({"aim": 1.0 if i > 5 else 0.0, "look": Vector2(30, -12)}))
+			_sane(w + " firing")
+		_run(1.4, _st())
+		_at_rest(w + " after firing")
+		for empty in [false, true]:
+			for secs: float in [1.5, 3.4]:
+				view.reload(secs, empty)
+				var t := 0.0
+				while t < secs - 0.03:
+					view.update(0.016, _st({"speed": 4.2 * float(empty)}))
+					t += 0.016
+					if not _sane(w + " reloading"):
+						break
+				if view._act != "reload":
+					_fail("%s: a reload of %.1f s was over early" % [w, secs])
+				_run(0.1, _st())
+				if view.busy():
+					_fail("%s: still busy after a reload of %.1f s" % [w, secs])
+				_at_rest("%s after a reload" % w)
+		var thrown := [0]
+		var count := func() -> void: thrown[0] += 1
+		view.grenade_released.connect(count)
+		view.throw_grenade()
+		_run(1.2, _st())
+		view.grenade_released.disconnect(count)
+		if thrown[0] != 1 or view.busy():
+			_fail(w + ": the throw didn't finish")
+		_at_rest(w + " after a throw")
+	# everything at once, in any order
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for i in 6000:
+		match rng.randi() % 90:
+			0:
+				view.show_weapon(Guns.ORDER[rng.randi() % 7])
+			1:
+				view.reload(rng.randf_range(0.2, 4.0), rng.randf() < 0.5)
+			2:
+				view.throw_grenade()
+			3, 4, 5, 6, 7:
+				view.fire()
+		view.update(rng.randf_range(0.001, 0.12), {"speed": rng.randf_range(0, 7), "sprint": rng.randf() < 0.3, "crouch": rng.randf(), "aim": float(rng.randf() < 0.5), "air": rng.randf() < 0.1,
+			"look": Vector2(rng.randf_range(-400, 400), rng.randf_range(-400, 400))})
+		if not _sane("all mixed up, step %d" % i):
+			break
+	view.update(0.016, {})
+	print("--- soldiers: old classes and the masked ones, every pose")
+	for cls in ["assault", "heavy", "scout", "engineer"]:
+		for camo in ["desert", "scorn"]:
+			var m := Models.build_soldier(cls, 1 if camo == "desert" else 0, camo)
+			add_child(m)
+			for st: Dictionary in [{"speed": 5.0}, {"speed": 0.0, "crouch": 1.0}, {"speed": 2.0, "crouch": 1.0, "move": Vector2(1, 0)}, {"downed": true}, {"downed": true, "dead": true}, {"speed": 7.0, "sprint": true}, {"dead": true}, {"speed": 0.0}]:
+				for i in 50:
+					Models.animate_soldier(m, st, 0.016)
+				var sk: Skeleton3D = m.get_node("Skeleton")
+				for q in sk.get_bone_count():
+					if not sk.get_bone_pose(q).is_finite():
+						_fail("%s %s: broken bone in %s" % [cls, camo, st])
+			print("  %-9s %-7s %d triangles" % [cls, camo, Models.triangle_count(m)])
+			m.queue_free()
+	print("done, %d failed" % bad)
+	get_tree().quit(1 if bad else 0)
+
+
+const STILL := {"speed": 0.0, "sprint": false, "crouch": 0.0, "aim": 0.0, "air": false, "look": Vector2.ZERO}
+
+
+func _st(over := {}) -> Dictionary:
+	var s := STILL.duplicate()
+	s.merge(over, true)
+	return s
+
+
+func _run(secs: float, st: Dictionary) -> void:
+	var n := int(secs / 0.016)
+	for i in n:
+		view.update(0.016, st)
+
+
+func _pictures() -> void:
+	var dir := _arg("shots", "/tmp")
+	var only := _arg("only", ",".join(Guns.ORDER)).split(",")
+	var views := _arg("views", "hip,aim").split(",")
+	for i in 8:
+		await get_tree().process_frame
+	view.show_weapon(only[0])
+	for w in only:
+		var t0 := Time.get_ticks_msec()
+		view.warm([w])
+		print("%s: %d ms, %d triangles" % [w, Time.get_ticks_msec() - t0, view.guns[w]["tris"]])
+		for v in views:
+			view._next = ""
+			view._act = ""
+			view._swap(w)
+			view._up = 1.0
+			var base := cam.fov
+			var name_ := v
+			if v == "hip":
+				_run(0.6, _st())
+			elif v == "aim":
+				_run(0.6, _st({"aim": 1.0}))
+			elif v == "run":
+				_run(0.75, _st({"speed": 6.2, "sprint": true}))
+			elif v == "crouch":
+				_run(0.6, _st({"crouch": 1.0}))
+			elif v.begins_with("fire"):          # fire, fire30 = with the game's own flash, size 0.30
+				_run(0.5, _st())
+				if v != "fire":
+					if fx == null:
+						fx = (load("res://scripts/battle/effects.gd") as GDScript).new()
+						add_child(fx)
+					flash = float(v.trim_prefix("fire")) / 100.0
+				view.fire()
+				_run(0.035, _st())
+			elif v == "wall":                    # nose against a wall
+				_run(0.5, _st())
+				cam.position = Vector3(-7, 1.62, -8.6)
+			elif v.begins_with("reload"):         # reload40 = 40% of the way through, reloade40 with an empty gun
+				var emp := v.begins_with("reloade")
+				_run(0.5, _st())
+				view.reload(2.0, emp)
+				_run(2.0 * float(v.trim_prefix("reloade" if emp else "reload")) / 100.0, _st())
+			elif v.begins_with("throw"):
+				_run(0.5, _st())
+				view.throw_grenade()
+				_run(float(v.trim_prefix("throw")) / 100.0, _st())
+			elif v.begins_with("cycle"):
+				_run(0.5, _st())
+				view.fire()
+				_run(float(v.trim_prefix("cycle")) / 100.0, _st())
+			elif v.begins_with("side"):           # sideL sideR sideU sideB: look at the grip from another side
+				_run(0.6, _st())
+				var g: Transform3D = (view.gun["root"] as Node3D).global_transform
+				var dv: Vector3 = {"sideL": Vector3(-0.42, 0.10, 0.12), "sideR": Vector3(0.42, 0.10, 0.05), "sideU": Vector3(-0.10, -0.40, 0.10), "sideB": Vector3(0.05, 0.12, 0.42), "sideT": Vector3(-0.16, 0.0, 0.03)}.get(v, Vector3(-0.4, 0, 0))
+				var aim: Vector3 = Vector3(0, -0.02, -0.12) if v != "sideT" else Vector3(0, -0.02, -0.05)
+				side_cam.look_at_from_position(g * (aim + dv), g * aim, Vector3.UP)
+				side_cam.current = true
+			await _shot("%s/%s_%s.png" % [dir, w, name_])
+			cam.current = true
+			cam.position = Vector3(0, 1.62, 0)
+			cam.fov = base
+	print("done")
+	get_tree().quit()
+
+
+## Pictures of the soldiers' new poses and the masked enemy.
+func _soldiers() -> void:
+	var dir := _arg("shots", "/tmp")
+	view.visible = false
+	var men := []
+	var put := func(cls: String, camo: String, team: int, pos: Vector3, turn: float, st: Dictionary) -> void:
+		var m := Models.build_soldier(cls, team, camo)
+		m.position = pos
+		m.rotation.y = turn
+		add_child(m)
+		var full := {"speed": 0.0, "move": Vector2(0, 1), "aim_pitch": 0.0, "sprint": false, "air": false, "firing": false, "dead": false}
+		full.merge(st, true)
+		for i in 80 + int(st.get("frames", 0)):
+			Models.animate_soldier(m, full, 0.016)
+		men.append(m)
+	var clear := func() -> void:
+		for m: Node3D in men:
+			m.queue_free()
+		men.clear()
+	# face to face: ours, then theirs, turned a little to the camera (models face -Z)
+	put.call("assault", "desert", 1, Vector3(-1.5, 0, -4.6), PI - 0.25, {})
+	put.call("assault", "scorn", 0, Vector3(-0.5, 0, -4.6), PI - 0.2, {})
+	put.call("heavy", "scorn", 0, Vector3(0.5, 0, -4.6), PI - 0.1, {"weapon": "lmg"})
+	put.call("engineer", "scorn", 0, Vector3(1.45, 0, -4.6), PI + 0.15, {})
+	put.call("scout", "scorn", 0, Vector3(2.4, 0, -4.6), PI + 0.3, {})
+	cam.fov = 48
+	cam.position = Vector3(0.45, 1.35, 0)
+	cam.rotation = Vector3(-0.05, 0, 0)
+	await _shot(dir + "/scorn_front.png")
+	for m: Node3D in men:
+		m.rotation.y += PI * 0.75
+	await _shot(dir + "/scorn_back.png")
+	clear.call()
+	# poses: crouched still, crouched walking, half way, wounded from two sides
+	put.call("assault", "desert", 1, Vector3(-2.2, 0, -4.4), -PI * 0.5, {"crouch": 1.0})
+	put.call("assault", "desert", 1, Vector3(-1.2, 0, -4.4), PI + 0.5, {"crouch": 1.0})
+	put.call("assault", "desert", 1, Vector3(-0.1, 0, -4.4), -PI * 0.5, {"crouch": 1.0, "speed": 2.0, "frames": 12})
+	put.call("heavy", "scorn", 0, Vector3(1.0, 0, -4.4), -PI * 0.5, {"crouch": 1.0, "weapon": "lmg"})
+	put.call("assault", "desert", 1, Vector3(2.2, 0, -4.4), -PI * 0.5, {"crouch": 0.5})
+	cam.position = Vector3(0.1, 1.2, 0)
+	await _shot(dir + "/crouch.png")
+	clear.call()
+	put.call("assault", "desert", 1, Vector3(-1.6, 0, -3.6), PI + 0.5, {"downed": true})
+	put.call("engineer", "desert", 1, Vector3(0.1, 0, -3.6), -PI * 0.5, {"downed": true, "frames": 40})
+	put.call("scout", "desert", 1, Vector3(1.5, 0, -3.6), PI - 0.6, {"downed": true, "frames": 70})
+	cam.position = Vector3(0.1, 1.3, 0)
+	cam.rotation.x = -0.2
+	await _shot(dir + "/downed.png")
+	clear.call()
+	# side by side at 80 m, at the game's field of view, standing and crouched
+	cam.rotation = Vector3.ZERO
+	cam.position = Vector3(0, 1.62, 60)
+	put.call("assault", "desert", 1, Vector3(-2.4, 0, -20), PI, {})
+	put.call("assault", "scorn", 0, Vector3(-0.8, 0, -20), PI, {})
+	put.call("scout", "desert", 1, Vector3(0.8, 0, -20), PI, {"crouch": 1.0})
+	put.call("engineer", "scorn", 0, Vector3(2.4, 0, -20), PI, {"crouch": 1.0})
+	cam.fov = 75
+	await _shot(dir + "/far80.png")
+	cam.fov = 75.0 / 1.5
+	await _shot(dir + "/far80_sights.png")
+	print("done")
+	get_tree().quit()
+
+
+func _shot(path: String) -> void:
+	for i in 3:
+		await get_tree().process_frame
+	if flash > 0.0:
+		await get_tree().process_frame
+		fx.muzzle_flash(view.muzzle(), flash)
+		flash = 0.0
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)

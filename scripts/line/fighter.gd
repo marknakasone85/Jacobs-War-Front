@@ -304,7 +304,7 @@ func _shoot(dt: float) -> void:
 	var throwing: bool = ctl["grenade"]
 	if throwing and not _was_grenade and grenades > 0:
 		grenades -= 1
-		game.shots.throw_grenade(self)
+		game.throw_from(self)
 	_was_grenade = throwing
 
 

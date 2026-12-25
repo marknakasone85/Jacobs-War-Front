@@ -117,6 +117,8 @@ func _ready() -> void:
 			view = vs.new()
 			cam.add_child(view)
 			view.setup("blue")
+			if view.has_signal("grenade_released"):
+				view.connect("grenade_released", _on_released)
 	calls = Calls.new()
 	calls.name = "Calls"
 	add_child(calls)
@@ -527,6 +529,19 @@ func on_my_weapon() -> void:
 		hud.on_weapon()
 
 
+## Your hand has to swing first: the grenade leaves when it opens (viewmodel's signal), everybody else's at once.
+func throw_from(u: Node) -> void:
+	if u != me or view == null or not view.has_signal("grenade_released") or auto:
+		shots.throw_grenade(u)
+		return
+	view.throw_grenade()
+
+
+func _on_released() -> void:
+	if me and me.active():
+		shots.throw_grenade(me)
+
+
 func on_my_reload(secs: float, empty: bool) -> void:
 	if view:
 		view.reload(secs, empty)
@@ -618,8 +633,6 @@ func _controls(dt: float) -> void:
 	c["fire"] = Input.is_action_pressed("fire")
 	c["reload"] = Input.is_action_just_pressed("reload")
 	c["grenade"] = Input.is_action_pressed("grenade")
-	if Input.is_action_just_pressed("grenade") and me.grenades > 0 and view:
-		view.throw_grenade()
 	c["slot"] = _want_slot
 	_use(dt, Input.is_action_pressed("use"))
 

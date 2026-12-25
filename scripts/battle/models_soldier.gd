@@ -8,6 +8,8 @@ extends RefCounted
 ## and "S_<id>" (slung on the back or hip); the one named in st.weapon is shown in the hands, the other slung
 ## (hidden copies are scaled to nothing). Marker3D "Muzzle1" (primary) and "Muzzle2" (secondary) are root
 ## children that animate_soldier keeps at the barrel tips. "CamTarget" sits at the right shoulder.
+## Hold the Line adds two poses (st.crouch 0..1, st.downed) and a second look, "scorn": the enemy's masked troops
+## (dark grey coats, black gear, a gas mask with round goggles, no colours or badges). Without them nothing changes.
 
 const K := preload("res://scripts/battle/models_mats.gd")
 const MB = K.MB
@@ -62,7 +64,8 @@ static func bones_for(d: Dictionary) -> Array:
 	return bones
 
 
-static func build(id: String, d: Dictionary) -> Node3D:
+static func build(id: String, d: Dictionary, look := "") -> Node3D:
+	var scorn := look == "scorn"
 	var root := Node3D.new()
 	root.name = id
 	var bones := bones_for(d)
@@ -75,29 +78,42 @@ static func build(id: String, d: Dictionary) -> Node3D:
 	b.dirt_top = 0.7
 	_at(b, g, bi["Hips"])
 	pelvis(b, id)
+	if scorn:
+		scorn_belt(b, id)
 	b.pop()
 	for side: float in [-1.0, 1.0]:
 		var lr := "L" if side < 0.0 else "R"
 		_at(b, g, bi["Leg" + lr])
 		thigh(b, id, side)
+		if scorn:
+			scorn_coat(b, id, side)
 		b.pop()
 		_at(b, g, bi["Knee" + lr])
 		shin(b, id)
 		b.pop()
 		_at(b, g, bi["Foot" + lr])
-		boot(b, id)
+		boot(b, "" if scorn else id)
 		b.pop()
 		_at(b, g, bi["Arm" + lr])
-		upper_arm(b, id, side)
+		if scorn:
+			scorn_arm(b, id, side)
+		else:
+			upper_arm(b, id, side)
 		b.pop()
 		_at(b, g, bi["Elbow" + lr])
 		forearm(b, id)
 		b.pop()
 	_at(b, g, bi["Spine"])
-	torso(b, id)
+	if scorn:
+		scorn_torso(b, id)
+	else:
+		torso(b, id)
 	b.pop()
 	_at(b, g, bi["Neck"])
-	head(b, id)
+	if scorn:
+		scorn_head(b, id)
+	else:
+		head(b, id)
 	b.pop()
 	var weapons: Array = d["weapons"]
 	var muzzles := []
@@ -239,7 +255,7 @@ static func shin(b, id: String) -> void:
 
 static func boot(b, id: String) -> void:
 	b.dirt = 1.0
-	b.raw(BOOT if id != "scout" else Color(0.32, 0.25, 0.17), 0.75)
+	b.raw((BOOT if id != "" else S_GEAR) if id != "scout" else Color(0.32, 0.25, 0.17), 0.75)
 	limb(b, [[0.15, 0.052, 0.056], [0.0, 0.058, 0.062], [-0.03, 0.06, 0.068]])
 	var rings := [sring_x(0.07, -0.035, 0.05, 0.05), sring_x(-0.06, -0.04, 0.056, 0.045), sring_x(-0.17, -0.05, 0.05, 0.03), sring_x(-0.215, -0.06, 0.04, 0.015)]
 	b.loft(rings, true, true, true)
@@ -466,6 +482,170 @@ static func forearm(b, id: String) -> void:
 	return
 
 
+# ================================================================= Scorn's troops
+## Black Meridian soldiers: a long dark coat, wide square shoulder plates, a high collar and a full mask with two round
+## goggles. Told from ours by shape as well as colour: no stripes, no badges.
+const S_GEAR := Color(0.045, 0.045, 0.048)
+const S_HARD := Color(0.075, 0.077, 0.082)
+
+
+static func scorn_belt(b, id: String) -> void:
+	var k := 1.12 if id == "heavy" else 1.0
+	b.raw(S_GEAR, 0.75)
+	band_ring(b, 0.04, 0.115, 0.17 * k + 0.012, 0.112 * k + 0.014)
+	for x: float in [-0.12, -0.045, 0.045, 0.12]:
+		b.bbox(Vector3(x * k, 0.055, -0.125 * k), Vector3(0.062, 0.1, 0.045), 0.012)
+	b.raw(S_HARD, 0.4, 0.5)
+	b.bbox(Vector3(0, 0.078, -0.128 * k), Vector3(0.05, 0.045, 0.02), 0.006)
+
+
+## Coat tails: a flared panel round the outside and back of each thigh, so they swing with the legs.
+static func scorn_coat(b, id: String, side: float) -> void:
+	b.dirt = 0.4
+	b.paint(0.95, 0.9)
+	var k := 1.12 if id == "heavy" else 1.0
+	var rings := []
+	for L: Array in [[0.1, 0.112, 0.118], [-0.02, 0.12, 0.128], [-0.16, 0.132, 0.144], [-0.3, 0.143, 0.16], [-0.36, 0.147, 0.166]]:
+		rings.append(L)
+	var n := 9
+	for i in rings.size() - 1:
+		for j in n:
+			var pts := []
+			for q: Array in [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]:
+				var r: Array = rings[q[0]]
+				# from the front of the leg, round the outside, to the middle of the back
+				var a := lerpf(-1.25, 2.55, float(q[1]) / n)
+				var w := 1.0 + 0.05 * sin(float(q[1]) * 2.1 + float(q[0]) * 0.6)
+				pts.append(Vector3(side * cos(a) * r[1] * k * w, r[0], sin(a) * r[2] * k * w + 0.004))
+			var mid: Vector3 = (pts[0] + pts[2]) * 0.5
+			var out := Vector3(mid.x, 0.1, mid.z)
+			b.quad(pts[0], pts[1], pts[2], pts[3], out)
+			b.quad(pts[0], pts[1], pts[2], pts[3], -out)
+	# a holster strapped over it
+	if side > 0.0:
+		b.raw(S_GEAR, 0.7)
+		b.bbox(Vector3(side * 0.15 * k, -0.14, -0.01), Vector3(0.045, 0.17, 0.075), 0.012)
+
+
+static func scorn_arm(b, id: String, side: float) -> void:
+	b.dirt = 0.0
+	var k := 1.12 if id == "heavy" else 1.0
+	b.paint(1.0, 0.88)
+	limb(b, [[0.04, 0.066 * k, 0.062 * k], [-0.05, 0.064 * k, 0.062 * k], [-0.2, 0.054 * k, 0.052 * k], [-0.3, 0.048, 0.048]])
+	# square shoulder plates, wider than any of ours
+	var w := 1.25 if id == "heavy" else (0.8 if id == "scout" else 1.0)
+	b.raw(S_HARD, 0.42, 0.35)
+	b.push_at(Vector3(side * 0.035, 0.035, 0), Basis(Vector3.BACK, -side * 0.34))
+	b.bbox(Vector3.ZERO, Vector3(0.175 * w, 0.04, 0.19 * w), 0.014)
+	b.bbox(Vector3(side * 0.072 * w, -0.055, 0.0), Vector3(0.034, 0.13 * w, 0.17 * w), 0.012)
+	b.pop()
+	b.raw(S_GEAR, 0.7)
+	b.bbox(Vector3(side * 0.045 * k, -0.2, 0), Vector3(0.03, 0.11, 0.08), 0.01)
+
+
+static func scorn_torso(b, id: String) -> void:
+	b.dirt = 0.15
+	var heavy := id == "heavy"
+	var k := 1.1 if heavy else 1.0
+	b.paint(1.0, 0.88)
+	limb(b, [[0.0, 0.158 * k, 0.103 * k], [0.15, 0.168 * k, 0.108 * k, -0.005], [0.3, 0.188 * k, 0.118 * k, -0.01], [0.4, 0.202 * k, 0.112 * k], [0.46, 0.17 * k, 0.092 * k], [0.5, 0.07, 0.06]], 12, 2.6)
+	for sx: float in [-1.0, 1.0]:
+		b.sphere(Vector3(sx * 0.185 * k, 0.4, 0.0), 0.066 * k, 10, 5, Vector3(1.0, 0.9, 1.0))
+	# a high stiff collar that hides the neck
+	b.paint(0.8, 0.85)
+	b.lathe_on(Vector3(0, 0.44, 0.006), Vector3.UP, PackedVector2Array([Vector2(0.135, 0.0), Vector2(0.128, 0.05), Vector2(0.125, 0.115), Vector2(0.112, 0.118), Vector2(0.108, 0.05)]), 12)
+	# black breastplate in two slabs, with a ridge down the middle
+	b.raw(S_HARD, 0.45, 0.3)
+	b.push_at(Vector3(0, 0.33, -0.128 * k), Basis(Vector3.RIGHT, -0.1))
+	b.loft([to3(MB.rect2(0, 0, 0.34 * k, 0.21), 0.03), to3(MB.inset(MB.rect2(0, 0, 0.34 * k, 0.21), 0.035), -0.045)])
+	b.bbox(Vector3(0, 0, -0.045), Vector3(0.03, 0.19, 0.03), 0.01)
+	b.pop()
+	b.bbox(Vector3(0, 0.165, -0.12 * k), Vector3(0.27 * k, 0.1, 0.05), 0.018)
+	b.bbox(Vector3(0, 0.07, -0.115 * k), Vector3(0.24 * k, 0.07, 0.045), 0.016)
+	b.bbox(Vector3(0, 0.27, 0.125 * k), Vector3(0.33 * k, 0.34, 0.06), 0.022)
+	b.raw(S_GEAR, 0.75)
+	for sx: float in [-1.0, 1.0]:
+		b.box(Vector3(sx * 0.11 * k, 0.455, 0.0), Vector3(0.05, 0.022, 0.25))
+		b.bbox(Vector3(sx * 0.105 * k, 0.165, -0.16 * k), Vector3(0.07, 0.115, 0.05), 0.012)
+	if id == "scout":
+		# a ragged cape over the shoulders instead of a pack
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 31
+		for i in 40:
+			var a := rng.randf_range(-PI * 0.9, PI * 0.9)
+			var p := Vector3(sin(a) * 0.2, rng.randf_range(0.34, 0.48), cos(a) * 0.13)
+			if p.z < -0.02 and absf(p.x) < 0.15:
+				p.z = 0.12
+			b.paint([0.62, 0.8, 0.95][i % 3], 0.95)
+			strip(b, p * 1.08, Vector3(rng.randf_range(-0.04, 0.04), -rng.randf_range(0.2, 0.42), rng.randf_range(0.0, 0.07) + p.z * 0.3), rng.randf_range(0.035, 0.06), Vector3(cos(a), 0, -sin(a)))
+	else:
+		# air tank for the mask, with its hose, and a square pack
+		b.bbox(Vector3(-0.02, 0.24, 0.2), Vector3(0.27, 0.34, 0.12), 0.02)
+		b.raw(S_HARD, 0.4, 0.45)
+		b.cyl(Vector3(0.12, 0.07, 0.235), Vector3(0.12, 0.43, 0.235), 0.048, 10)
+		b.sphere(Vector3(0.12, 0.43, 0.235), 0.048, 10, 5)
+		if heavy:
+			b.cyl(Vector3(-0.12, 0.07, 0.235), Vector3(-0.12, 0.43, 0.235), 0.048, 10)
+			b.sphere(Vector3(-0.12, 0.43, 0.235), 0.048, 10, 5)
+		b.raw(S_GEAR, 0.8)
+		b.cyl(Vector3(0.12, 0.46, 0.22), Vector3(0.13, 0.55, 0.1), 0.017, 6)
+		b.cyl(Vector3(0.13, 0.55, 0.1), Vector3(0.105, 0.565, -0.04), 0.017, 6)
+
+
+static func scorn_head(b, id: String) -> void:
+	b.dirt = 0.0
+	# balaclava, then a hard mask over the whole face
+	b.raw(S_GEAR, 0.9)
+	b.cyl(Vector3(0, -0.04, 0.0), Vector3(0, 0.1, -0.005), 0.056, 10)
+	b.sphere(Vector3(0, 0.155, -0.003), 0.106, 12, 7, Vector3(0.84, 1.12, 1.0))
+	b.raw(S_HARD, 0.38, 0.25)
+	b.loft([sring_f(-0.05, 0.135, 0.084, 0.092), sring_f(-0.095, 0.132, 0.077, 0.08), sring_f(-0.122, 0.122, 0.055, 0.058), sring_f(-0.132, 0.112, 0.036, 0.035)], true, true, true)
+	# snout with a filter can on each side
+	b.raw(S_GEAR, 0.6)
+	b.cyl(Vector3(0, 0.09, -0.115), Vector3(0, 0.082, -0.152), 0.03, 12, true, 0.026)
+	for sx: float in [-1.0, 1.0]:
+		b.raw(S_HARD, 0.45, 0.4)
+		b.cyl(Vector3(sx * 0.045, 0.085, -0.1), Vector3(sx * 0.088, 0.07, -0.128), 0.031, 12)
+		b.raw(S_GEAR, 0.8)
+		b.cyl(Vector3(sx * 0.088, 0.07, -0.128), Vector3(sx * 0.091, 0.069, -0.13), 0.024, 12)
+	# two round goggles that catch the light
+	for sx: float in [-1.0, 1.0]:
+		var o := Vector3(sx * 0.036, 0.176, -0.1)
+		var d := Vector3(sx * 0.2, 0.05, -1).normalized()
+		b.raw(S_GEAR, 0.45, 0.4)
+		b.cyl(o, o + d * 0.036, 0.034, 14)
+		b.raw(Color(0.95, 0.36, 0.08), 0.1, 0.0, 0.022)
+		b.cyl(o + d * 0.036, o + d * 0.038, 0.0255, 14)
+	b.raw(S_GEAR, 0.8)
+	band_ring(b, 0.165, 0.192, 0.094, 0.106, 2.0, 14)
+	if id == "scout":
+		# a hood
+		b.paint(0.85, 0.92)
+		b.lathe_on(Vector3(0, 0.0, 0.012), Vector3.UP, PackedVector2Array([Vector2(0.13, 0.02), Vector2(0.128, 0.1), Vector2(0.126, 0.2), Vector2(0.108, 0.27), Vector2(0.06, 0.318), Vector2(0, 0.335)]), 14)
+		b.push_at(Vector3(0, 0.19, -0.105), Basis(Vector3.RIGHT, -0.12))
+		b.raw(S_GEAR, 0.9)
+		b.pop()
+		return
+	# helmet: a deep bowl with a flared neck guard and a low crest
+	var k := 1.08 if id == "heavy" else 1.0
+	b.raw(S_HARD, 0.4, 0.35)
+	b.lathe_on(Vector3(0, 0.0, 0.004), Vector3.UP, PackedVector2Array([Vector2(0.118 * k, 0.2), Vector2(0.134 * k, 0.203), Vector2(0.133 * k, 0.235), Vector2(0.12 * k, 0.28), Vector2(0.088 * k, 0.31), Vector2(0.045 * k, 0.325), Vector2(0, 0.328)]), 16)
+	b.push_at(Vector3(0, 0.17, 0.085), Basis(Vector3.RIGHT, 0.42))
+	b.bbox(Vector3.ZERO, Vector3(0.24 * k, 0.1, 0.05), 0.02)
+	b.pop()
+	b.bbox(Vector3(0, 0.317, 0.0), Vector3(0.03, 0.045, 0.2), 0.012)
+	b.bbox(Vector3(0, 0.215, -0.122), Vector3(0.17, 0.022, 0.05), 0.008)
+
+
+## A ring in the XY plane at z round (0, cy), for the mask.
+static func sring_f(z: float, cy: float, a: float, bb: float) -> PackedVector3Array:
+	var ring := PackedVector3Array()
+	for i in 14:
+		var t := TAU * i / 14.0
+		ring.append(Vector3(cos(t) * a, cy + sin(t) * bb * (1.0 if sin(t) > 0.0 else 1.15), z))
+	return ring
+
+
 # ================================================================= weapons
 ## Each weapon has its origin at the pistol grip (right hand), bore along -Z at y ~0.05.
 ## Returns [muzzle, muzzle2] (muzzle2 = the rifle's grenade launcher, else zero).
@@ -630,6 +810,12 @@ static func bind(m: Node3D, d: Dictionary) -> void:
 	a["limp"] = [_bone(Vector3(0.9, -0.3, 0.25), Vector3(0, 0, 1)).get_rotation_quaternion(), Quaternion(Vector3.RIGHT, -0.5),
 		_bone(Vector3(-0.9, -0.2, -0.3), Vector3(0, 0, 1)).get_rotation_quaternion(), Quaternion(Vector3.RIGHT, -0.3)]
 	a["limp_on"] = false
+	a["crouch"] = 0.0
+	a["downed"] = 0.0
+	# wounded: the right hand pressed to the side, the left arm propping the body up from behind
+	var hr := _ik(Vector3(SHOULDER_X, 0, SHOULDER_Z["R"]), Vector3(-0.085, -0.285, -0.15), Vector3(0.75, -0.55, -0.1))
+	var hl := _ik(Vector3(-SHOULDER_X, 0, SHOULDER_Z["L"]), Vector3(-0.36, -0.30, 0.395), Vector3(-0.8, 0.0, 0.6))
+	a["hurt"] = [(hr[0] as Basis).get_rotation_quaternion(), (hr[1] as Basis).get_rotation_quaternion(), (hl[0] as Basis).get_rotation_quaternion(), (hl[1] as Basis).get_rotation_quaternion()]
 	a["weapon"] = ""
 	a["phase"] = 0.0
 	a["t"] = randf() * 10.0
@@ -706,7 +892,8 @@ static func _update_muzzles(a: Dictionary) -> void:
 
 
 # ================================================================= animation
-## st: speed (m/s), move (Vector2: x right, y forward), aim_pitch (rad, + up), sprint, air, firing, dead, weapon.
+## st: speed (m/s), move (Vector2: x right, y forward), aim_pitch (rad, + up), sprint, air, firing, dead, weapon,
+## crouch (0 standing .. 1 down on one knee, 0.6 m lower; creeps along when moving), downed (sitting wounded).
 static func animate(m: Node3D, st: Dictionary, delta: float) -> void:
 	var a: Dictionary = m.get_meta("anim", {})
 	if a.is_empty():
@@ -826,4 +1013,82 @@ static func animate(m: Node3D, st: Dictionary, delta: float) -> void:
 	sk.set_bone_pose_rotation(bi["Neck"], Quaternion.from_euler(neck_rot))
 	sk.set_bone_pose_position(bi["Recoil"], rec_pos)
 	sk.set_bone_pose_rotation(bi["Recoil"], Quaternion.from_euler(rec_rot))
+	var cr: float = move_toward(a["crouch"], clampf(float(st.get("crouch", 0.0)), 0.0, 1.0), delta * 6.0)
+	a["crouch"] = cr
+	if cr > 0.0 and e < 1.0:
+		_crouch(a, cr * (1.0 - e), ph, mov, mv, pitch, breathe)
+	var hurt: float = move_toward(a["downed"], 1.0 if bool(st.get("downed", false)) and not bool(st.get("dead", false)) else 0.0, delta / 0.55)
+	if hurt > 0.0 or a["downed"] > 0.0:
+		a["downed"] = hurt
+		_hurt(a, hurt * hurt * (3.0 - 2.0 * hurt), t)
 	_update_muzzles(a)
+
+
+## Down on one knee behind cover (c = how far down). The hips drop, and each leg is worked out from where its foot
+## stands: still, the left foot is flat in front and the right knee is on the ground; moving, both feet step.
+static func _crouch(a: Dictionary, c: float, ph: float, mov: float, mv: Vector2, pitch: float, breathe: float) -> void:
+	var sk: Skeleton3D = a["sk"]
+	var bi: Dictionary = a["b"]
+	var w := minf(1.0, c * 5.0)
+	var hy := lerpf(0.95, lerpf(0.475, 0.535, mov), c) + 0.012 * cos(2.0 * ph) * mov * c
+	for side in 2:
+		var lead := side == 0
+		var p := ph + (0.0 if lead else PI)
+		var stride := sin(p) * 0.24 * mov
+		var lift := maxf(0.0, cos(p)) * 0.1 * mov
+		var push := maxf(0.0, -sin(p)) * mov          # the back foot rolls up on its toes
+		var z := lerpf(-0.35 if lead else 0.175, -0.03, mov) * c - stride * mv.y
+		var y := lerpf(0.082, lerpf(0.082 if lead else 0.212, 0.1 + 0.055 * push, mov), c) + lift
+		var x := stride * mv.x + (-0.03 if lead else 0.03) * c
+		var heel := lerpf(0.0 if lead else 0.8, 0.08 + 0.27 * push, mov) * c
+		# hip joint at 0.03 below the hips; thigh 0.43, shin 0.41
+		var dy := hy - 0.03 - y
+		var d := clampf(sqrt(dy * dy + z * z + x * x), 0.2, 0.839)
+		var ha := atan2(-z, dy) + acos(clampf((0.43 * 0.43 + d * d - 0.41 * 0.41) / (2.0 * 0.43 * d), -1.0, 1.0))
+		var ka := acos(clampf((0.43 * 0.43 + 0.41 * 0.41 - d * d) / (2.0 * 0.43 * 0.41), -1.0, 1.0)) - PI
+		var hz := atan2(x, dy)
+		var n := "L" if lead else "R"
+		_mix_rot(sk, bi["Leg" + n], Quaternion.from_euler(Vector3(ha, 0.0, hz)), w)
+		_mix_rot(sk, bi["Knee" + n], Quaternion(Vector3.RIGHT, ka), w)
+		_mix_rot(sk, bi["Foot" + n], Quaternion.from_euler(Vector3(-(ha + ka) - heel, 0.0, -hz)), w)
+	var lean := lerpf(0.66, 0.70, mov) * c
+	sk.set_bone_pose_position(bi["Hips"], Vector3(0.0, hy, 0.03 * c))
+	_mix_rot(sk, bi["Hips"], Quaternion.from_euler(Vector3(0.0, 0.1 * sin(ph) * mov * mv.y, 0.0)), w)
+	_mix_rot(sk, bi["Spine"], Quaternion.from_euler(Vector3(-lean + pitch * 0.2 + breathe * 0.014, -0.1 * sin(ph) * mov * mv.y, 0.0)), w)
+	_mix_rot(sk, bi["Aim"], Quaternion.from_euler(Vector3(pitch * 0.8 + lean, 0.0, 0.0)), w)
+	_mix_rot(sk, bi["Neck"], Quaternion.from_euler(Vector3(pitch * 0.35 + lean * 0.85, 0.0, 0.0)), w)
+
+
+static func _mix_rot(sk: Skeleton3D, b: int, q: Quaternion, w: float) -> void:
+	sk.set_bone_pose_rotation(b, q if w >= 1.0 else sk.get_bone_pose_rotation(b).slerp(q, w))
+
+
+## Wounded: sitting on the ground, one leg out, leaning back on the left arm, the right hand pressed to the side.
+static func _hurt(a: Dictionary, w: float, t: float) -> void:
+	var sk: Skeleton3D = a["sk"]
+	var bi: Dictionary = a["b"]
+	var pant := sin(t * 3.1)
+	var sway := sin(t * 0.9)
+	var hips := Vector3(0.0, 0.135, 0.02)
+	sk.set_bone_pose_position(bi["Hips"], sk.get_bone_pose_position(bi["Hips"]).lerp(hips, w))
+	sk.set_bone_pose_position(bi["Aim"], Vector3(0.0, 0.4, 0.0).lerp(sk.get_bone_pose_position(bi["Aim"]), 1.0 - w))
+	var pose := {"Body": Vector3.ZERO, "Hips": Vector3(0.36, 0.0, 0.03), "Spine": Vector3(0.24 + 0.02 * pant, 0.05 * sway, 0.05 + 0.02 * sway), "Aim": Vector3(0.0, 0.0, 0.0), "Recoil": Vector3.ZERO,
+		"Neck": Vector3(-0.62 + 0.03 * pant, 0.22 * sin(t * 0.55), 0.1),
+		"LegL": Vector3(1.17, 0.0, -0.2), "KneeL": Vector3(-0.12, 0.0, 0.0), "FootL": Vector3(-0.35, 0.0, 0.0),
+		"LegR": Vector3(1.84 + 0.02 * sway, 0.0, 0.16), "KneeR": Vector3(-1.36, 0.0, 0.0), "FootR": Vector3(-0.84, 0.0, 0.0)}
+	for n: String in pose:
+		_mix_rot(sk, bi[n], Quaternion.from_euler(pose[n]), w)
+	var arms: Array = a["hurt"]
+	var names := ["ArmR", "ElbowR", "ArmL", "ElbowL"]
+	var up: Array = a["poses"][a["weapon"]]
+	var limp: bool = a["limp_on"]          # dying: the arms have just been set, the gun is gone
+	for k in 4:
+		var from: Quaternion = sk.get_bone_pose_rotation(bi[names[k]]) if limp else up[k]
+		sk.set_bone_pose_rotation(bi[names[k]], from.slerp(arms[k], w))
+	if limp:
+		return
+	# the gun is dropped, and comes back when he gets up
+	var held: Dictionary = a["held"]
+	var in_hand := "rifle" if a["weapon"] == "gl40" else str(a["weapon"])
+	if held.has(in_hand):
+		sk.set_bone_pose_scale(held[in_hand], Vector3.ONE if w < 0.4 else HIDDEN)
