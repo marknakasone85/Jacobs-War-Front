@@ -7,6 +7,16 @@ extends Node
 ##   _run(dt, me)         every physics step
 ##   _used(u), _blast(p, r, who), _animal_key(), _b_key() -> bool, _auto() -> where the test player goes
 ## Nobody loses: if you go down and nobody reaches you, you start again from the last checkpoint.
+##
+## With friends over the Wi-Fi (wire.gd) the mission runs on the host's computer only. A friend's has the same script, with the same
+## `_set_up()` and `_ride()`, and shows what the host says. What's in this file arrives by itself: the texts, the aim, the list of
+## tasks, enemies, animals, boxes, uses, shells, checkpoints. A level's own things take a line each:
+##   shared()                      the names of its own variables that the others need, too (doors open, guns gone...)
+##   act("open_gate", ["back"])    something of the place moves or breaks: done here and on every computer, also for who comes later
+##   fire(pos, size, secs)         a fire burns there, for everybody
+##   mover("train", node)          a thing you move about yourself: the same node on the others' computers follows it
+##   user                          who pressed E, F or B just now (in _used, _animal_key, _b_key); by() = that person, or you
+##   _seen(n)                      on a friend's computer: step n has begun (only for how things look)
 
 const Arms := preload("res://scripts/line/arms.gd")
 const Gear := preload("res://scripts/line/gear.gd")
@@ -46,6 +56,8 @@ var animal_name := ""
 var animal_kind := ""
 var farewell: Node3D = null        # the goodbye at the end (farewell.gd), while it runs
 var animal_state := "none"        # none waiting going back clear
+var user: Node = null             # who pressed the key that's being dealt with (with friends it isn't always you)
+var lead: Node = null             # the one of you who counts now: you, or with friends whoever is nearest to where you're all going
 var charges := false              # the animal's charges are where they should be, and it's clear: B
 
 var _check := Vector3.ZERO
@@ -89,14 +101,87 @@ func setup(g: Node) -> void:
 	plan = g.level_plan
 	info = g.level_info
 	_set_up()
+	lead = g.me
+	if g.wire and not g.wire.host:          # a friend's computer: everything else comes from the host
+		game.playing = false
+		return
 	_make_us()
-	var from := int(Settings.arg("line-step", "0"))
+	lead = g.me
+	var from := int(Settings.arg("line-step", "0")) if game.wire == null or game.wire.evening == 1 else 0          # (a test's flag: not for the next level, too)
 	if from > 0:
 		_skip_to(from)
 	else:
 		step = 0
 		game.playing = false
-		_ride()
+		if game.wire == null:          # (with friends: as soon as everybody is here, wire.gd)
+			_ride()
+
+
+# ---------------------------------------------------------------- with friends (see the top)
+## The names of this level's own variables that the others need, too.
+func shared() -> Array:
+	return []
+
+
+## A friend's computer: step n has begun.
+func _seen(_n: int) -> void:
+	pass
+
+
+## Something of the place moves, opens or breaks, on every computer. What the place can't do is left out.
+func act(what: String, args := []) -> Variant:
+	if not level.has_method(what):
+		return null
+	if game.wire:
+		game.wire.did("level", what, args)
+	return level.callv(what, args)
+
+
+## A fire that burns for so many seconds.
+func fire(p: Vector3, size: float, secs: float) -> void:
+	if game.wire:
+		game.wire.did("mission", "fire", [p, size, secs])
+	if game.fx:
+		game.fx.wreck_fire(p, size, secs)
+
+
+## A thing the mission moves about: a node with the same name on every computer follows the host's.
+func mover(nm: String, n: Node3D) -> void:
+	if game.wire:
+		game.wire.mover(nm, n)
+
+
+## Whoever pressed the key, or you.
+func by() -> Node:
+	return user if is_instance_valid(user) else game.me
+
+
+## From here on, what the mission says and plays is for everybody.
+func _loud(on: bool) -> void:
+	if game.wire:
+		game.wire.loud = maxi(0, game.wire.loud + (1 if on else -1))
+
+
+## A friend's computer: the host's mission is at step n now.
+func follow(n: int) -> void:
+	if step == 0 and n > 0:          # the ride in is over
+		_ride_t = 1.0e6
+		camera(0.0)
+	if step != n:
+		_begin(n)
+
+
+## A friend's computer, every step: only what moves by itself between two messages.
+func _follow(dt: float) -> void:
+	_t += dt
+	for s in strikes.duplicate():
+		s["t"] = float(s["t"]) - dt
+		if float(s["t"]) <= 0.0:
+			strikes.erase(s)
+	_ghosts()
+	if is_instance_valid(animal):
+		var sp: float = game.wire.show_mover("animal", animal)
+		_show_animal(sp, dt)
 
 
 # ---------------------------------------------------------------- for each level to fill in
@@ -247,6 +332,8 @@ static func _along(way: Array, s: float) -> Vector3:
 
 
 func skip() -> void:
+	if game.wire and game.wire.skip():
+		return
 	if step == 0 and _ride_t > 1.0:
 		_ride_t = _ride_secs
 
@@ -260,6 +347,8 @@ func put_us(p: Vector3, yaw := 0.0) -> void:
 		var q := p + right * ((i % 3) - 1) * 1.4 + Vector3(sin(yaw), 0, cos(yaw)) * float(i / 3) * 1.5
 		u.global_position = (level.near(q) if level.has_method("near") else q) + Vector3(0, 0.15, 0)
 		u.velocity = Vector3.ZERO
+		if u.is_player and u != game.me:
+			u.set_meta("turn", yaw)          # (wire.gd tells them)
 		i += 1
 	game._yaw = yaw
 	game._pitch = 0.0
@@ -444,22 +533,32 @@ func _make_us() -> void:
 	game.take_over(m)
 	Arms.put_on(m)
 	Gear.put_on(m)
-	var kits := ["sniper", "medic", "engineer", "heavy"]
+	var kits := _four()
 	for i in 4:
 		var f: Node = game.add_fighter(1, kits[i], str(signs[i]), p + Vector3(-3.0 + i * 1.8, 0.2, 2.0), 0.0)
 		f.role = kits[i]
 		game.add_brain(f, "squad")
 
 
+## The four others. With friends every soldier is there once, and your friends take over some of these.
+func _four() -> Array:
+	var all := ["sniper", "medic", "engineer", "heavy"]
+	if game.wire and game.kit in all:
+		all[all.find(game.kit)] = "rifleman"
+	return all
+
+
 func _who(role: String) -> String:
 	for s in game.squad():
-		if s.kit_id == role and s.active():
+		if s.kit_id == role and s.active() and not s.is_player:
 			return s.call_sign
-	var any: Array = game.squad().filter(func(o): return o.active())
+	var any: Array = game.squad().filter(func(o): return o.active() and not o.is_player)
 	return any[0].call_sign if not any.is_empty() else HQ
 
 
 func say(role: String, text: String, key := "", at_pos := Vector3.INF, urge := 0.4) -> void:
+	if game.wire and not game.wire.host:
+		return
 	if key != "":
 		if _said.has(key):
 			return
@@ -694,11 +793,12 @@ func on_dead(_u: Node) -> void:
 
 
 func _nearest_foe(fallback: Vector3) -> Vector3:
+	var from: Vector3 = lead.global_position if is_instance_valid(lead) else game.me.global_position
 	var best := fallback
 	var bd := 1e9
 	for u in _mine:
 		if is_instance_valid(u) and u.alive and not (u.kit_id == "e_truck" and u.cargo == 0):
-			var d: float = u.global_position.distance_to(game.me.global_position)
+			var d: float = u.global_position.distance_to(from)
 			if d < bd:
 				bd = d
 				best = u.global_position + Vector3(0, 1.0, 0)
@@ -709,7 +809,7 @@ func _nearest_foe(fallback: Vector3) -> Vector3:
 func _more_rockets(dt: float) -> void:
 	if not game.hulls.any(func(h): return is_instance_valid(h) and h.alive):
 		return
-	if not game.squad().any(func(s): return s.kit_id == "heavy"):          # nobody left who could stop it: somebody new comes, with a rocket
+	if not (game.squad() + game.people()).any(func(s): return s.kit_id == "heavy" and (game.wire or s != game.me)):          # nobody left who could stop it: somebody new comes, with a rocket
 		_rocket_t += dt
 		if _rocket_t > 24.0:
 			_rocket_t = 0.0
@@ -717,7 +817,7 @@ func _more_rockets(dt: float) -> void:
 			say("hq", "You're sending rifles against armour. Somebody with a rocket is on the way to you.", "", Vector3.INF, 0.8)
 		return
 	for s in game.squad():
-		if s.kit_id == "heavy" and s.active() and int(s.guns[1]["ammo"]) + int(s.guns[1]["spare"]) == 0:
+		if s.kit_id == "heavy" and not s.is_player and s.active() and int(s.guns[1]["ammo"]) + int(s.guns[1]["spare"]) == 0:
 			_rocket_t += dt
 			if _rocket_t > 13.0:
 				_rocket_t = 0.0
@@ -742,7 +842,7 @@ func _flush(dt: float, n: int) -> void:
 			if _flush_n == 2:          # still hiding: everybody knows where, and he stops hiding
 				game.mark_enemies(u.global_position, 2.0, 40.0)
 				u.brain.rush = true
-			elif _flush_n >= 4 and not (game.near_camera(u.global_position, 60.0) and game.can_see(game.me, u)):
+			elif _flush_n >= 4 and not (game.near_camera(u.global_position, 60.0) and game.can_see(game.me, u)) and not (game.wire and game.wire.friends_see(u.chest())):
 				_mine.erase(u)         # and if even that doesn't bring him out, he has run away
 				print("LINE the last one ran away from %s (%s)" % [str(game.plan_of(u.global_position).snappedf(0.1)), level.place_name(u.global_position)])
 				game.fighters.erase(u)
@@ -756,13 +856,19 @@ func _flush(dt: float, n: int) -> void:
 				u._die(Vector3.ZERO, "gave up", false)
 				continue
 			u.brain.mode = "wave"
-			u.brain.goal = game.me.global_position
+			u.brain.goal = lead.global_position
 			u.brain._leave_cover()
-			u.brain.alert(game.me.global_position, true)
+			u.brain.alert(lead.global_position, true)
 
 
 # ---------------------------------------------------------------- the steps
 func _begin(n: int) -> void:
+	if game.wire and not game.wire.host:          # a friend's computer: the host says what there is to do
+		step = maxi(n, game.wire.step)
+		game.playing = true
+		_seen(step)
+		return
+	_loud(true)
 	step = n
 	_hunt = Vector3.INF
 	_t = 0.0
@@ -786,6 +892,7 @@ func _begin(n: int) -> void:
 	_step(n)
 	_last_n = -1
 	game.hud.banner(title, hint)
+	_loud(false)
 
 
 ## Tests start in the middle.
@@ -810,6 +917,15 @@ func _physics_process(dt: float) -> void:
 		if done:
 			_end_t += dt
 		return
+	if game.wire and not game.wire.host:
+		_follow(dt)
+		return
+	_loud(true)
+	_every_step(dt)
+	_loud(false)
+
+
+func _every_step(dt: float) -> void:
 	_t += dt
 	_strike(dt)
 	_walk_animal(dt)
@@ -820,9 +936,12 @@ func _physics_process(dt: float) -> void:
 	if not _coming.is_empty() and game.foes().size() < ALIVE:
 		var w: Array = _coming.pop_front()
 		_one(w[0], w[1], w[2])
-	if game.me.downed and game.me.bleed <= 0.0:
+	if game.wire:
+		game.wire.fallen()
+	elif game.me.downed and game.me.bleed <= 0.0:
 		give_up()
-	_run(dt, game.me.global_position)
+	lead = game.me if game.wire == null else game.wire.lead(aim)
+	_run(dt, lead.global_position)
 
 
 ## Whoever you left behind, far away and out of sight, goes home: they'd only stand there, and every one of them keeps a new one
@@ -838,7 +957,7 @@ func _sweep(dt: float) -> void:
 			continue
 		if game.squad().any(func(f): return f.global_position.distance_to(u.global_position) < 40.0):
 			continue
-		if game.cam.is_position_in_frustum(u.chest()) and game.can_see(game.me, u):
+		if game.cam.is_position_in_frustum(u.chest()) and game.can_see(game.me, u) or game.wire and (game.wire.friends_see(u.chest()) or game.people().any(func(f): return f.global_position.distance_to(u.global_position) < 55.0)):
 			continue
 		game.fighters.erase(u)
 		u.brain._leave_cover()
@@ -969,6 +1088,8 @@ func supply(p: Vector3, key := "drop") -> void:
 func put_animal(kind: String, nm: String, p: Vector3, yaw := 0.0, bags := false) -> void:
 	if animal:
 		return
+	if game.wire:
+		game.wire.did("mission", "put_animal", [kind, nm, p, yaw, bags])
 	animal = Animals.build(kind, 1)
 	animal_name = nm
 	animal_kind = kind
@@ -976,6 +1097,7 @@ func put_animal(kind: String, nm: String, p: Vector3, yaw := 0.0, bags := false)
 	animal.global_position = p
 	animal.rotation.y = yaw
 	animal_state = "waiting"
+	mover("animal", animal)
 	if bags:
 		for sx in [-1.0, 1.0]:
 			var bag := BoxMesh.new()
@@ -1021,6 +1143,10 @@ func _walk_animal(dt: float) -> void:
 				var y: float = level.ground_at(animal.global_position.x, animal.global_position.z)
 				animal.global_position.y = lerpf(animal.global_position.y, y, minf(1.0, dt * 10.0))
 			animal.rotation.y = lerp_angle(animal.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 6.0))
+	_show_animal(speed, dt)
+
+
+func _show_animal(speed: float, dt: float) -> void:
 	var st := {"speed": speed, "fly": _animal_flies and speed > 0.0}
 	st.merge(animal_always, true)
 	if animal_state != "going" and animal_state != "back":
@@ -1036,13 +1162,29 @@ func _animal_clear() -> void:
 	pass
 
 
-func on_animal_key() -> void:
+func on_animal_key(who: Node = null) -> void:
+	if game.wire and not game.wire.host:
+		game.wire.ask("f", [])
+		return
+	user = who
+	_loud(true)
 	_animal_key()
+	_loud(false)
+	user = null
 
 
 ## B: the level's own charges first. Your own packs go off from game.gd.
-func blow_gate() -> bool:
-	return _b_key()
+func blow_gate(who: Node = null) -> bool:
+	if game.wire and not game.wire.host:
+		if charges:
+			game.wire.ask("b", [])
+		return charges
+	user = who
+	_loud(true)
+	var did := _b_key()
+	_loud(false)
+	user = null
+	return did
 
 
 # ---------------------------------------------------------------- things to do
@@ -1110,10 +1252,9 @@ func drop_target(t: Dictionary, loud: bool) -> void:
 	t["up"] = false
 	job_gone(t["id"])
 	var w: Dictionary = t["what"]
-	if level.has_method("fell"):
-		level.fell(t["id"])
-	if game.fx and bool(w.get("burn", true)):
-		game.fx.wreck_fire((t["pos"] as Vector3) + Vector3(0, 0.9, 0), 1.5, 3600.0)
+	act("fell", [t["id"]])
+	if bool(w.get("burn", true)):
+		fire((t["pos"] as Vector3) + Vector3(0, 0.9, 0), 1.5, 3600.0)
 	if loud:
 		for i in int(w.get("bangs", 0)):
 			_later.append([0.3 + i * randf_range(0.25, 0.5), (t["pos"] as Vector3) + Vector3(randf_range(-2.5, 2.5), 1.3, randf_range(-2.5, 2.5))])
@@ -1159,6 +1300,8 @@ func _ghosts() -> void:
 func _ammo_box(p: Vector3) -> void:
 	if level.has_method("near"):
 		p = level.near(p)
+	if game.wire:
+		game.wire.did("mission", "_ammo_box", [p])
 	var n := Node3D.new()
 	var green := StandardMaterial3D.new()
 	green.albedo_color = Color(0.17, 0.27, 0.13)
@@ -1182,6 +1325,8 @@ func _ammo_box(p: Vector3) -> void:
 
 
 func refill(u: Node, full := true) -> void:
+	if u.is_player and u != game.me:
+		game.wire.tell_to(u.peer, "refill", [full])          # (their ammunition is on their own computer, their armour is here)
 	for s in u.guns:
 		var g: Dictionary = s["g"]
 		var most := int(g["mag"]) * int(g["spare"])
@@ -1192,15 +1337,26 @@ func refill(u: Node, full := true) -> void:
 		u.satchels = maxi(u.satchels, int(u.kit.get("satchels", 0)))
 
 
-func on_use(u: Dictionary) -> void:
+func on_use(u: Dictionary, who: Node = null) -> void:
+	if game.wire and not game.wire.host:
+		game.wire.ask("use", [str(u["id"]), u["pos"]])
+		return
+	user = who
+	_loud(true)
+	_on_use(u)
+	_loud(false)
+	user = null
+
+
+func _on_use(u: Dictionary) -> void:
 	if str(u["id"]) == "ammo":
-		refill(game.me)
+		refill(by())
 		game.bank.play_flat("reload/rifle_b", 2.0)
 		game.hud.note("Pockets full, new armour plates")
 		return
 	if u.get("pack", false):
 		game.uses.erase(u)
-		var pack: Dictionary = game.shots.plant(game.me, u["pos"], Vector3.UP)
+		var pack: Dictionary = game.shots.plant(by(), u["pos"], Vector3.UP)
 		pack["task"] = u["id"]
 		if not b_waits():
 			game.hud.tip("packs", "Get well back, then press B.", 7.0)
@@ -1220,7 +1376,9 @@ func on_use(u: Dictionary) -> void:
 
 
 func on_blast(p: Vector3, r: float, who: Node) -> void:
+	_loud(true)
 	_blast(p, r, who)
+	_loud(false)
 
 
 ## Their guns drop three shells near you (red circles first). `miss` = how far off they are.
@@ -1253,6 +1411,8 @@ func goodbye() -> String:
 
 
 func _finish() -> void:
+	if game.wire:
+		game.wire.finish()
 	done = true
 	game.playing = false
 	title = ""
@@ -1274,14 +1434,17 @@ func _finish() -> void:
 		await farewell.finished
 		farewell = null
 	game.hud.show_end()
-	if game.auto and Settings.has_arg("probe"):          # a test: no need to go on
+	if game.auto and Settings.has_arg("probe") and game.wire == null:          # a test: no need to go on
 		await get_tree().create_timer(2.0).timeout
 		Settings.quit_game()
 
 
 # ---------------------------------------------------------------- checkpoints
-func give_up() -> void:
-	if not game.me.downed:
+func give_up(all := false) -> void:
+	if game.wire and not all:          # with friends: only you start again, unless everybody is down (wire.gd)
+		game.wire.come_back(game.me)
+		return
+	if not game.me.downed and not all:
 		return
 	game.off_mount()
 	_ease_off()
@@ -1327,6 +1490,29 @@ func give_up() -> void:
 		_hold = 5.0
 	if _tries > 1:
 		game.hud.banner("Get behind cover!", "Nobody can hurt you for 4 seconds, unless you shoot.")
+
+
+## With friends: one of you starts again, the others fight on. Behind cover, near whoever is still up.
+func back_alone(u: Node) -> void:
+	var up: Array = game.people().filter(func(o): return o != u and o.active())
+	if up.is_empty():
+		up = game.squad().filter(func(o): return o != u and o.active())
+	var home := _check
+	if not up.is_empty():
+		up.sort_custom(func(a, b): return a.global_position.distance_squared_to(_check) < b.global_position.distance_squared_to(_check))
+		home = quiet_spot(up[0].global_position, 0.0)
+		if level.has_method("near"):
+			home = level.near(home)
+	if u.downed:
+		u.get_up(1.0)
+	u.hp = u.max_hp
+	refill(u)
+	if u == game.me:
+		game.off_mount()
+		game.hud.fade()
+	u.global_position = home + Vector3(0, 0.25, 0)
+	u.velocity = Vector3.ZERO
+	game.safe_until[u.uid] = game.clock + 4.5
 
 
 ## Where you start again: near `p`, but behind something, where the fewest of theirs can see you.
@@ -1381,7 +1567,7 @@ func _ease_off() -> void:
 func _replace_lost() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	for k in ["sniper", "medic", "engineer", "heavy"]:
+	for k in (["sniper", "medic", "engineer", "heavy"] if game.wire == null else _four()):
 		if not game.squad().any(func(s): return s.kit_id == k):
 			var f: Node = game.add_fighter(1, k, str(G.call_signs(1, rng)[0]), _check + Vector3(1.0, 0.2, 1.5), 0.0)
 			f.role = k
@@ -1406,6 +1592,13 @@ func auto_keys() -> void:
 	_auto_t = 0.0
 	if int(game.me.guns[0]["spare"]) < 20:
 		refill(game.me)
+	if game.wire and not game.wire.host:          # a friend's test player presses the keys, and the host's mission answers
+		game.wire.auto_press()
+		return
+	if Settings.has_arg("wire-idle"):
+		if game.me.downed and game.me.bleed < 8.0:
+			give_up()
+		return
 	_auto_press()
 	if game.me.riding and game.me.riding.offer != "" and _t > 22.0:
 		game.me.riding.choose()

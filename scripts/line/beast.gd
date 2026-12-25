@@ -31,6 +31,13 @@ var kit := {"name": "Monster"}
 var call_sign := ""
 var role := ""
 var is_player := false
+# (what every fighter has since there is Wi-Fi: fighter.gd says what each is)
+var peer := 0
+var copy := false
+var grounded := true
+var asleep := false
+var last_push := Vector3.ZERO
+var last_blown := false
 var brain = null
 var hp := 1000.0
 var max_hp := 1000.0
@@ -1035,3 +1042,7 @@ func _shove(dt: float) -> void:
 			_kicked[u.uid] = game.clock + 1.6
 			u.take_hit(45.0, global_position, uid, u.chest(), "beast")
 			u.velocity += out.normalized() * 6.0 + Vector3(0, 2.0, 0)
+
+
+func on_ground() -> bool:
+	return true

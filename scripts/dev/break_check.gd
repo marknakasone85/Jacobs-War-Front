@@ -189,7 +189,7 @@ func _one(b: Dictionary) -> void:
 	var was := float(b["hurt"])                                  # (something may have gone off near it before)
 	for k in 60:
 		var a := side + (side - c).normalized() * 3.0 * Vector3(1, 0, 1) + Vector3(randf_range(-1, 1), randf_range(0.8, 2.0), randf_range(-1, 1))
-		g.shots._bullet(me, gun["g"], a, (c + Vector3(randf_range(-0.8, 0.8), randf_range(-0.5, 0.5), randf_range(-0.8, 0.8)) - a).normalized(), a, false)
+		g.shots._bullet(me, gun, a, (c + Vector3(randf_range(-0.8, 0.8), randf_range(-0.5, 0.5), randf_range(-0.8, 0.8)) - a).normalized(), a, false)
 	ok("bullets leave %s alone" % who, not b["gone"] and float(b["hurt"]) == was)
 	if stand and not has("all"):
 		ok("  it can be climbed before", reach(home, up), "h %.1f" % (up.y - foot.y))
@@ -389,7 +389,7 @@ func _walls() -> void:
 			var gun := G.state("sniper")
 			var was := float(pd.get("hurt", 0.0))
 			for k in 40:
-				g.shots._bullet(g.me, gun["g"], at + (f["N"] as Vector3) * 3.0 + Vector3(0, 1, 0), (-(f["N"] as Vector3) + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2))).normalized(), at, false)
+				g.shots._bullet(g.me, gun, at + (f["N"] as Vector3) * 3.0 + Vector3(0, 1, 0), (-(f["N"] as Vector3) + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2))).normalized(), at, false)
 			ok("bullets leave %s alone (%s)" % [kind, h.nm], not pd["broken"] and float(pd.get("hurt", 0.0)) == was)
 			var n := 0
 			while not pd["broken"] and n < 6:

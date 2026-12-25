@@ -12,6 +12,10 @@ var _gate_shut := true
 var _shell_t := 14.0
 
 
+func shared() -> Array:
+	return ["_radar_up", "_guns_up", "_gate_shut"]
+
+
 func _set_up() -> void:
 	_check = at(20, 48)
 	for d in plan["drums"]:
@@ -99,6 +103,8 @@ func camera(dt: float) -> bool:
 
 
 func skip() -> void:
+	if game.wire and game.wire.skip():
+		return
 	if step == 0 and _ride_t > 1.0:
 		_ride_t = RIDE
 
@@ -128,7 +134,7 @@ func _step(n: int) -> void:
 			say("sniper", "Two guards, by the boats, %s. They haven't seen us." % game.calls.far_word(at(35, 54)), "b1", at(35, 54), 0.2)
 			game.hud.tip("move", "W A S D walks, the mouse looks round. Shift runs, C crouches.", 9.0)
 			game.hud.tip("sight", "Press Q (or right click) to look down the sights. Press it again to stop.", 9.0)
-			game.hud.tip("knife", "V is your knife. Crouch (C), sneak up behind a guard, and nobody hears a thing." if Settings.blood else "Crouch (C), sneak up behind a guard and press V: a tap on the shoulder, and he's out.", 9.0)
+			game.hud.tip("knife", game.both("V is your knife. Crouch (C), sneak up behind a guard, and nobody hears a thing.", "Crouch (C), sneak up behind a guard and press V: a tap on the shoulder, and he's out."), 9.0)
 			game.hud.tip("map", "M makes the map big, M again makes it small. H shows every button.", 9.0)
 		2:
 			_check = at(48, 56)
@@ -211,7 +217,7 @@ func _step(n: int) -> void:
 func _skipped(n: int) -> void:
 	_radar_up = true
 	if n >= 6:
-		level.open_gate("back_gate")
+		act("open_gate", ["back_gate"])
 		_gate_open()
 
 
@@ -341,8 +347,8 @@ func _b_key() -> bool:
 	charges = false
 	_gate_open()
 	var g := at(80, 206) + Vector3(0, 0.6, 0)
-	game.shots.explode(g, 500.0, 8.0, game.me, 1, true)
-	level.open_gate("back_gate")
+	game.shots.explode(g, 500.0, 8.0, by(), 1, true)
+	act("open_gate", ["back_gate"])
 	say("sniper", "Whoa! There goes the gate!", "d5", g, 0.9)
 	_begin(6)
 	return true
@@ -393,11 +399,9 @@ func _blast(p: Vector3, r: float, who: Node) -> void:
 		return
 	if _radar_up and p.distance_to(_radar()) < r:
 		_radar_up = false
-		if level.has_method("wreck"):
-			level.wreck("radar")
+		act("wreck", ["radar"])
 		job_gone("radar")
-		if game.fx:
-			game.fx.wreck_fire(_radar(), 2.0, 60.0)
+		fire(_radar(), 2.0, 60.0)
 		say("hq", "Their radar's dark. They're shooting blind.", "o2", _radar())
 		game.hud.banner("The radar is gone!", "Next: the guns, or the headquarters." if _guns_up.has(true) else "Next: into the headquarters.")
 	# a pack among the shells takes the whole battery with it, one gun after the other
@@ -408,10 +412,8 @@ func _blast(p: Vector3, r: float, who: Node) -> void:
 			if all_three:
 				_later.append([0.5 + i * 0.6, at(float(g[0]), float(g[1])) + Vector3(0, 0.8, 0)])
 			_guns_up[i] = false
-			if level.has_method("wreck"):
-				level.wreck("gun", i)
-			if game.fx:
-				game.fx.wreck_fire(at(float(g[0]), float(g[1])), 1.6, 60.0)
+			act("wreck", ["gun", i])
+			fire(at(float(g[0]), float(g[1])), 1.6, 60.0)
 	if not _guns_up.has(true) and not _said.has("o3"):
 		job_gone("guns")
 		say("hq", "The guns are gone! That's what we came for. Now the man who gave the orders.", "o3")
@@ -448,7 +450,7 @@ func _fort_step(dt: float, me: Vector3) -> void:
 # ---- 7: the safe, and out
 func _safe_step(_dt: float, me: Vector3) -> void:
 	if _phase == 0:
-		if game.use_t > 1.0:
+		if game.held("safe") > 1.0:
 			_phase = 1
 			_come(9, at(136, 190), _safe(), ["e_storm", "e_rifle", "e_storm", "e_armor"])
 			say("heavy", "They're coming up the stairs!", "s6", Vector3.INF, 1.0)

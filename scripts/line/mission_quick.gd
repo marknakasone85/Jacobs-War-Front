@@ -423,10 +423,10 @@ func _paint_tasks() -> void:
 
 
 ## Everybody down costs something here.
-func give_up() -> void:
+func give_up(all := false) -> void:
 	if game.me.downed:
 		points = maxf(0.0, points - 8.0)
-	super.give_up()
+	super.give_up(all)
 
 
 func goodbye() -> String:

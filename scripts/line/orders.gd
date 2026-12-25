@@ -5,7 +5,7 @@ extends Node
 ##
 ## They take real places there: the windows of that floor, or cover facing the enemy. They tell you when they're set.
 
-const TEAMS := {"alpha": ["heavy", "sniper"], "bravo": ["engineer", "medic"]}
+const TEAMS := {"alpha": ["heavy", "sniper"], "bravo": ["engineer", "medic", "rifleman"]}          # (a rifleman who isn't you: only with friends)
 const NAMES := {"alpha": "Alpha", "bravo": "Bravo"}
 const CHOICES := [["alpha", "Alpha: gunner + sniper", "cover us"], ["bravo", "Bravo: engineer + medic", "move up"], ["all", "Everybody", ""], ["back", "Back to me", ""]]
 const FAR := 95.0
@@ -41,7 +41,7 @@ func close() -> void:
 
 func members(team: String) -> Array:
 	var kits: Array = TEAMS["alpha"] + TEAMS["bravo"] if team == "all" else TEAMS[team]
-	return game.squad().filter(func(s): return s.active() and s.brain and s.kit_id in kits)
+	return game.squad().filter(func(s): return s.active() and (s.brain or s.copy and not s.is_player) and s.kit_id in kits)
 
 
 static func team_of(kit: String) -> String:
@@ -50,6 +50,11 @@ static func team_of(kit: String) -> String:
 
 func choose(i: int) -> void:
 	var what: String = CHOICES[i][0]
+	if game.wire and not game.wire.host:          # a friend: the host sends them
+		if what == "back" or not spot.is_empty():
+			game.wire.ask("order", [what, spot.get("pos", Vector3.ZERO), spot.get("look", Vector3.ZERO), game.level.posts.find(spot.get("post", {}))])
+			close()
+		return
 	if what == "back":
 		recall("all", true)
 		close()
@@ -83,6 +88,8 @@ func _physics_process(dt: float) -> void:
 			if _t <= 0.0:
 				_t = 0.08
 				spot = _on_map() if game.hud.map.big else _in_view()
+	if game.wire and not game.wire.host:
+		return
 	_watch(dt)
 	if game.auto and Settings.has_arg("line-orders") and game.playing:      # tests: the test player keeps sending them about
 		_auto_t -= dt

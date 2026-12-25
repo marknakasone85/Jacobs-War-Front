@@ -18,7 +18,8 @@ var _tr_data: Array = []          # [from, dir, length, travelled]
 var _tr_next := 0
 var _flying: Array = []           # grenades and rockets: dictionaries
 var _packs: Array = []            # planted bomb packs: {node, owner, pos, body}
-var drums: Array = []             # {node, body, pos, hp, burn}
+var drums: Array = []             # {node, body, pos, hp, burn, id}
+var _drum_n := 0
 var _pools: Array[Decal] = []
 var _pool_next := 0
 var _gibs: Array = []             # [RigidBody3D, dies at]
@@ -56,10 +57,49 @@ func fire(who: Node, s: Dictionary, spread_deg: float) -> void:
 	fire_from(who, s, spread_deg, who.eye(), who.look(), game.my_muzzle() if who == game.me else who.muzzle())
 
 
+## Wi-Fi: a shot from another computer. On the host it is a friend's: `dirs` = where each bullet went, `back` = the moment the friend
+## saw, and everybody is where they were then (wire.gd back_then).
+func fire_for(who: Node, s: Dictionary, from: Vector3, dirs: PackedVector3Array, back: float) -> void:
+	_bang(who, s, from, who.muzzle())
+	var tip: Vector3 = who.muzzle().global_position
+	var g: Dictionary = s["g"]
+	for i in dirs.size():
+		_bullet(who, s, from, dirs[i], tip, i == 0 or i % 3 == 0, back)
+	who.fired_t = 0.12
+	who.shot_count += 1
+	who.kick = Vector2.ZERO
+	if g.has("projectile"):
+		push_warning("a friend's projectile came as a bullet")
+
+
 ## The same from somewhere else than your own eyes: a gun fixed to the ground.
 func fire_from(who: Node, s: Dictionary, spread_deg: float, from: Vector3, dir: Vector3, mz: Node3D) -> void:
 	var g: Dictionary = s["g"]
 	var tip := mz.global_position if mz else from + dir * 0.6
+	_bang(who, s, from, mz)
+	if g.has("projectile") and not game.clear_line(tip, tip + dir * 1.6) and game.clear_line(from, from + dir * 2.6):
+		tip = from + dir * 0.6                  # your eyes are over the sandbags but the tube isn't: it doesn't blow up in your face
+	if str(g.get("projectile", "")) == "shell40":
+		_lob40(who, _bend(dir, spread_deg), tip, g)
+		return
+	if g.has("projectile"):
+		_launch(who, _bend(dir, spread_deg), tip, g)
+		return
+	var w: Node = game.wire
+	var dirs := PackedVector3Array()
+	for i in int(g.get("pellets", 1)):
+		var d := _bend(dir, spread_deg)
+		_bullet(who, s, from, d, tip, i == 0 or i % 3 == 0)
+		if w and not w.host:
+			dirs.append(d)
+	if w and not w.host:          # a friend's own shot: seen and heard here at once, and the host says what it did
+		w.i_fired(from, dirs)
+
+
+## The flash, the noise, and who hears it.
+func _bang(who: Node, s: Dictionary, from: Vector3, mz: Node3D) -> void:
+	var g: Dictionary = s["g"]
+	var tip: Vector3 = mz.global_position if mz else from
 	if game.fx and not (who == game.me and mz and mz == game.my_muzzle() and game.view.get("fx") != null):       # your own flash, smoke and cases: view_fx.gd
 		game.fx.muzzle_flash(mz if mz else who, 0.5 if str(s["id"]) == "pistol" else 0.8)
 	var quiet := bool(g.get("quiet", false))
@@ -76,20 +116,11 @@ func fire_from(who: Node, s: Dictionary, spread_deg: float, from: Vector3, dir: 
 		else:
 			game.bank.gun(snd, tip)
 	game.noise(from, float(g["loud"]), who)
-	if g.has("projectile") and not game.clear_line(tip, tip + dir * 1.6) and game.clear_line(from, from + dir * 2.6):
-		tip = from + dir * 0.6                  # your eyes are over the sandbags but the tube isn't: it doesn't blow up in your face
-	if str(g.get("projectile", "")) == "shell40":
-		_lob40(who, _bend(dir, spread_deg), tip, g)
-		return
-	if g.has("projectile"):
+	if g.has("projectile") and str(g["projectile"]) != "shell40":
 		if who == game.me:
 			game.bank.play_flat("big/rocket_close", -10.0, 1.25)
 		else:
 			game.bank.play("big/rocket_close", tip, -8.0, 1.25)
-		_launch(who, _bend(dir, spread_deg), tip, g)
-		return
-	for i in int(g.get("pellets", 1)):
-		_bullet(who, g, from, _bend(dir, spread_deg), tip, i == 0 or i % 3 == 0)
 
 
 static func _bend(dir: Vector3, deg: float) -> Vector3:
@@ -101,22 +132,41 @@ static func _bend(dir: Vector3, deg: float) -> Vector3:
 	return (dir + side * cos(a) * r + up * sin(a) * r).normalized()
 
 
-func _bullet(who: Node, g: Dictionary, from: Vector3, dir: Vector3, tip: Vector3, tracer: bool) -> void:
+func _bullet(who: Node, s: Dictionary, from: Vector3, dir: Vector3, tip: Vector3, tracer: bool, back := -1.0) -> void:
+	var g: Dictionary = s["g"]
+	var w: Node = game.wire
+	var looks: bool = w != null and not w.host          # a friend's computer: only what it looks like, the host decides
+	var then: Dictionary = w.back_then(who, from, dir, back) if back >= 0.0 else {}          # {who, at, d}: who stood in the way on the friend's screen
+	var struck := 0                                       # what others see at the end of it: 0 nothing, 1 a wall, 2 somebody
 	var space := get_world_3d().direct_space_state
 	_q.from = from
 	_q.to = from + dir * RANGE
 	_q.collision_mask = HIT_MASK
 	var skip: Array[RID] = [who.get_rid()]
 	var end := _q.to
-	for tries in 6:
+	for tries in (6 if back < 0.0 else 40):
 		_q.exclude = skip
 		var hit := space.intersect_ray(_q)
+		if not then.is_empty() and (hit.is_empty() or from.distance_to(hit["position"]) > float(then["d"])):
+			var v: Node = then["who"]
+			end = then["seen"]
+			struck = 2
+			if "pierced" in v:
+				v.pierced = float(g.get("pierce", 0.0))
+			v.take_hit(float(g["dmg"]) * G.falloff(g, float(then["d"])), from, int(who.uid), then["at"], "bullet")
+			bleed_at(then["at"], dir, 1.0)
+			break
 		if hit.is_empty():
 			break
 		var body: Object = hit["collider"]
+		if back >= 0.0 and body is CharacterBody3D and "guns" in body:          # where he is now doesn't count
+			skip.append(hit["rid"])
+			continue
 		var p: Vector3 = hit["position"]
 		if body is CollisionObject3D and ((body as CollisionObject3D).collision_layer & 64) != 0:
 			game.level.break_glass(body, p)
+			if w and w.host:
+				w.glass(body, p)
 			game.bank.play("break/glass", p, -4.0)
 			skip.append(hit["rid"])
 			continue
@@ -127,6 +177,13 @@ func _bullet(who: Node, g: Dictionary, from: Vector3, dir: Vector3, tip: Vector3
 				skip.append(hit["rid"])       # no friendly fire: the bullet goes past
 				continue
 			end = p
+			struck = 2
+			if looks:
+				if "guns" in body and not (body.kit.has("plates") and p.y - body.global_position.y < 1.48):
+					bleed_at(p, dir, 1.0)
+				elif game.fx:
+					game.fx.impact(p, -dir, "metal", 0.3)
+				break
 			var d := from.distance_to(p)
 			if "pierced" in body:              # the 5.7 mm goes through armour
 				body.pierced = float(g.get("pierce", 0.0))
@@ -138,13 +195,41 @@ func _bullet(who: Node, g: Dictionary, from: Vector3, dir: Vector3, tip: Vector3
 			bleed_at(p, dir, 1.0)
 			break
 		end = p
+		struck = 1
 		var drum = body.get_meta("drum") if body.has_meta("drum") else null
-		if drum != null:
+		if drum != null and not looks:
 			hurt_drum(drum, float(g["dmg"]), who)
 		_mark(body, p, hit["normal"], g)
 		break
 	if tracer:
 		_tracer(tip, end, int(who.team))
+		if w and w.host:
+			w.shot(who, str(s["id"]), end, struck)
+	if not looks:
+		_close_calls(who, from, end)
+
+
+## Wi-Fi, a friend's computer: somebody else fired (wire.gd). `first` = the shot itself, not one more pellet of it.
+func show_shot(who: Node, s: Dictionary, end: Vector3, struck: int, first: bool) -> void:
+	var mz: Node3D = who.muzzle()
+	var from: Vector3 = who.eye()
+	if first:
+		_bang(who, s, from, mz)
+		who.fired_t = 0.12
+		if "shot_count" in who:          # (the armoured car has none)
+			who.shot_count += 1
+	_tracer(mz.global_position, end, int(who.team))
+	var dir := (end - from).normalized()
+	if struck == 2:
+		bleed_at(end, dir, 1.0)
+	elif struck == 1 and game.near_camera(end, 80.0):
+		_q.from = end - dir * 0.6
+		_q.to = end + dir * 0.4
+		_q.collision_mask = 1 | 512
+		_q.exclude = [] as Array[RID]
+		var hit := get_world_3d().direct_space_state.intersect_ray(_q)
+		if not hit.is_empty():
+			_mark(hit["collider"], hit["position"], hit["normal"], s["g"])
 	_close_calls(who, from, end)
 
 
@@ -170,7 +255,7 @@ func _close_calls(who: Node, a: Vector3, b: Vector3) -> void:
 			u.suppressed = minf(1.0, u.suppressed + (0.34 if d < 1.0 else 0.16))
 			if u.last_shooter == 0 or game.clock - u.last_hit_t > 3.0:
 				u.last_hit_from = a
-			if u.is_player and d > 0.3:
+			if u == game.me and d > 0.3:
 				Sfx.play3d("crack", near, -11.0)
 				game.on_shot_at(who)
 
@@ -194,8 +279,39 @@ func _launch(who: Node, dir: Vector3, tip: Vector3, g: Dictionary) -> void:
 	n.global_position = tip
 	n.look_at(tip + dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT)
 	var trail = game.fx.attach_trail(n, "rocket") if game.fx else null
-	_flying.append({"node": n, "vel": dir * 75.0, "kind": "rocket", "who": who, "team": int(who.team), "t": 6.0, "drop": 1.0,
+	_up({"node": n, "vel": dir * 75.0, "kind": "rocket", "who": who, "team": int(who.team), "t": 6.0, "drop": 1.0,
 		"dmg": float(g["dmg"]), "blast": float(g["blast"]), "trail": trail, "from": tip})
+
+
+## Something is in the air now. Wi-Fi: the others see it fly too, and only the host's goes off.
+func _up(f: Dictionary) -> void:
+	_flying.append(f)
+	if game.wire:
+		game.wire.thrown(f)
+
+
+## Wi-Fi: the same thing flies here (wire.gd). A friend's computer only shows it (`show`); on the host it's a friend's and real.
+func fly_for(who: Node, kind: String, from: Vector3, vel: Vector3, secs: float, id: int, show_only: bool, g: Dictionary) -> void:
+	var n: MeshInstance3D = {"rocket": _stick.bind(0.05, 0.5, Color(0.2, 0.22, 0.18)), "shell40": _stick.bind(0.022, 0.09, Color(0.55, 0.47, 0.20))}.get(kind, _stick.bind(0.045, 0.1, Color(0.16, 0.2, 0.12))).call()
+	add_child(n)
+	n.global_position = from
+	if kind != "grenade" and vel.length() > 0.1:
+		n.look_at(from + vel, Vector3.UP if absf(vel.normalized().y) < 0.98 else Vector3.RIGHT)
+	var f := {"node": n, "vel": vel, "kind": kind, "who": who, "team": int(who.team) if who else 0, "t": secs, "drop": {"rocket": 1.0, "shell40": 9.8}.get(kind, 11.0),
+		"dmg": float(g.get("dmg", 0.0)), "blast": float(g.get("blast", 0.0)), "trail": game.fx.attach_trail(n, "rocket") if game.fx and kind == "rocket" else null, "from": from, "id": id}
+	if show_only:
+		f["show"] = true
+	_flying.append(f)
+
+
+## Wi-Fi, a friend's computer: the host's one has gone off.
+func landed(id: int) -> void:
+	for f in _flying.duplicate():
+		if int(f.get("id", 0)) == id:
+			_flying.erase(f)
+			if f["trail"] and game.fx:
+				game.fx.detach_trail(f["trail"])
+			(f["node"] as Node).queue_free()
 
 
 ## The 40 mm shell: slower than a bullet, in an arc, and it goes off on whatever it hits.
@@ -204,7 +320,7 @@ func _lob40(who: Node, dir: Vector3, tip: Vector3, g: Dictionary) -> void:
 	add_child(n)
 	n.global_position = tip
 	n.look_at(tip + dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT)
-	_flying.append({"node": n, "vel": dir * float(g.get("speed", 62.0)), "kind": "shell40", "who": who, "team": int(who.team), "t": 7.0, "drop": 9.8,
+	_up({"node": n, "vel": dir * float(g.get("speed", 62.0)), "kind": "shell40", "who": who, "team": int(who.team), "t": 7.0, "drop": 9.8,
 		"dmg": float(g["dmg"]), "blast": float(g["blast"]), "trail": null, "from": tip})
 
 
@@ -215,7 +331,7 @@ func throw_grenade(who: Node) -> void:
 	add_child(n)
 	n.global_position = from
 	var v: Vector3 = dir * float(G.GRENADE["speed"]) + Vector3(0, 3.2, 0) + Vector3(who.velocity.x, 0, who.velocity.z) * 0.6
-	_flying.append({"node": n, "vel": v, "kind": "grenade", "who": who, "team": int(who.team), "t": float(G.GRENADE["fuse"]), "drop": 11.0,
+	_up({"node": n, "vel": v, "kind": "grenade", "who": who, "team": int(who.team), "t": float(G.GRENADE["fuse"]), "drop": 11.0,
 		"dmg": float(G.GRENADE["dmg"]), "blast": float(G.GRENADE["blast"]), "trail": null, "from": from})
 	game.on_grenade(who)
 	if who == game.me:
@@ -235,7 +351,7 @@ func lob(who: Node, target: Vector3) -> void:
 	add_child(n)
 	n.global_position = from
 	who.grenades -= 1
-	_flying.append({"node": n, "vel": v, "kind": "grenade", "who": who, "team": int(who.team), "t": t + 1.6, "drop": 11.0,
+	_up({"node": n, "vel": v, "kind": "grenade", "who": who, "team": int(who.team), "t": t + 1.6, "drop": 11.0,
 		"dmg": float(G.GRENADE["dmg"]), "blast": float(G.GRENADE["blast"]), "trail": null, "from": from})
 	game.on_grenade(who)
 
@@ -271,6 +387,13 @@ func _fly(dt: float) -> void:
 		var f: Dictionary = _flying[i]
 		var n: Node3D = f["node"]
 		f["t"] = float(f["t"]) - dt
+		if f.get("over", false):                   # a friend's computer: it has landed here and waits for the host's bang
+			if float(f["t"]) < -1.5:
+				n.queue_free()
+				_flying.remove_at(i)
+				continue
+			i += 1
+			continue
 		var v: Vector3 = f["vel"]
 		v.y -= float(f["drop"]) * dt
 		var a := n.global_position
@@ -286,6 +409,8 @@ func _fly(dt: float) -> void:
 			var body: Object = hit["collider"]
 			if ((body as CollisionObject3D).collision_layer & 64) != 0:
 				game.level.break_glass(body, hit["position"])
+				if game.wire and game.wire.host:
+					game.wire.glass(body, hit["position"])
 				game.bank.play("break/glass", hit["position"])
 			elif str(f["kind"]) in ["rocket", "shell40"]:
 				if body.has_method("take_hit") and int(body.team) == int(f["team"]):
@@ -306,7 +431,15 @@ func _fly(dt: float) -> void:
 		if done or float(f["t"]) <= 0.0:
 			if f["trail"] and game.fx:
 				game.fx.detach_trail(f["trail"])
+				f["trail"] = null
+			if f.has("show"):
+				f["over"] = true
+				f["t"] = 0.0
+				n.visible = str(f["kind"]) == "grenade"
+				continue
 			n.queue_free()
+			if game.wire:
+				game.wire.landed(f)
 			_flying.remove_at(i)
 			explode(b, float(f["dmg"]), float(f["blast"]), who if is_instance_valid(who) else null, int(f["team"]))
 			continue
@@ -315,6 +448,9 @@ func _fly(dt: float) -> void:
 
 # ---------------------------------------------------------------- explosions
 func explode(p: Vector3, dmg: float, r: float, who: Node, team: int, big := false) -> void:
+	var w: Node = game.wire
+	if w and not w.boom(p, dmg, r, who, team, big):          # a friend's computer: only the host's explosions
+		return
 	var g: Dictionary = game.ground_under(p + Vector3(0, 0.3, 0))
 	var n: Vector3 = g.get("normal", Vector3.UP)
 	if game.fx:
@@ -325,6 +461,10 @@ func explode(p: Vector3, dmg: float, r: float, who: Node, team: int, big := fals
 	game.shake(p, r)
 	game._blaster = who
 	game.level.blast(p, r * 0.62, dmg)
+	if w:
+		if not w.host:
+			return
+		w.boom_over()
 	var shooter: int = int(who.uid) if who else 0
 	for u in game.fighters.duplicate():
 		if not is_instance_valid(u) or not u.alive:
@@ -359,6 +499,9 @@ func _wall_between(a: Vector3, b: Vector3, u: Node) -> bool:
 
 # ---------------------------------------------------------------- bomb packs
 func plant(who: Node, p: Vector3, n: Vector3) -> Dictionary:
+	if game.wire and not game.wire.host and not game.wire.showing:          # a friend: the host puts it there, and everybody sees it
+		game.wire.ask("plant", [p, n])
+		return {}
 	var m := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.34, 0.14, 0.24)
@@ -376,6 +519,8 @@ func plant(who: Node, p: Vector3, n: Vector3) -> Dictionary:
 	m.add_child(l)
 	var pack := {"node": m, "who": who, "pos": p}
 	_packs.append(pack)
+	if game.wire and game.wire.host:
+		game.wire.planted(pack, n)
 	game.bank.play("hit/wood", p, 0.0, 0.8)
 	return pack
 
@@ -386,9 +531,15 @@ func packs_of(who: Node) -> Array:
 
 func set_off(who: Node) -> int:
 	var mine := packs_of(who)
+	if game.wire and not game.wire.host:
+		if not mine.is_empty():
+			game.wire.ask("b", [])
+		return mine.size()
 	for k in mine:
 		_packs.erase(k)
 		(k["node"] as Node).queue_free()
+		if game.wire:
+			game.wire.tell("pack_gone", [k["pos"]])
 		explode(k["pos"], float(G.SATCHEL["dmg"]), float(G.SATCHEL["blast"]), who, int(who.team), true)
 	return mine.size()
 
@@ -412,9 +563,12 @@ func add_drum(p: Vector3) -> void:
 	add_child(body)
 	body.global_position = p
 	body.rotation.y = randf() * TAU
-	var d := {"node": body, "pos": p + Vector3(0, 0.5, 0), "hp": 40.0, "burn": -1.0, "by": null}
+	_drum_n += 1
+	var d := {"node": body, "pos": p + Vector3(0, 0.5, 0), "hp": 40.0, "burn": -1.0, "by": null, "id": _drum_n}
 	body.set_meta("drum", d)
 	drums.append(d)
+	if game.wire:
+		game.wire.did("shots", "add_drum", [p])
 
 
 func _drum() -> ArrayMesh:
@@ -525,6 +679,16 @@ func hurt_drum(d: Dictionary, dmg: float, who: Node) -> void:
 		d["burn"] = randf_range(0.5, 1.1)
 		if game.fx:
 			game.fx.wreck_fire(d["pos"], 0.5, 1.5)
+		if game.wire:
+			game.wire.tell("fire", [d["pos"], 0.5, 1.5])
+
+
+## Wi-Fi, a friend's computer: this one is gone (the bang comes by itself).
+func drum_gone(id: int) -> void:
+	for d in drums.duplicate():
+		if int(d["id"]) == id:
+			drums.erase(d)
+			(d["node"] as Node).queue_free()
 
 
 func _burn_drums(dt: float) -> void:
@@ -536,6 +700,8 @@ func _burn_drums(dt: float) -> void:
 			drums.erase(d)
 			var p: Vector3 = d["pos"]
 			(d["node"] as Node).queue_free()
+			if game.wire:
+				game.wire.did("shots", "drum_gone", [int(d["id"])])
 			var by = d["by"]
 			# drums hurt everybody: nobody's side
 			explode(p, float(G.DRUM["dmg"]), float(G.DRUM["blast"]), by if is_instance_valid(by) else null, -1)
@@ -668,7 +834,8 @@ func blow_apart(who: Node, push: Vector3) -> void:
 
 func _physics_process(dt: float) -> void:
 	_fly(dt)
-	_burn_drums(dt)
+	if game.wire == null or game.wire.host:
+		_burn_drums(dt)
 	while not _gibs.is_empty() and (float(_gibs[0][1]) < game.clock or _gibs.size() > 60):
 		(_gibs[0][0] as Node).queue_free()
 		_gibs.remove_at(0)

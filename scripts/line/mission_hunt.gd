@@ -330,12 +330,12 @@ func now(text: String, secs: float, hot := false) -> void:
 
 
 # ---------------------------------------------------------------- starting again
-func give_up() -> void:
+func give_up(all := false) -> void:
 	if not game.me.downed:
 		return
 	dangers.clear()
 	fires.clear()
-	super.give_up()
+	super.give_up(all)
 	if is_instance_valid(beast) and step >= 2:
 		beast.again()
 		now("Get behind something. It's leaving you alone for a moment.", 5.0)

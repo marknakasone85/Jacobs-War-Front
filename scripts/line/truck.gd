@@ -47,6 +47,8 @@ func eye() -> Vector3:
 func _physics_process(dt: float) -> void:
 	if not alive:
 		return
+	if game.wire and game.wire.steer(self, dt):
+		return
 	suppressed = 0.0
 	match _state:
 		"in":
@@ -89,6 +91,10 @@ func _physics_process(dt: float) -> void:
 				queue_free()
 				return
 	_place(dt)
+	_looks(dt)
+
+
+func _looks(dt: float) -> void:
 	if _tm:
 		_tm.animate(model, speed, dt)
 	else:
@@ -146,7 +152,7 @@ func _bullet_share() -> float:
 func _emptied() -> void:
 	var inside := cargo
 	cargo = 0
-	if inside > 0:
+	if inside > 0 and not copy:
 		game.stats["kills"] += inside
 		game.hud.note("Truck turned over: %d soldiers are out" % inside)
 
@@ -155,10 +161,7 @@ func _blow_up(how: String) -> void:
 	var inside := cargo
 	cargo = 0
 	if inside > 0:
-		var s: Node = game.by_uid(last_shooter)
-		if s and s.is_player:
-			game.stats["kills"] += inside
-			game.hud.note("Truck stopped: %d soldiers are out" % inside)
+		game.truck_stopped(game.by_uid(last_shooter), inside)
 	super._blow_up(how)
 
 

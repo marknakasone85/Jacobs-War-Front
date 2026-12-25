@@ -394,7 +394,7 @@ func _next() -> void:
 		var sign_name := _sign(str(l[0]))
 		_who.text = sign_name
 		_words.text = str(l[1])
-		game.calls.say(sign_name, str(l[1]), 5, "", 0.0)
+		game.calls.to_me(sign_name, str(l[1]), 5, "", 0.0)          # (with friends every computer plays its own goodbye)
 	else:
 		_who.text = ""
 		_words.text = str(_w["end"])

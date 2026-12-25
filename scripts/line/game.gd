@@ -18,9 +18,11 @@ const Calls := preload("res://scripts/line/calls.gd")
 const Orders := preload("res://scripts/line/orders.gd")
 const Finds := preload("res://scripts/line/finds.gd")
 const Beasts := preload("res://scripts/line/beasts.gd")
+const Wire := preload("res://scripts/line/wire.gd")
 const STUB := "res://scripts/line/level_stub.gd"
 const VIEW := "res://scripts/line/viewmodel.gd"
 
+var wire: Node = null               # playing together over the home network (wire.gd); null = on your own
 var level: Node3D
 var shots: Node3D
 var bank: Node
@@ -168,8 +170,13 @@ func _ready() -> void:
 	difficulty = Settings.arg("difficulty", str(Profile.data.get("line_difficulty", "easy")))
 	if not G.LEVELS.has(difficulty):
 		difficulty = "easy"
+	if Net.in_line():                  # with friends: the host has picked the level and how hard it is, and everybody their soldier
+		wire = Wire.new()
+		wire.name = "Wire"
+		wire.setup(self)
+		difficulty = str(Net.battle_cfg["difficulty"])
 	level_data = G.LEVELS[difficulty]
-	kit = Settings.arg("kit", str(Profile.data.get("line_kit", "rifleman")))
+	kit = Settings.arg("kit", str(Profile.data.get("line_kit", "rifleman"))) if wire == null else str(Net.players.get(Net.my_id(), {}).get("kit", "rifleman"))
 	if not G.KIT.has(kit) or kit.begins_with("e_"):
 		kit = "rifleman"
 	auto = Settings.has_arg("line-auto")
@@ -180,13 +187,15 @@ func _ready() -> void:
 	var n := Levels.by_id(Settings.arg("line-level")) if Settings.has_arg("line-level") else int(Profile.data.get("line_level", 1))
 	if not Levels.ready(n, Settings.has_arg("line-level")):
 		n = 1
-	var hunt := Beasts.picked()                    # a monster hunt brings its own map
+	if wire:
+		n = int(Net.battle_cfg["level"])
+	var hunt := Beasts.picked() if wire == null else 0          # a monster hunt brings its own map
 	if hunt > 0:
 		n = Levels.by_id(str(Beasts.row(hunt)["level"]))
 	level_info = Levels.row(n)
 	if hunt > 0:
 		level_info["mission"] = Beasts.story(hunt)
-	if Settings.arg("line-mode", str(Profile.data.get("line_mode", "story"))) in ["force", "flags"]:          # a quick battle on this map
+	if wire == null and Settings.arg("line-mode", str(Profile.data.get("line_mode", "story"))) in ["force", "flags"]:          # a quick battle on this map
 		level_info["mission"] = "res://scripts/line/mission_quick.gd"
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(level_info["plan"]))
 	level_plan = plan
@@ -283,6 +292,8 @@ func _ready() -> void:
 	prints.setup(self)
 	if Sfx.has_method("music_play"):
 		Sfx.music_play("battle")
+	if wire:
+		add_child(wire)
 
 
 # ---------------------------------------------------------------- people
@@ -313,6 +324,8 @@ func add_brain(f: Node, mode: String) -> Object:
 func take_over(f: Node) -> void:
 	me = f
 	f.is_player = true
+	if wire:
+		f.peer = Net.my_id()
 	f.collision_mask |= 512           # cars and wrecks are solid for you
 	_yaw = float(f.ctl["yaw"])
 	if f.model:
@@ -334,6 +347,57 @@ func enemies_of(u: Node) -> Array:
 
 func squad() -> Array:
 	return fighters.filter(func(o): return o.team == 1 and o != me and o.alive)
+
+
+## Everybody who is a person: you, and with Wi-Fi your friends.
+func people() -> Array:
+	if wire == null:
+		return [me] if me else []
+	return fighters.filter(func(o): return o.is_player and o.team == 1)
+
+
+func is_person(id: int) -> bool:
+	if me and id == me.uid:
+		return true
+	var u := by_uid(id) if wire else null
+	return u != null and u.is_player
+
+
+## Who a squadmate stays with: you. With friends every person gets a share of them.
+func boss_of(u: Node) -> Node:
+	return me if wire == null else wire.boss_of(u)
+
+
+## Would somebody see it if a soldier appeared or vanished here?
+func in_sight(p: Vector3) -> bool:
+	_ray.from = cam.global_position
+	_ray.to = p
+	_ray.collision_mask = 1
+	_ray.exclude = []
+	if get_world_3d().direct_space_state.intersect_ray(_ray).is_empty() and cam.is_position_in_frustum(p):
+		return true
+	return wire != null and wire.friends_see(p)
+
+
+## Words that are different in the REALISTIC and the FAMILY version. With friends the host sends both, and every computer shows its own.
+func both(real: String, family: String) -> String:
+	if wire and wire.host:
+		return real + "\u0001" + family
+	return real if Settings.blood else family
+
+
+## A tip for whoever did it, on whichever computer that is.
+func tip_for(id: int, key: String, text: String, secs: float) -> void:
+	if me and id == me.uid:
+		hud.tip(key, text, secs)
+	elif wire:
+		wire.tip_for(id, key, text, secs)
+
+
+## How long somebody has been holding E on this (the safe, a bomb...).
+func held(id: String) -> float:
+	var t := use_t if str(use_now.get("id", "")) == id or auto else 0.0
+	return t if wire == null else maxf(t, wire.held(id))
 
 
 func foes(alive_only := true) -> Array:
@@ -412,10 +476,10 @@ var our_shot := -99.0               # when one of us last fired: until then the 
 ## Something loud: Scorn's soldiers within `r` turn towards it. Walls dull it.
 func noise(p: Vector3, r: float, who: Node) -> void:
 	_heat = minf(1.0, _heat + r / 1800.0)
-	if who != null and int(who.team) == 0:
+	if who != null and int(who.team) == 0 or wire != null and not wire.host:
 		return
 	if r > 25.0:                      # a shot or a bang, not a footstep
-		if who != null and who == me:
+		if who != null and who.is_player:
 			safe_until.erase(who.uid)       # whoever shoots can be shot at
 		our_shot = clock
 	for u in fighters:
@@ -480,8 +544,10 @@ func _ashore(p: Vector3, w: float) -> Vector3:
 
 
 func out_of_world(u: Node) -> void:
-	if u.is_player:
+	if u == me:
 		off_mount()
+		if wire:
+			wire.jumped()
 	# into the water: they climb out where they fell in
 	if level._has_water() and level.has_method("near"):
 		var w := float(level_plan.get("water", 0.0))
@@ -492,7 +558,7 @@ func out_of_world(u: Node) -> void:
 			u._fall = 0.0
 			if u.brain:
 				u.brain._path_t = -9.0
-			if u.is_player:
+			if u == me:
 				hud.note("Splash! Back on dry land")
 				bank.play_flat("step/mud", 6.0, 0.8)
 			return
@@ -513,9 +579,9 @@ func may_shoot(u: Node, target: Node) -> bool:
 		if t[0] == u:
 			t[1] = clock + 1.4
 			return true
-	if _tokens.size() >= int(level_data["at_once"]):
+	if (_tokens.size() if wire == null else _tokens.filter(func(t): return t[2] == target).size()) >= int(level_data["at_once"]):          # (so many at every person)
 		return false
-	_tokens.append([u, clock + 1.4])
+	_tokens.append([u, clock + 1.4, target])
 	return true
 
 
@@ -605,6 +671,8 @@ func pick_cover(u: Node, threat: Vector3, reach: float, towards := Vector3.INF) 
 					score -= gain * 0.8
 				list.append([score, k])
 	list.sort_custom(func(a, b): return a[0] < b[0])
+	if wire and u.team == 1:          # nor somebody else's place
+		list = list.filter(func(l): return not people().any(func(o): return o != me and o.global_position.distance_squared_to(l[1]["pos"]) < 5.0))
 	var space := get_world_3d().direct_space_state
 	for i in mini(4, list.size()):
 		var k: Dictionary = list[i][1]
@@ -631,7 +699,7 @@ func who_to_help(u: Node) -> Node:
 		var helper: Node = null
 		var hk := 1e9
 		for s in fighters:
-			if s.team != 1 or s == o or s.is_player and not auto or not s.active():
+			if s.team != 1 or s == o or s.is_player and not (auto and s == me) or not s.active():
 				continue
 			var k: float = s.global_position.distance_to(o.global_position) * (0.45 if s.kit_id == "medic" else 1.0)
 			if k < hk:
@@ -675,13 +743,9 @@ func free_up(u: Node) -> void:
 		print("STUCK %s at plan(%.1f, %.1f) h=%.2f ground=%.2f %s going to plan(%.1f, %.1f) path=%d/%d on_floor=%s cover=%s" % [u.kit_id, plan_of(u.global_position).x, plan_of(u.global_position).y,
 			u.global_position.y, level.ground_at(u.global_position.x, u.global_position.z), u.brain.tactic if u.brain else "", plan_of(u.brain._path_to).x, plan_of(u.brain._path_to).y, u.brain._pi, u.brain._path.size(),
 			str(u.is_on_floor()), str(not u.brain._cover.is_empty())] + " | " + _touching(u))
-	_ray.from = cam.global_position
-	_ray.to = u.chest()
-	_ray.collision_mask = 1
-	_ray.exclude = []
-	if near_camera(u.global_position, 70.0) and cam.is_position_in_frustum(u.chest()) and get_world_3d().direct_space_state.intersect_ray(_ray).is_empty():
+	if near_camera(u.global_position, 70.0) and in_sight(u.chest()):
 		return
-	var to: Vector3 = me.global_position if me and u.team == 1 else mission.aim if mission.aim != Vector3.INF else Vector3.ZERO
+	var to: Vector3 = boss_of(u).global_position if me and u.team == 1 else mission.aim if mission.aim != Vector3.INF else Vector3.ZERO
 	var p: PackedVector3Array = level.path(u.global_position, to)
 	if p.size() > 2:
 		u.global_position = p[mini(2, p.size() - 1)] + Vector3(0, 0.15, 0)
@@ -690,19 +754,18 @@ func free_up(u: Node) -> void:
 
 ## A squadmate far behind catches up where you can't see it happen.
 func sneak_up(u: Node) -> bool:
-	if me == null or not me.active() or auto and randf() < 0.0:
+	var boss := boss_of(u)
+	if boss == null or not boss.active():
 		return false
-	var back := Vector3(sin(_yaw), 0, cos(_yaw))
+	var yaw := _yaw if boss == me else float(boss.ctl["yaw"])
+	var back := Vector3(sin(yaw), 0, cos(yaw))
 	for a in [0.0, 0.5, -0.5]:
-		var p: Vector3 = me.global_position + back.rotated(Vector3.UP, a) * randf_range(9.0, 13.0)
-		p.y = level.ground_at(p.x, p.z) if level.floor_of(me.global_position) < 0 else me.global_position.y
-		var path: PackedVector3Array = level.path(p, me.global_position)
+		var p: Vector3 = boss.global_position + back.rotated(Vector3.UP, a) * randf_range(9.0, 13.0)
+		p.y = level.ground_at(p.x, p.z) if level.floor_of(boss.global_position) < 0 else boss.global_position.y
+		var path: PackedVector3Array = level.path(p, boss.global_position)
 		if path.size() < 2 or path[0].distance_to(p) > 2.5:
 			continue
-		_ray.from = cam.global_position
-		_ray.to = path[0] + Vector3(0, 1.2, 0)
-		_ray.collision_mask = 1
-		if get_world_3d().direct_space_state.intersect_ray(_ray).is_empty() and cam.is_position_in_frustum(_ray.to):
+		if in_sight(path[0] + Vector3(0, 1.2, 0)):
 			continue
 		u.global_position = path[0] + Vector3(0, 0.1, 0)
 		u.velocity = Vector3.ZERO
@@ -714,13 +777,18 @@ func sneak_up(u: Node) -> bool:
 func on_hurt(u: Node, dmg: float, from: Vector3, shooter: int, how: String, _at: Vector3) -> void:
 	if u.brain:
 		u.brain.alert(from, how != "blast")
-	if u.is_player:
+	if u == me:
 		hud.on_hurt(from, dmg)
 		_shake = minf(1.0, _shake + dmg * 0.012)
+	elif u.is_player:
+		wire.hurt(u, from, dmg)
 	var s := by_uid(shooter)
 	if s and s.is_player and u.team == 0:
-		stats["hits"] += 1
-		hud.on_hit(how == "head", u.hp <= 0.0)
+		if s == me:
+			stats["hits"] += 1
+			hud.on_hit(how == "head", u.hp <= 0.0)
+		else:
+			wire.tell_to(s.peer, "hit", [how == "head", u.hp <= 0.0])
 	calls.on_hurt(u, from, s)
 
 
@@ -735,22 +803,53 @@ func on_armor(u: Node, shooter: int, at: Vector3, from: Vector3, gone: bool) -> 
 			hud.note("Your armour is gone")
 			hud.tip("armor", "Your armour is used up. Green boxes have new plates.", 7.0)
 	elif me and shooter == me.uid and u.kit.has("plates"):
-		hud.on_plate()
-		hud.tip("plates", "Bullets hardly get through those plates. Aim for the head: one shot is enough." if Settings.blood else "Those plates stop nearly everything. Aim for the helmet: one shot and he's out.", 8.0)
-		if gone:
-			hud.note("Armour broken")
+		on_plate(gone)
+	elif wire and u.is_player:
+		wire.tell_to(u.peer, "armor", [gone])
+	elif wire and u.kit.has("plates") and is_person(shooter):
+		wire.tell_to(by_uid(shooter).peer, "plate", [gone])
+
+
+## Your bullet hit an armoured soldier's plates.
+func on_plate(gone: bool) -> void:
+	hud.on_plate()
+	hud.tip("plates", "Bullets hardly get through those plates. Aim for the head: one shot is enough." if Settings.blood else "Those plates stop nearly everything. Aim for the helmet: one shot and he's out.", 8.0)
+	if gone:
+		hud.note("Armour broken")
+
+
+## You put somebody out of the fight.
+func on_kill(how: String) -> void:
+	stats["kills"] += 1
+	if how == "head":
+		stats["heads"] += 1
+	hud.coin(8 if how == "head" else 4, ("head shot" if Settings.blood else "bullseye") if how == "head" else "")
+
+
+## A truck was stopped with soldiers still in it: they count for whoever stopped it.
+func truck_stopped(s: Node, inside: int) -> void:
+	if s == null or not s.is_player or wire != null and not wire.host:
+		return
+	if s != me:
+		wire.tell_to(s.peer, "truck", [inside])
+		return
+	stats["kills"] += inside
+	hud.note("Truck stopped: %d soldiers are out" % inside)
 
 
 func on_dead(u: Node, how: String) -> void:
 	var s := by_uid(u.last_shooter)
 	shots.pool_under(u.global_position, 1.5)
+	if wire and not wire.host:          # a friend's computer: the host counts
+		_tidy.call_deferred()
+		return
 	if u.brain:
 		u.brain._leave_cover()
 	if s and s.is_player and u.team == 0:
-		stats["kills"] += 1
-		if how == "head":
-			stats["heads"] += 1
-		hud.coin(8 if how == "head" else 4, ("head shot" if Settings.blood else "bullseye") if how == "head" else "")
+		if s == me:
+			on_kill(how)
+		else:
+			wire.tell_to(s.peer, "kill", [u.uid, u.kit_id, how])
 	calls.on_dead(u, s, how)
 	mission.on_dead(u)
 	hud.on_dead(u, s, how)
@@ -790,19 +889,22 @@ func _tidy() -> void:
 func on_down(u: Node) -> void:
 	shots.pool_under(u.global_position, 1.1)
 	u.set_meta("help", 0.0)
-	if u.is_player:
+	if u == me:
 		stats["downs"] += 1
-		if alone():
-			u.bleed = minf(u.bleed, 7.0)          # nobody is coming: don't make them wait
 		sight_on = false
 		_crouch_on = false
+	if wire:
+		wire.on_down(u)
+	elif u.is_player:
+		if alone():
+			u.bleed = minf(u.bleed, 7.0)          # nobody is coming: don't make them wait
 	elif u.team == 1 and me and me.downed and alone():          # the last one who could have come is down too
 		me.bleed = minf(me.bleed, 5.0)
 	calls.on_down(u)
 
 
 func on_up(u: Node) -> void:
-	if u.is_player:
+	if u == me:
 		_crouch_on = false
 
 
@@ -844,9 +946,11 @@ func on_blast(p: Vector3, r: float, who: Node) -> void:
 
 
 func on_drum(p: Vector3, who: Node) -> void:
-	if who and who.is_player:
+	if who and who == me:
 		stats["drums"] += 1
 		hud.coin(10)
+	elif who and who.is_player:
+		wire.tell_to(who.peer, "drum", [])
 	calls.on_drum(p)
 
 
@@ -855,12 +959,18 @@ func on_wall_broken(p: Vector3, who: Node) -> void:
 		return                          # one blast can take out several pieces
 	_wall_t = clock
 	bank.play("break/rock", p, 3.0, 0.85)
+	if wire and not wire.host:
+		if who != null and is_instance_valid(who) and who == me:
+			hud.tip("wall", "You blew a hole in the wall. A new way in!", 6.0)
+		return
 	if who != null and is_instance_valid(who) and who == me:
 		hud.tip("wall", "You blew a hole in the wall. A new way in!", 6.0)
 	calls.on_wall(p)
 
 
 func shake(p: Vector3, r: float) -> void:
+	if wire:
+		wire.pass_on("shake", [p, r])
 	var d := cam.global_position.distance_to(p)
 	_shake = minf(1.2, _shake + clampf(r * 1.6 / maxf(3.0, d), 0.0, 1.0) * 0.7)
 
@@ -924,7 +1034,7 @@ func on_my_reload(secs: float, empty: bool) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if me == null or auto:
+	if me == null or auto or hud.menu_up and not e.is_action_pressed("menu"):
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var k: float = Settings.mouse_sensitivity / maxf(1.0, _zoom_now())
@@ -985,6 +1095,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		mission.on_animal_key()
 	elif e.is_action_pressed("unstuck") and mission.step > 0 and clock > _unstick_t and me.riding == null:
 		_unstick_t = clock + 8.0
+		if wire:
+			wire.jumped()
 		me.global_position = mission.checkpoint() + Vector3(0, 0.2, 0)
 		me.velocity = Vector3.ZERO
 		me._fall = 0.0
@@ -1032,7 +1144,7 @@ func _controls(dt: float) -> void:
 		_yaw = float(c["yaw"])
 		_pitch = float(c["pitch"])
 		return
-	var on: bool = playing and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or Settings.has_arg("line-hands"))     # --line-hands: scripts/dev/line_hands.gd
+	var on: bool = playing and not hud.menu_up and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or Settings.has_arg("line-hands"))     # --line-hands: scripts/dev/line_hands.gd
 	# a controller's right stick
 	for pad in Input.get_connected_joypads():
 		var s := Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
@@ -1043,7 +1155,7 @@ func _controls(dt: float) -> void:
 				break
 			_yaw = wrapf(_yaw - s.x * k, -PI, PI)
 			_pitch = clampf(_pitch - s.y * k * 0.7 * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.45)
-			on = playing and not get_tree().paused
+			on = playing and not get_tree().paused and not hud.menu_up
 		break
 	c["yaw"] = _yaw + deg_to_rad(_kick.y)
 	c["pitch"] = clampf(_pitch + deg_to_rad(_kick.x), -1.5, 1.5)
@@ -1144,10 +1256,12 @@ func _knife(dt: float) -> void:
 				bank.play_flat("hit/metal" if int((h["collider"] as CollisionObject3D).collision_layer) & 512 else "hit/stone", -4.0, 1.2)
 		return
 	var u: Node = knife_at
-	var quiet: bool = quiet_on(u)
+	var quiet: bool = quiet_on(u, me)
 	if quiet and u.brain:
 		u.brain.awake = true                  # no time to shout
 	var at: Vector3 = u.chest()
+	if wire and not wire.host:
+		wire.ask("stab", [u.uid])
 	if Settings.blood:
 		shots.bleed_at(at, fwd, 1.2)
 		bank.play("hit/wood", at, 4.0, 0.55)
@@ -1157,10 +1271,12 @@ func _knife(dt: float) -> void:
 
 
 ## Somebody who doesn't know you're there, or has their back to you.
-func quiet_on(u: Node) -> bool:
+func quiet_on(u: Node, by: Node) -> bool:
+	if u.copy and u.asleep:
+		return true
 	if u.brain == null:
 		return false
-	var to: Vector3 = me.global_position - u.global_position
+	var to: Vector3 = by.global_position - u.global_position
 	to.y = 0.0
 	var yaw := float(u.ctl["yaw"])
 	return not u.brain.awake or Vector3(-sin(yaw), 0, -cos(yaw)).dot(to.normalized()) < 0.1
@@ -1224,7 +1340,9 @@ func _use(dt: float, held: bool) -> void:
 		best["who"].bleed = maxf(best["who"].bleed, 5.0)
 	if use_t >= float(best["secs"]):
 		use_t = 0.0
-		if best["id"] == "help":
+		if best["id"] == "help" and wire and not wire.host:
+			wire.ask("help", [best["who"].uid])
+		elif best["id"] == "help":
 			best["who"].get_up()
 			stats["revives"] += 1
 			hud.coin(25, "teammate back up")
@@ -1250,7 +1368,7 @@ func _auto_step(dt: float) -> void:
 	if b._t <= 0.0:
 		b._t = 0.25
 		b._watch()
-		var goal: Vector3 = mission.auto_goal()
+		var goal: Vector3 = mission.auto_goal() if not Settings.has_arg("wire-idle") else Vector3.INF          # (--wire-idle: he stays where he is, and a friend does everything)
 		if not mission.auto_runs and not me.riding and not Settings.has_arg("auto-bold"):
 			if _auto_hide == Vector3.INF and me.hp < me.max_hp * 0.5:
 				_auto_hide = mission.quiet_spot(me.global_position, 0.0)
@@ -1282,11 +1400,15 @@ func _auto_step(dt: float) -> void:
 	b._steer(dt)
 	b._aim(dt)
 	# E on whatever is there
+	if wire:
+		use_now = {}
 	for u in uses:
 		if str(u["id"]) == "mount":              # (it wouldn't know what to do with it)
 			continue
 		if (u["pos"] as Vector3).distance_to(me.global_position + Vector3(0, 0.8, 0)) < float(u["r"]) and (not b.sees or mission.auto_runs or me.global_position.distance_to(b.known) > 35.0):
 			use_t += dt
+			if wire:
+				use_now = u
 			if use_t >= float(u["secs"]):
 				use_t = 0.0
 				mission.on_use(u)
@@ -1304,9 +1426,9 @@ func _physics_process(dt: float) -> void:
 		_kick_v += me.kick * 9.0
 		me.kick = Vector2.ZERO
 		# your health comes back when nobody has hit you for a while
-		if me.active() and clock - me.last_hit_t > float(level_data["heal"]) * (0.65 if Gear.tier("firstaid") > 0 else 1.0) and me.hp < me.max_hp:
+		if (wire == null or wire.host) and me.active() and clock - me.last_hit_t > float(level_data["heal"]) * (0.65 if Gear.tier("firstaid") > 0 else 1.0) and me.hp < me.max_hp:
 			me.hp = minf(me.max_hp, me.hp + 22.0 * dt)
-	for u in fighters:
+	for u in (fighters if wire == null or wire.host else []):
 		if u.brain and playing:
 			u.brain.step(dt)
 		elif u.brain:
@@ -1355,6 +1477,8 @@ func _camera(dt: float) -> void:
 	_kick_v = _kick_v.lerp(Vector2.ZERO, minf(1.0, dt * 13.0))
 	_kick = _kick.lerp(Vector2.ZERO, minf(1.0, dt * 5.5))
 	_shake = maxf(0.0, _shake - dt * 1.5)
+	if wire and wire.curtain:                 # waiting for a friend's computer
+		return
 	# the goodbye first: a level with a camera of its own mustn't be able to forget it (level 1 did, and stood still at the end)
 	if is_instance_valid(mission.farewell) and mission.farewell.camera(dt) or mission.camera(dt):
 		if view:

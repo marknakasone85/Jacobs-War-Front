@@ -9,7 +9,8 @@ const LOOK := {"ammo": Color(0.45, 0.9, 0.45), "grenade": Color(1.0, 0.62, 0.2),
 const Banana := preload("res://scripts/line/banana.gd")
 
 var game: Node
-var items: Array = []                # {kind, pos, node, mat}
+var items: Array = []                # {kind, pos, node, mat, id}
+var _next_id := 1
 var _mesh := {}
 var _drops: Array = []               # crates on their way down: {node, to, t}
 var _full_t := 0.0
@@ -17,6 +18,8 @@ var _full_t := 0.0
 
 func setup(g: Node) -> void:
 	game = g
+	if g.wire and not g.wire.host:          # a friend's computer: the host says what lies where
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 211
 	var share: float = {"easy": 0.95, "normal": 0.75, "hard": 0.5}[g.difficulty]
@@ -51,7 +54,7 @@ func _put_near(p: Vector3, kind: String) -> void:
 	add(kind, q)
 
 
-func add(kind: String, p: Vector3) -> void:
+func add(kind: String, p: Vector3, id := 0) -> void:
 	var g: Dictionary = game.ground_under(p + Vector3(0, 0.4, 0)) if not kind in ["banana", "leaf"] else {}          # (bananas hang)
 	if not g.is_empty():
 		p = g["position"]
@@ -78,7 +81,20 @@ func add(kind: String, p: Vector3) -> void:
 	add_child(n)
 	n.global_position = p
 	n.rotation.y = randf() * TAU
-	items.append({"kind": kind, "pos": p, "node": n, "mat": mat})
+	if id == 0:
+		id = _next_id
+		_next_id += 1
+		if game.wire:
+			game.wire.tell("find", [id, kind, p])
+	items.append({"kind": kind, "pos": p, "node": n, "mat": mat, "id": id})
+
+
+## Wi-Fi: somebody has picked this one up.
+func gone(id: int) -> void:
+	for o in items.duplicate():
+		if int(o["id"]) == id:
+			(o["node"] as Node3D).queue_free()
+			items.erase(o)
 
 
 func _parts(kind: String) -> Array:
@@ -127,6 +143,8 @@ func from_body(u: Node) -> void:
 
 # ---------------------------------------------------------------- the parachute
 func drop(to: Vector3) -> void:
+	if game.wire:
+		game.wire.did("finds", "drop", [to])
 	var n := Node3D.new()
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.17, 0.27, 0.13)
@@ -178,7 +196,8 @@ func _physics_process(dt: float) -> void:
 		if h <= 0.0:
 			_drops.erase(d)
 			n.queue_free()
-			game.mission._ammo_box(to)
+			if game.wire == null or game.wire.host:
+				game.mission._ammo_box(to)
 			game.bank.play("break/wood", to, -4.0, 0.7)
 			if game.fx:
 				game.fx.impact(to + Vector3(0, 0.1, 0), Vector3.UP, "dirt", 0.8)
@@ -192,9 +211,14 @@ func _physics_process(dt: float) -> void:
 	for o in items:
 		var p: Vector3 = o["pos"]
 		if absf(p.y - me.global_position.y) < (1.3 if not o["kind"] in ["banana", "leaf"] else 3.4) and Vector2(p.x - me.global_position.x, p.z - me.global_position.z).length() < 1.15:
+			if game.wire and not game.wire.host and fits(o["kind"]):          # a friend: the host gives it, so that only one of you gets it
+				game.wire.take(o)
+				return
 			if _take(o["kind"]):
 				(o["node"] as Node3D).queue_free()
 				items.erase(o)
+				if game.wire:
+					game.wire.tell("found", [int(o["id"])])
 				game.bank.play_flat("reload/rifle_b", 0.0, 1.15)
 				return
 			elif _full_t <= 0.0:
@@ -206,6 +230,19 @@ func _process(_dt: float) -> void:
 	for o in items:
 		if game.near_camera(o["pos"], 45.0):
 			(o["mat"] as StandardMaterial3D).emission_energy_multiplier = 0.09 + 0.07 * sin(game.clock * 3.5)
+
+
+## Have you room for it?
+func fits(kind: String) -> bool:
+	var me: Node = game.me
+	match kind:
+		"ammo":
+			return me.guns.any(func(s): return int(s["spare"]) < int(s["g"]["mag"]) * int(s["g"]["spare"]))
+		"grenade":
+			return me.grenades < int(me.kit.get("grenades", 0)) + 2
+		"armor":
+			return me.armor <= me.max_armor - 5.0
+	return true
 
 
 func _take(kind: String) -> bool:

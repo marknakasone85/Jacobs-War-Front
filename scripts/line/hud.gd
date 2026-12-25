@@ -37,6 +37,7 @@ var _tip_t := 0.0
 var _seen := {}
 var _answers := false
 var _pause: Control
+var menu_up := false                # the Esc menu is open (with friends the game goes on behind it)
 var _end: Control
 var _fade := 0.0
 var _feed: Array = []               # [text, time left]
@@ -87,24 +88,35 @@ func on_plate() -> void:
 	_hit_kind = 3
 
 
+## "real\u0001family": the one for the version that's played on this computer (game.gd both).
+static func words(t: String) -> String:
+	return t if not "\u0001" in t else t.split("\u0001")[0 if Settings.blood else 1]
+
+
 func on_dead(u: Node, s: Node, how: String) -> void:
 	if how in ["gorilla", "sloth"]:
 		_feed.append([("The gorillas: %s" if how == "gorilla" else "SLAP! %s") % G.KIT[u.kit_id]["name"], 3.0])
 		if _feed.size() > 4:
 			_feed.pop_front()
 		return
-	if s and s.is_player and u.team == 0:
-		var what := {"head": "Head shot", "blast": "Blown up", "knife": "Knife"} if Settings.blood else {"head": "Bullseye", "blast": "Out", "knife": "Quiet tag"}
-		if u.kit_id in ["e_car", "e_truck", "e_heli"]:
-			_feed.append(["%s destroyed" % G.KIT[u.kit_id]["name"], 3.0])
-			return
-		_feed.append(["%s: %s" % [what.get(how, "Down"), G.KIT[u.kit_id]["name"]], 3.0])
-		if _feed.size() > 4:
-			_feed.pop_front()
+	if s and s == game.me and u.team == 0:
+		feed_kill(u.kit_id, how)
+
+
+func feed_kill(kit: String, how: String) -> void:
+	var what := {"head": "Head shot", "blast": "Blown up", "knife": "Knife"} if Settings.blood else {"head": "Bullseye", "blast": "Out", "knife": "Quiet tag"}
+	if kit in ["e_car", "e_truck", "e_heli"]:
+		_feed.append(["%s destroyed" % G.KIT[kit]["name"], 3.0])
+		return
+	_feed.append(["%s: %s" % [what.get(how, "Down"), G.KIT[kit]["name"]], 3.0])
+	if _feed.size() > 4:
+		_feed.pop_front()
 
 
 func note(t: String) -> void:
-	_feed.append([t, 3.0])
+	if game.wire and game.wire.pass_on("note", [t]):
+		return
+	_feed.append([words(t), 3.0])
 
 
 func on_weapon() -> void:
@@ -113,6 +125,10 @@ func on_weapon() -> void:
 
 ## A big message in the middle for a few seconds: something is done, or this is what comes next.
 func banner(what: String, next := "", now := false) -> void:
+	if game.wire:
+		game.wire.pass_on("banner", [what, next, now])
+	what = words(what)
+	next = words(next)
 	if what == "" or what == _ban[0] and _ban_t > 0.0:
 		return
 	if _ban_t > 1.2 and not now:              # let the one that's there be read first
@@ -124,6 +140,9 @@ func banner(what: String, next := "", now := false) -> void:
 
 ## Each tip shows once a game (or again after a long while), one at a time.
 func tip(key: String, text: String, secs: float) -> void:
+	if game.wire and game.wire.pass_on("tip", [key, text, secs]):
+		return
+	text = words(text)
 	if not Settings.line_help or _seen.has(key):
 		return
 	_seen[key] = true
@@ -132,6 +151,8 @@ func tip(key: String, text: String, secs: float) -> void:
 
 ## Out of the dark: longer than 1 = it stays black for a moment first.
 func fade(k := 1.0) -> void:
+	if game.wire:
+		game.wire.pass_on("fade", [k])
 	_fade = k
 
 
@@ -204,7 +225,7 @@ func toggle_answers() -> void:
 
 
 func _input(e: InputEvent) -> void:
-	if game == null or game.orders == null or not (_answers or game.orders.on) or get_tree().paused:
+	if game == null or game.orders == null or not (_answers or game.orders.on) or get_tree().paused or menu_up:
 		return
 	const PAD := [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT]
 	for i in ANSWERS.size():
@@ -516,7 +537,7 @@ func _paint_squad(sz: Vector2) -> void:
 	for i in range(list.size() - 1, -1, -1):
 		var s: Node = list[i]
 		var c := INK if s.active() else GREEN
-		_txt(Vector2(28, y), s.call_sign, 17, c)
+		_txt(Vector2(28, y), s.call_sign, 17, c if not s.is_player or s.downed else BLUE)          # (blue: one of your friends)
 		var job := str(JOBS.get(s.kit_id, ""))
 		if s.downed:
 			job = ("WOUNDED  %d s" if Settings.blood else "NEEDS A HAND  %d s") % int(s.bleed)
@@ -525,6 +546,9 @@ func _paint_squad(sz: Vector2) -> void:
 		if s.active():
 			draw.draw_rect(Rect2(312, y - 10, w, 6), Color(0, 0, 0, 0.5))
 			draw.draw_rect(Rect2(312, y - 10, w * clampf(s.hp / s.max_hp, 0.0, 1.0), 6), GREEN if s.hp > s.max_hp * 0.4 else GOLD)
+			if s.is_player:
+				y -= 24.0
+				continue
 			var team: String = game.orders.team_of(s.kit_id)
 			var sent: bool = game.orders.active.has(team)
 			_txt(Vector2(396, y), str(game.orders.NAMES[team]) + ((": there" if game.orders.active[team]["set"] else ": moving") if sent else ""), 14, Color(BLUE, 1.0 if sent else 0.55))
@@ -861,7 +885,10 @@ func _paint_marks(sz: Vector2, me: Node) -> void:
 		elif dd < 26.0 and not game.cam.is_position_behind(top) and me.ads < 0.5:
 			var s4 := _spot(sz, top)
 			if s4[1]:
-				_txt(s4[0], u.call_sign, 14, Color(0.62, 0.82, 1.0, clampf(1.2 - dd / 26.0, 0.0, 0.85)), HORIZONTAL_ALIGNMENT_CENTER)
+				_txt(s4[0], u.call_sign, 14 if not u.is_player else 17, Color(0.62, 0.82, 1.0, clampf(1.2 - dd / 26.0, 0.0, 0.85) if not u.is_player else 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+		elif u.is_player and me.ads < 0.5 and dd > 12.0:          # a friend far away or behind you: where to
+			var s5 := _spot(sz, top)
+			_txt(s5[0], "%s  %d m" % [u.call_sign, int(dd)], 16, Color(0.62, 0.82, 1.0, 0.8), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## Somebody needs a hand: a heart.
@@ -984,7 +1011,7 @@ func _paint_use(sz: Vector2) -> void:
 		if game.mission.f_hint() != "":
 			_txt(Vector2(sz.x * 0.5, sz.y * 0.66), game.mission.f_hint(), 22, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		if is_instance_valid(game.knife_at):
-			var asleep: bool = game.knife_at.brain != null and not game.knife_at.brain.awake
+			var asleep: bool = game.knife_at.brain != null and not game.knife_at.brain.awake or game.knife_at.asleep
 			_txt(Vector2(sz.x * 0.5, sz.y * 0.62), ("%s: knife%s" if Settings.blood else "%s: tag him%s") % ["L bumper" if Keys.pad() else "V", " (nobody will hear)" if asleep else ""], 22, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var c := Vector2(sz.x * 0.5, sz.y * 0.68)
@@ -1025,9 +1052,9 @@ func _paint_down(sz: Vector2, me: Node) -> void:
 	if h > 0.0:
 		_txt(Vector2(sz.x * 0.5, sz.y * 0.42 + 42), "Somebody's got you. Hold on.", 24, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
-		var hope := "Nobody can reach you. Back to the checkpoint: %d s" if game.alone() else "Your squad is coming: %d s"
+		var hope := "Nobody can reach you. Back to the checkpoint: %d s" if game.alone() else ("Your squad is coming: %d s" if game.wire == null else "Your friends can help you up (E). Back in: %d s")
 		_txt(Vector2(sz.x * 0.5, sz.y * 0.42 + 42), hope % int(me.bleed), 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_txt(Vector2(sz.x * 0.5, sz.y * 0.42 + 78), "Space: start again from the last checkpoint", 19, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	_txt(Vector2(sz.x * 0.5, sz.y * 0.42 + 78), "Space: start again from the last checkpoint" if game.wire == null or game.alone() else "Space: start again near the others", 19, DIM, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _paint_feed(sz: Vector2) -> void:
@@ -1075,8 +1102,9 @@ func _paint_answers(sz: Vector2) -> void:
 func toggle_pause() -> void:
 	if game.mission.done:
 		return
-	var on := not get_tree().paused
-	get_tree().paused = on
+	var on := not menu_up
+	menu_up = on
+	get_tree().paused = on and game.wire == null          # with friends the game goes on (and nobody can hurt you while you're in the menu)
 	if on:
 		_pause.queue_free()            # built afresh, so its switches show how things are now
 		_build_pause()
@@ -1087,14 +1115,14 @@ func toggle_pause() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if get_tree().paused and _pause.visible and e.is_action_pressed("menu"):
+	if (get_tree().paused or menu_up) and _pause.visible and e.is_action_pressed("menu"):
 		toggle_pause()
 		get_viewport().set_input_as_handled()
 
 
 func _notification(what: int) -> void:
 	# the window lost the keyboard: pause, so nobody shoots you while you're away
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.me and (game.playing or game.mission.step == 0) and not game.auto and not Settings.has_arg("line-hands") and not get_tree().paused and DisplayServer.get_name() != "headless":
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.me and (game.playing or game.mission.step == 0) and not game.auto and not Settings.has_arg("line-hands") and not menu_up and DisplayServer.get_name() != "headless":
 		toggle_pause()
 
 
@@ -1159,16 +1187,24 @@ func _build_pause() -> void:
 	add_child(_pause)
 	var v: VBoxContainer = p[1]
 	_button(v, "Go on", toggle_pause)
+	if game.wire:
+		game.wire.menu_words(v)
 	settings_rows(v)
 	_button(v, "Back to the last checkpoint", func() -> void:
 		toggle_pause()
 		if game.mission.step == 0:
 			game.mission.skip()
 			return
+		if game.wire:
+			game.wire.restart()
+			return
 		if not game.me.downed:
 			game.me._go_down()
 			game.stats["downs"] -= 1          # you asked for it, nobody shot you
 		game.mission.give_up())
+	if game.wire:
+		game.wire.menu_buttons(v, self)
+		return
 	_button(v, "Leave the mission", func() -> void:
 		get_tree().paused = false
 		get_tree().change_scene_to_file("res://scenes/line_start.tscn"))
@@ -1242,6 +1278,15 @@ func show_end() -> void:
 	_show_numbers()
 
 
+## With friends: you came in when the level was already over.
+func show_wait() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var p := _panel("You're just in time")
+	_end = p[0]
+	add_child(_end)
+	game.wire.end_buttons(p[1], self)
+
+
 func _credits() -> Array:
 	var o := ["# HOLD THE LINE", "", "# The fire team"]
 	for u in [game.me] + game.squad():
@@ -1302,6 +1347,9 @@ func _show_numbers() -> void:
 	sum.add_theme_color_override("font_color", GOLD)
 	v.add_child(sum)
 	_focus_first.call_deferred(_end)
+	if game.wire:
+		game.wire.end_buttons(v, self)
+		return
 	var next := int(game.level_info["n"]) + 1
 	if game.Levels.ready(next) and next <= game.Levels.ROWS.size() and not game.mission.get("quick"):
 		_button(v, "Level %d: %s" % [next, game.Levels.row(next)["name"]], func() -> void:

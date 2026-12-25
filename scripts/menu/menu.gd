@@ -20,6 +20,7 @@ var _sel_fight := "force"      # flags (capture) or force (Force on Force: a str
 
 
 func _ready() -> void:
+	Net.side = "war"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if Sfx.has_method("music_play"):
 		Sfx.music_play("menu")
@@ -447,9 +448,10 @@ func _fill_hosts() -> void:
 		_hosts_box.add_child(l)
 	for sid in Net.found_hosts:
 		var h: Dictionary = Net.found_hosts[sid]
+		var port := int(h.get("port", 0))
 		var ipaddr: String = h["ip"]
 		_btn("JOIN %s's game   (%d people, %s%s)" % [h["host"], int(h["players"]), h["map"], ", battle on" if h["in_game"] else ""], func() -> void:
-			var why := Net.join_game(ipaddr)
+			var why := Net.join_game(ipaddr, port)
 			if why != "":
 				_status.text = why, _hosts_box, 700.0)
 

@@ -190,6 +190,8 @@ static func _swish(secs: float, high: float) -> AudioStreamWAV:
 
 ## A sound in the world. Far away it arrives late, as it does in life.
 func play(key: String, pos: Vector3, db := 0.0, pitch := 1.0) -> void:
+	if is_instance_valid(Net.wire) and Net.wire.loud > 0:          # the mission plays it: for everybody (wire.gd)
+		Net.wire.pass_on("sound", [key, pos, float(db), float(pitch)])
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		var d := cam.global_position.distance_to(pos)
@@ -220,6 +222,8 @@ func _play_now(key: String, pos: Vector3, db: float, pitch: float) -> void:
 
 ## Your own gun, hands and head: no position.
 func play_flat(key: String, db := 0.0, pitch := 1.0) -> void:
+	if is_instance_valid(Net.wire) and Net.wire.loud > 0 and Net.wire.pass_on("sound2", [key, float(db), float(pitch)]):
+		return
 	var s := _pick(key)
 	if s == null:
 		return

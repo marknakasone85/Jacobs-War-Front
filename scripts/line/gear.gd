@@ -115,12 +115,30 @@ static func buy(id: String) -> bool:
 	return true
 
 
-## Everything you own goes onto your soldier when a level starts.
-static func put_on(me: Node) -> void:
-	me.max_armor *= 1.0 + 0.34 * tier("plates")
+## What you own, for the host of a Wi-Fi game: {id: how much of it}.
+static func mine() -> Dictionary:
+	var out := {}
+	for it in ITEMS:
+		out[it["id"]] = tier(it["id"])
+	return out
+
+
+## The same from somebody else's computer.
+static func checked(l: Dictionary) -> Dictionary:
+	var out := {}
+	for it in ITEMS:
+		var n = l.get(it["id"], 0)
+		out[it["id"]] = clampi(int(n), 0, (it["cost"] as Array).size()) if n is int or n is float else 0
+	return out
+
+
+## Everything you own goes onto your soldier when a level starts. (`l`: a friend's soldier, and what the friend owns.)
+static func put_on(me: Node, l := {}) -> void:
+	var boots: int = tier("boots") if l.is_empty() else int(l["boots"])
+	me.max_armor *= 1.0 + 0.34 * (tier("plates") if l.is_empty() else int(l["plates"]))
 	me.armor = me.max_armor
-	var p := tier("pockets")
-	if p > 0 or tier("boots") > 0:
+	var p: int = tier("pockets") if l.is_empty() else int(l["pockets"])
+	if p > 0 or boots > 0:
 		me.kit = me.kit.duplicate(true)
 	if p > 0:
 		me.kit["grenades"] = int(me.kit.get("grenades", 0)) + 1
@@ -133,5 +151,5 @@ static func put_on(me: Node) -> void:
 				s["g"] = (s["g"] as Dictionary).duplicate(true)
 				s["g"]["spare"] = int(s["g"]["spare"]) + 2 * p
 				s["spare"] = int(s["g"]["mag"]) * int(s["g"]["spare"])
-	if tier("boots") > 0:
+	if boots > 0:
 		me.kit["speed"] = float(me.kit["speed"]) * 1.1

@@ -134,14 +134,40 @@ static func with_parts(gun: String, on: Dictionary) -> Dictionary:
 	return g
 
 
-## Your soldier gets the pistol you chose, everything that's fitted, and the launcher as a third gun.
-static func put_on(me: Node) -> void:
+## What you carry, for the host of a Wi-Fi game: {side, fit: {gun: {place: part}}}.
+static func mine() -> Dictionary:
+	var f := {}
+	for id in G.GUNS:
+		if not fitted(id).is_empty():
+			f[id] = fitted(id)
+	return {"side": side(), "fit": f}
+
+
+## The same from somebody else's computer: only parts and pistols there are.
+static func checked(l: Dictionary) -> Dictionary:
+	var f := {}
+	var got = l.get("fit", {})
+	if got is Dictionary and got.size() < 32:
+		for id in got:
+			if not G.GUNS.has(id) or not got[id] is Dictionary or got[id].size() > PLACES.size():
+				continue
+			f[id] = {}
+			for place in got[id]:
+				var p := str(got[id][place])
+				if PARTS.has(p) and PARTS[p]["place"] == place and id in PARTS[p]["for"]:
+					f[id][place] = p
+	var s := str(l.get("side", "pistol"))
+	return {"side": s if SIDES.has(s) else "pistol", "fit": f}
+
+
+## Your soldier gets the pistol you chose, everything that's fitted, and the launcher as a third gun. (`l`: a friend's soldier.)
+static func put_on(me: Node, l := {}) -> void:
 	var out: Array = []
 	for s in me.guns:
 		var id := str(s["id"])
 		if id == "pistol":
-			id = side()
-		var on := fitted(id)
+			id = side() if l.is_empty() else str(l["side"])
+		var on: Dictionary = fitted(id) if l.is_empty() else (l["fit"] as Dictionary).get(id, {})
 		var n: Dictionary = G.state(id)
 		n["g"] = with_parts(id, on)
 		n["fit"] = on

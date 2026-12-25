@@ -49,6 +49,14 @@ static func row(n: int) -> Dictionary:
 const BUILT := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]                # finished and tested: these can be picked. Tests can start any other with --line-level.
 
 
+const TOGETHER := [1]                # and these with friends over the Wi-Fi: every one that wire_check.sh has seen to its end (stages 2 and 3)
+
+
+## Can it be played with friends?
+static func with_friends(n: int, testing := false) -> bool:
+	return ready(n, testing) and (testing or n in TOGETHER)
+
+
 ## Can it be played?
 static func ready(n: int, testing := false) -> bool:
 	var r := row(n)

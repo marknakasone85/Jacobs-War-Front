@@ -20,7 +20,11 @@ var kit_id := "rifleman"
 var kit: Dictionary = {}
 var call_sign := ""
 var role := ""                      # what the radio calls them: "sniper", "medic"...
-var is_player := false
+var is_player := false              # a person, on this computer or on a friend's (the one on this computer is game.me)
+var peer := 0                       # Wi-Fi: whose computer moves this one. 0 = a brain, 1 = the host, more = a friend
+var copy := false                   # Wi-Fi, on a friend's computer: everything about this one comes from the host (wire.gd)
+var grounded := true                # Wi-Fi: feet on the ground, on the computer that moves him
+var asleep := false                 # (such a copy has no brain: does he not know yet that you're there?)
 var brain = null
 var hp := 100.0
 var max_hp := 100.0
@@ -61,6 +65,8 @@ var _dead_t := 0.0
 var tossed_t := -9.0                # when they last threw something, and last helped somebody up (for the body others see)
 var helped_t := -9.0
 var last_how := ""                 # what put him out of the fight
+var last_push := Vector3.ZERO      # which way it threw him
+var last_blown := false
 var _anim_skip := 0
 var armor := 0.0                    # plates: they take most of a hit until they're used up
 var max_armor := 0.0
@@ -142,6 +148,11 @@ func active() -> bool:
 	return alive and not downed
 
 
+## Feet on the ground? (Whoever another computer moves says so himself.)
+func on_ground() -> bool:
+	return grounded if copy or peer > 1 and self != game.me else is_on_floor()
+
+
 ## Where the bullet leaves the gun you can see.
 func muzzle() -> Node3D:
 	if model == null:
@@ -153,6 +164,8 @@ func muzzle() -> Node3D:
 
 # ---------------------------------------------------------------- every step
 func _physics_process(dt: float) -> void:
+	if game.wire and alive and game.wire.steer(self, dt):          # Wi-Fi: another computer moves this one
+		return
 	if not alive:
 		_dead_t += dt
 		if not is_on_floor():
@@ -290,7 +303,7 @@ func _footsteps(dt: float, on: bool) -> void:
 	var key: String = {"stone": "step/concrete", "concrete": "step/concrete", "wood": "step/wood", "gravel": "step/gravel",
 		"sand": "step/grass", "snow": "step/snow", "ice": "step/snow", "mud": "step/mud", "scrub": "step/grass", "grass": "step/grass", "metal": "step/stairs", "water": "step/mud"}.get(_surface, "step/concrete")
 	var db := (3.0 if sprinting else 0.0) - 9.0 * crouch
-	if is_player:
+	if self == game.me:
 		game.bank.play_flat(key, db - 3.0)
 	else:
 		game.bank.play(key, global_position, db)
@@ -308,7 +321,7 @@ func _shoot(dt: float) -> void:
 		guns[slot]["reload"] = 0.0
 		slot = want_slot
 		guns[slot]["cool"] = 0.45
-		if is_player:
+		if self == game.me:
 			game.on_my_weapon()
 	var s := gun()
 	var g: Dictionary = s["g"]
@@ -322,7 +335,7 @@ func _shoot(dt: float) -> void:
 	elif (ctl["reload"] and int(s["ammo"]) < int(g["mag"])) or (int(s["ammo"]) <= 0 and float(s["cool"]) <= 0.0):
 		if int(s["spare"]) > 0:
 			s["reload"] = float(g["reload"])
-			if is_player:
+			if self == game.me:
 				game.on_my_reload(float(g["reload"]), int(s["ammo"]) <= 0)
 			else:
 				game.bank.play("reload/shotgun" if str(s["id"]) == "shotgun" else "reload/rifle", global_position)
@@ -341,7 +354,7 @@ func _shoot(dt: float) -> void:
 				var k: Array = g["kick"]
 				kick += Vector2(float(k[0]) * randf_range(0.8, 1.2), float(k[1]) * randf_range(-1.0, 1.0)) * lerpf(1.0, 0.72, maxf(crouch, ads))
 				game.shots.fire(self, s, spread())
-			elif press and is_player:
+			elif press and self == game.me:
 				game.bank.play_flat("hit/metal", -14.0, 1.8)
 	var throwing: bool = ctl["grenade"]
 	if throwing and not _was_grenade and grenades > 0:
@@ -369,9 +382,12 @@ var pierced := 0.0                 # how much of the armour the bullet that's hi
 func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String) -> void:
 	if not alive or dmg <= 0.0 or game.is_protected(self):
 		return
+	if game.wire and not game.wire.host:          # a friend's computer: only the host decides who is hurt
+		game.wire.felt(self, dmg, how)
+		return
 	if how == "bullet" and at.y - global_position.y > (1.48 if crouch < 0.5 else 0.92) and not downed:
 		dmg *= G.HEAD if team == 0 else 1.4
-		if team == 0 and game.me and shooter == game.me.uid:
+		if team == 0 and game.is_person(shooter):
 			dmg = 9999.0                       # you hit the head: one bullet, whatever they wear
 		how = "head"
 	if team == 1:
@@ -442,6 +458,8 @@ func _die(push: Vector3, how: String, blown: bool) -> void:
 		return
 	alive = false
 	last_how = how
+	last_push = push
+	last_blown = blown
 	died_t = game.clock
 	downed = false
 	collision_layer = 0
@@ -475,7 +493,7 @@ func _animate(dt: float) -> void:
 	_anim["downed"] = downed
 	_anim["gentle"] = not Settings.blood          # out of the fight = he sits down (and is gone a second later)
 	_anim["flying"] = not alive and last_how in ["gorilla", "sloth"] and not is_on_floor()
-	_anim["air"] = active() and not is_on_floor() and absf(velocity.y) > 2.0
+	_anim["air"] = active() and not on_ground() and absf(velocity.y) > 2.0
 	_anim["firing"] = fired_t > 0.0
 	_anim["dead"] = not alive
 	_anim["seed"] = uid

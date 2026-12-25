@@ -51,6 +51,28 @@ wound), and a grey-and-black masked enemy: `build_soldier(cls, team, camo)` with
 `game.gd` (scene root, `scenes/line.tscn`), `fighter.gd` (one script for you, your squad and enemies), `brain.gd`,
 `guns.gd`, `mission.gd`, `hud.gd`, `calls.gd` (radio), `bank.gd` (recorded sounds).
 
+## With friends over the Wi-Fi: `wire.gd` (`game.wire`, null on your own), `together.gd`, `autoload/net.gd`
+
+One to five people, a fire team of five, brains for the seats nobody takes. The host's computer runs the mission, the brains,
+physics and all damage. A friend's computer builds the same place with the same mission script, but that mission doesn't run
+there: it shows what the host says. Your own soldier moves, looks and shoots at once on your own computer; the host checks it.
+
+* **`game.me` is the person on this computer, `u.is_player` any person, `game.people()` all of them.** Before Wi-Fi these were the
+  same. New code asks itself which one it means. `u.peer`: 0 a brain, 1 the host, more = a friend. `u.copy`: a friend's computer
+  only shows this one.
+* **A mission needs no network code.** The panel (title, hint, aim, tasks, counter, progress), enemies, trucks and cars, the
+  animal, shots, explosions, drums, finds, boxes, uses (E), shells, checkpoints, banners, tips, notes, radio and
+  `game.bank.play` inside the mission's functions reach the others by themselves. What's left (top of `mission_base.gd`):
+  `shared()` names variables of its own the others need, `act("open_gate", ["back_gate"])` instead of `level.open_gate(...)`,
+  `fire(p, size, secs)` instead of `game.fx.wreck_fire(...)`, `mover("train", node)` for a thing it moves about,
+  `by()` = whoever pressed E, F or B, and `lead` (the `me` of `_run`) = whoever is nearest to `aim`.
+* `_set_up()` and `_ride()` run on every computer: they may only build and place things, nothing by chance that matters.
+* Words that differ between REALISTIC and FAMILY: `game.both(real, family)` where a mission says them (every computer shows its own).
+* A new message: a row in `TELLS` or `ASKS` (wire.gd) with its types, and `NET_VERSION` (game_data.gd) goes up.
+* Tests: `scripts/dev/wire_check.sh` (all) or `scripts/dev/wire_check.sh late rough`. By hand: `--wifi-host --people=2`,
+  `--wifi-find`, `--wifi-join=127.0.0.1`, always with `--port=` and `--disc-port=` of your own, `--bad-wifi=90,5,14,2.5`,
+  `--lockstep` with `--fixed-fps 60` (the copies wait for each other), `--wire-idle` (the host's test player stands still).
+
 ## Testing on this Mac
 
 It's shared with other work. **One Godot at a time per helper, always `nice -n 10`, headless, with `--exit-after`**, short

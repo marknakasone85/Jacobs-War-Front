@@ -10,6 +10,7 @@ const Hud := preload("res://scripts/line/hud.gd")
 const Levels := preload("res://scripts/line/levels.gd")
 const Backdrop := preload("res://scripts/line/backdrop.gd")
 const Version := preload("res://scripts/line/version.gd")
+const Together := preload("res://scripts/line/together.gd")
 const GOLD := Color(1.0, 0.82, 0.38)
 
 var _kits := {}
@@ -27,20 +28,27 @@ var _about: Label
 var _back: Control
 var _page: Control
 var _buttons: Label
+var _wifi: Button                  # PLAY TOGETHER, or JOIN BEN'S GAME!
 
 
 func _ready() -> void:
+	Net.side = "line"
+	Net.scan_on = false
+	print("START screen")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
 	if Sfx.has_method("music_play"):
 		Sfx.music_play("menu")
-	if Settings.has_arg("line-auto") or Settings.has_arg("line-step") or Settings.has_arg("line-go"):
+	var test: bool = Settings.has_arg("wifi-host") or Settings.has_arg("wifi-join") or Settings.has_arg("wifi-find")
+	var together := Net.is_online() or test
+	if not together and (Settings.has_arg("line-auto") or Settings.has_arg("line-step") or Settings.has_arg("line-go")):
 		get_tree().change_scene_to_file.call_deferred("res://scenes/line.tscn")
 		return
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_back = Backdrop.new()
 	add_child(_back)
-	if Version.asked or Settings.has_arg("start-shot") and not Settings.has_arg("ask-version"):
+	Net.hosts_changed.connect(_wifi_word)
+	if Version.asked or together or Settings.has_arg("start-shot") and not Settings.has_arg("ask-version"):
 		_build()
 		if Engine.has_meta("line_team_room"):          # from the end of a level: "spend your coins"
 			Engine.remove_meta("line_team_room")
@@ -51,7 +59,7 @@ func _ready() -> void:
 		if Settings.has_arg("start-mode"):
 			Profile.data["line_mode"] = Settings.arg("start-mode")
 			_refresh()
-		await get_tree().create_timer(1.5).timeout
+		await get_tree().create_timer(float(Settings.arg("shot-delay", "1.5"))).timeout
 		RenderingServer.force_draw(false)
 		get_viewport().get_texture().get_image().save_png(Settings.arg("start-shot"))
 		Settings.quit_game()
@@ -119,12 +127,23 @@ func _build() -> void:
 		go.add_theme_color_override(cn, Color(0.08, 0.07, 0.05))
 	go.pressed.connect(func() -> void:
 		Profile.save()
+		Net.stop_listening()
 		go.disabled = true
 		_loading()
 		for i in 3:                          # so it's on the screen before the work starts
 			await get_tree().process_frame
 		get_tree().change_scene_to_file("res://scenes/line.tscn"))
-	v.add_child(go)
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 14)
+	v.add_child(pair)
+	pair.add_child(go)
+	_wifi = Button.new()
+	_wifi.name = "Together"
+	_wifi.custom_minimum_size = Vector2(330, 64)
+	_wifi.add_theme_font_size_override("font_size", 24)
+	_wifi.pressed.connect(_together_pressed)
+	pair.add_child(_wifi)
+	_wifi_word()
 	go.grab_focus.call_deferred()
 	var named := HBoxContainer.new()
 	named.add_theme_constant_override("separation", 14)
@@ -211,6 +230,81 @@ func _build() -> void:
 		(_quality[q] as Button).custom_minimum_size = Vector2(100, 40)
 	_buttons = _label(side, "", 17, Color(0.88, 0.88, 0.85))
 	_refresh()
+	var test: bool = Settings.has_arg("wifi-host") or Settings.has_arg("wifi-join") or Settings.has_arg("wifi-find")
+	if Net.is_online() or test and not Together.tested or Settings.has_arg("wifi-look"):
+		_open_together.call_deferred()
+	else:
+		Net.start_listening()          # a friend's game shows on the button by itself
+		if Net.last_status != "":
+			_told(Net.last_status)
+	Net.last_status = ""
+
+
+# ---------------------------------------------------------------- with friends
+## One game on the Wi-Fi: the button is green and joins it. A button that names an action must do it.
+func _wifi_word() -> void:
+	if _wifi == null or not is_instance_valid(_wifi):
+		return
+	var g: Array = Net.games()
+	var one: bool = g.size() == 1
+	_wifi.text = "PLAY TOGETHER" if g.is_empty() else ("JOIN %s'S GAME!" % str(g[0]["host"]).to_upper() if one else "%d GAMES ON YOUR WI-FI!" % g.size())
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.30, 0.68, 0.32) if not g.is_empty() else Color(0.14, 0.24, 0.34)
+		if st == "hover":
+			box.bg_color = box.bg_color.lightened(0.15)
+		box.border_color = GOLD if g.is_empty() else Color(0.8, 1.0, 0.7)
+		box.set_border_width_all(2)
+		box.set_corner_radius_all(6)
+		box.set_content_margin_all(8)
+		_wifi.add_theme_stylebox_override(st, box)
+
+
+func _together_pressed() -> void:
+	var g: Array = Net.games()
+	_open_together()
+	if g.size() == 1:
+		var why := Net.join_game(str(g[0]["ip"]), int(g[0].get("port", 0)))
+		if why != "":
+			Net.status.emit(why)
+
+
+func _open_together() -> void:
+	var t: Control = Together.new()
+	add_child(t)
+	t.setup()
+	_page.visible = false
+	t.closed.connect(func() -> void:
+		_page.visible = true
+		Net.start_listening()
+		_wifi_word())
+
+
+## Something kind to read after a game with friends has ended.
+func _told(text: String) -> void:
+	print("START told: ", text)
+	if Settings.has_arg("lockstep"):          # a test: that's all there is to see
+		get_tree().create_timer(1.0).timeout.connect(Settings.quit_game)
+	var back := ColorRect.new()
+	back.name = "Told"
+	back.color = Color(0.01, 0.015, 0.02, 0.8)
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(back)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 24)
+	back.add_child(v)
+	_label(v, text, 30, GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.get_child(0).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var b := Button.new()
+	b.text = "OK"
+	b.custom_minimum_size = Vector2(240, 60)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 26)
+	b.pressed.connect(back.queue_free)
+	v.add_child(b)
+	b.grab_focus.call_deferred()
 
 
 ## The team room, over the start screen.

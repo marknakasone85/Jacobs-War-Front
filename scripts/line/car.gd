@@ -18,6 +18,10 @@ var kit: Dictionary = {}
 var call_sign := ""
 var role := ""
 var is_player := false
+var peer := 0
+var copy := false                 # Wi-Fi, on a friend's computer: the host drives it (wire.gd)
+var asleep := false
+var last_how := ""
 var brain = null
 var hp := 600.0
 var max_hp := 600.0
@@ -162,10 +166,17 @@ func _process(_dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if not alive:
 		return
+	if game.wire and game.wire.steer(self, dt):
+		return
 	suppressed = 0.0
 	fired_t = maxf(0.0, fired_t - dt)
 	_drive(dt)
 	_aim(dt)
+	_looks(dt)
+
+
+## Wheels and engine, whoever drives it.
+func _looks(dt: float) -> void:
 	Models.animate_vehicle(model, {"speed": speed, "steer": 0.0, "steer_axles": 2}, dt)
 	if _engine:
 		Sfx.set_engine(_engine, clampf(speed / SPEED, 0.12, 0.8), clampf(speed / SPEED, 0.0, 1.0) * 0.6)
@@ -222,10 +233,7 @@ func _aim(dt: float) -> void:
 		pitch = atan2(to.y, Vector2(to.x, to.z).length()) + _err.y
 	_yaw = rotate_toward(_yaw, yaw, TURRET * dt)
 	_pitch = move_toward(_pitch, clampf(pitch, -0.35, 0.9), dt)
-	if _turret:
-		_turret.rotation.y = angle_difference(rotation.y, _yaw)
-	if _barrel:
-		_barrel.rotation.x = _pitch - rotation.x
+	_point()
 	_gun["cool"] = maxf(0.0, float(_gun["cool"]) - dt)
 	if not is_instance_valid(_target) or not game.playing:
 		_burst = 0.0
@@ -245,15 +253,23 @@ func _aim(dt: float) -> void:
 			_burst = randf_range(1.0, 1.9)
 
 
+## The turret and the barrel, the way the gun looks.
+func _point() -> void:
+	if _turret:
+		_turret.rotation.y = angle_difference(rotation.y, _yaw)
+	if _barrel:
+		_barrel.rotation.x = _pitch - rotation.x
+
+
 func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String) -> void:
-	if not alive:
+	if not alive or game.wire and not game.wire.host:
 		return
 	if how == "bullet":
 		dmg *= _bullet_share()
 		if game.fx and randf() < 0.5:
 			game.fx.impact(at, (from - at).normalized(), "metal", 0.25)
-		if shooter == (game.me.uid if game.me else -1) and kit_id == "e_car":
-			game.hud.tip("car", "Bullets bounce off it. Use grenades (G), rockets, bomb packs, or a red drum.", 8.0)
+		if kit_id == "e_car":
+			game.tip_for(shooter, "car", "Bullets bounce off it. Use grenades (G), rockets, bomb packs, or a red drum.", 8.0)
 	last_hit_t = game.clock
 	last_hit_from = from
 	last_shooter = shooter
@@ -269,6 +285,7 @@ func tip(side: float, by: int) -> void:
 	if not alive:
 		return
 	alive = false
+	last_how = "gorilla"
 	speed = 0.0
 	last_shooter = by
 	if _engine:
@@ -300,6 +317,7 @@ func _emptied() -> void:
 
 func _blow_up(how: String) -> void:
 	alive = false
+	last_how = how
 	speed = 0.0
 	_burn_out()
 	if _engine:

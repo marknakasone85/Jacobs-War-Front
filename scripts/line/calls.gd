@@ -30,6 +30,7 @@ var _poll := 0.0
 var _called := {}                 # enemy uid -> when they were last called out
 var _quiet_t := 25.0
 var _spoke := false
+var mine := false                 # Wi-Fi: what's said now is only for you, not for your friends ("You're taking fire from...")
 
 
 func setup(g: Node) -> void:
@@ -56,6 +57,19 @@ func _exit_tree() -> void:
 		DisplayServer.tts_stop()
 
 
+## Wi-Fi, a friend's computer: the host's radio said this just now.
+func hear(who: String, text: String, pri: int, at: Vector3, urge: float) -> void:
+	say(who, text, maxi(2, pri), "", 0.0, at, Callable(), urge)
+
+
+## Something only you should hear.
+func to_me(who: String, text: String, pri := 2, key := "", again := 12.0, at := Vector3.INF, check := Callable(), urge := 0.5) -> bool:
+	mine = true
+	var did := say(who, text, pri, key, again, at, check, urge)
+	mine = false
+	return did
+
+
 ## pri: 5 story, 4 danger to you, 3 important, 2 useful, 1 small talk. `check` = still true? `at` = the place it's about.
 func say(who: String, text: String, pri := 2, key := "", again := 12.0, at := Vector3.INF, check := Callable(), urge := 0.5) -> bool:
 	if key != "":
@@ -65,7 +79,7 @@ func say(who: String, text: String, pri := 2, key := "", again := 12.0, at := Ve
 	if pri <= 1 and (not _queue.is_empty() or _talking):
 		return false
 	_queue.append({"pri": pri, "who": who, "text": text, "urge": urge, "until": game.clock + (30.0 if pri >= 5 else (7.0 if pri >= 3 else 4.5)),
-		"check": check, "at": at})
+		"check": check, "at": at, "mine": mine})
 	_queue.sort_custom(func(a, b): return int(a["pri"]) > int(b["pri"]))
 	while _queue.size() > 5:
 		_queue.pop_back()
@@ -102,7 +116,7 @@ func _process(dt: float) -> void:
 		if ok:
 			_speak(q)
 	_poll -= dt
-	if _poll <= 0.0 and game.playing:
+	if _poll <= 0.0 and game.playing and (game.wire == null or game.wire.host):
 		_poll = 0.4
 		_listen()
 
@@ -110,6 +124,9 @@ func _process(dt: float) -> void:
 func _speak(q: Dictionary) -> void:
 	var who := str(q["who"])
 	var text := str(q["text"])
+	if game.wire and game.wire.host and not q["mine"]:
+		game.wire.tell("radio", [who, text, int(q["pri"]), q["at"], float(q["urge"])])
+	text = _own_words(game.hud.words(text), q["at"])
 	set_meta("pri", int(q["pri"]))
 	if Settings.has_arg("probe") or Settings.has_arg("probe-radio"):
 		print("RADIO t=%.0f [%s] %s" % [game.clock, who, text])
@@ -147,7 +164,26 @@ func _voice(who: String) -> int:
 
 
 # ---------------------------------------------------------------- words for places
+## Which way it is and how far are different for everybody: with friends the host sends {dir} and {far}, and every computer fills in
+## its own.
+func _own_words(text: String, at: Vector3) -> String:
+	if not "{" in text or at == Vector3.INF:
+		return text.replace("{dir}", "over there").replace("{far}", "close")
+	var was := mine
+	mine = true
+	for w in [["{dir}", dir_word(at)], ["{far}", far_word(at)]]:
+		var i := text.find(w[0])
+		while i >= 0:
+			var first: bool = i == 0 or text.substr(maxi(0, i - 2), 2) in ["! ", ". ", "? "]
+			text = text.substr(0, i) + (_cap(w[1]) if first else str(w[1])) + text.substr(i + 5)
+			i = text.find(w[0])
+	mine = was
+	return text
+
+
 func dir_word(p: Vector3) -> String:
+	if game.wire and game.wire.host and not mine:
+		return "{dir}"
 	var from: Vector3 = game.me.global_position if game.me else Vector3.ZERO
 	var d := p - from
 	return DIRS[posmod(int(round(atan2(d.x, -d.z) / (TAU / 8.0))), 8)]
@@ -192,6 +228,8 @@ func _beside(p: Vector3) -> String:
 
 
 func far_word(p: Vector3) -> String:
+	if game.wire and game.wire.host and not mine:
+		return "{far}"
 	var d: float = game.me.global_position.distance_to(p) if game.me else 0.0
 	return "%d meters" % (maxi(1, int(round(d / 5.0))) * 5 if d < 30.0 else int(round(d / 10.0)) * 10)
 
@@ -201,7 +239,7 @@ func _voice_for(p: Vector3, not_me: Node = null) -> Node:
 	var best: Node = null
 	var bk := 1e9
 	for s in game.squad():
-		if not s.active() or s == not_me:
+		if not s.active() or s == not_me or s.is_player:          # (the radio doesn't speak for your friends)
 			continue
 		var k: float = s.global_position.distance_to(p)
 		if k < bk:
@@ -284,7 +322,8 @@ func _contact(s: Node, e: Node) -> void:
 			text = "Armoured car, %s! Rockets, grenades, anything that goes bang!" % (w if w != "" else dir_word(p))
 			pri = 4
 		"e_armor":
-			text = ("Armoured %s, %s! Shoot him in the head!" if Settings.blood else "Armoured %s, %s! Hit the helmet!") % [_name(), w if w != "" else dir_word(p)]
+			var what := [_name(), w if w != "" else dir_word(p)]
+			text = game.both("Armoured %s, %s! Shoot him in the head!" % what, "Armoured %s, %s! Hit the helmet!" % what)
 			pri = 3
 		"e_drone":
 			text = _pick(["Drone! %s! Shoot it or hide!", "They've got eyes up. Drone, %s!"]) % _cap(dir_word(p))
@@ -324,7 +363,7 @@ func on_shot_at(e: Node) -> void:
 	var t := _pick(["You're taking fire from %s!", "Shooter, %s! Get down!", "They're shooting at you from %s!", _cap(_name()) + ", %s! He's got you in his sights!"]) % w
 	if up and randf() < 0.5:
 		t = "Look up! Shooter, %s!" % w
-	say(s.call_sign, t, 4, "shotat", 13.0, p, func(): return _up(id) and (game.clock - game.me.last_hit_t < 9.0 or game.me.suppressed > 0.1), 0.9)
+	to_me(s.call_sign, t, 4, "shotat", 13.0, p, func(): return _up(id) and (game.clock - game.me.last_hit_t < 9.0 or game.me.suppressed > 0.1), 0.9)
 	_called[e.uid] = game.clock
 
 
@@ -349,23 +388,28 @@ func on_hurt(u: Node, from: Vector3, _s: Node) -> void:
 func on_down(u: Node) -> void:
 	var id: int = u.uid
 	var w := where(u.global_position)
-	if u.is_player:
+	if u == game.me:
 		var m := _medic()
 		if m:
-			say(m.call_sign, _pick(["I'm coming! Sit tight!", "On my way! Don't get up yet!", "Hold on, I'm coming to you!"]), 4, "medown", 3.0, Vector3.INF, Callable(), 0.9)
+			to_me(m.call_sign, _pick(["I'm coming! Sit tight!", "On my way! Don't get up yet!", "Hold on, I'm coming to you!"]), 4, "medown", 3.0, Vector3.INF, Callable(), 0.9)
 		return
-	say(u.call_sign, _pick(["I'm hit! I'm bleeding!%s", "Medic!%s", "I'm down! I need help!%s"] if Settings.blood else ["I'm down! Somebody help me up!%s", "Medic!%s", "I'm down! I need a hand!%s"]) % ((" " + _cap(w) + "!") if w != "" else ""), 4, "", 0.0, u.global_position,
+	if game.wire and not game.wire.host:
+		return
+	var there := (" " + _cap(w) + "!") if w != "" else ""
+	say(u.call_sign, game.both(_pick(["I'm hit! I'm bleeding!%s", "Medic!%s", "I'm down! I need help!%s"]) % there, _pick(["I'm down! Somebody help me up!%s", "Medic!%s", "I'm down! I need a hand!%s"]) % there), 4, "", 0.0, u.global_position,
 		func(): return _is_down(id), 1.0)
 
 
 func _medic() -> Node:
 	for s in game.squad():
-		if s.kit_id == "medic" and s.active():
+		if s.kit_id == "medic" and s.active() and not s.is_player:
 			return s
 	return _voice_for(game.me.global_position)
 
 
 func on_revived(by: Node, u: Node) -> void:
+	if by.is_player and u.is_player:          # two children in one room say it themselves
+		return
 	if by.is_player:
 		say(u.call_sign, _pick(["Thanks. I owe you one.", "I'm up. Let's go.", "Took you long enough."]), 2, "", 0.0)
 	else:
@@ -376,7 +420,7 @@ func on_dead(u: Node, s: Node, how: String) -> void:
 	if u.team == 1:
 		var f := _voice_for(u.global_position, u)
 		if f:
-			say(f.call_sign, (_pick(["We lost %s. Keep moving.", "%s's gone. Do it for them."]) if Settings.blood else _pick(["%s is out for this round. We'll pick them up later.", "%s is sitting this one out. Keep moving."])) % u.call_sign, 4, "", 0.0)
+			say(f.call_sign, game.both(_pick(["We lost %s. Keep moving.", "%s's gone. Do it for them."]) % u.call_sign, _pick(["%s is out for this round. We'll pick them up later.", "%s is sitting this one out. Keep moving."]) % u.call_sign), 4, "", 0.0)
 		return
 	if u.kit_id in ["e_car", "e_truck", "e_heli"]:
 		var f3 := _voice_for(game.me.global_position)
@@ -394,11 +438,16 @@ func on_dead(u: Node, s: Node, how: String) -> void:
 			say(f4.call_sign, _pick(["That one can fly!", "I almost feel sorry for them. Almost.", "Remind me never to steal his banana.", "Did you see that throw?", "They're running! They're all running!"]), 2, "ape", 7.0)
 		return
 	if s and s.is_player:
-		var f2 := _voice_for(game.me.global_position)
-		if f2 and randf() < 0.3:
-			say(f2.call_sign, _pick(["Bullseye!", "Nice one!", "Great shot."] if how == "head" else ["Tango down!", "Got him!", "One less.", "Hostile down. Nice."]), 1, "praise", 16.0)
+		if s == game.me:
+			praise(how)
 	elif s and s.team == 1 and randf() < 0.22:
 		say(s.call_sign, _pick(["Tango down!", "Got one!", "Hostile down.", "That's one.", "Scratch one tango!"]), 1, "kill", 14.0)
+
+
+func praise(how: String) -> void:
+	var f2 := _voice_for(game.me.global_position)
+	if f2 and randf() < 0.3:
+		to_me(f2.call_sign, _pick(["Bullseye!", "Nice one!", "Great shot."] if how == "head" else ["Tango down!", "Got him!", "One less.", "Hostile down. Nice."]), 1, "praise", 16.0)
 
 
 func on_awake(_u: Node) -> void:
@@ -415,8 +464,8 @@ func on_grenade(u: Node) -> void:
 		if u.global_position.distance_to(game.me.global_position) < 30.0:
 			var s := _voice_for(game.me.global_position)
 			if s:
-				say(s.call_sign, _pick(["Grenade! Move!", "Grenade! Get out of there!"]), 4, "grenade", 4.0, Vector3.INF, Callable(), 1.0)
-	elif not u.is_player:
+				to_me(s.call_sign, _pick(["Grenade! Move!", "Grenade! Get out of there!"]), 4, "grenade", 4.0, Vector3.INF, Callable(), 1.0)
+	elif not u.is_player and not u.copy:
 		say(u.call_sign, "Throwing a grenade!", 2, "frag", 9.0)
 
 
@@ -427,6 +476,8 @@ func on_drum(p: Vector3) -> void:
 
 
 func on_wall(p: Vector3) -> void:
+	if game.wire and not game.wire.host:
+		return
 	var s := _voice_for(p)
 	var w := where(p)
 	if s and w != "":
@@ -437,21 +488,26 @@ func on_boom() -> void:
 	pass
 
 
-## Your quick calls (T). The squad does it, or says why not.
-func answer(what: String) -> void:
-	var s := _voice_for(game.me.global_position)
+## Your quick calls (T), or a friend's (`by`). The squad does it, or says why not.
+func answer(what: String, by: Node = null) -> void:
+	if game.wire and not game.wire.host:
+		game.wire.ask("answer", [what])
+		return
+	if by == null:
+		by = game.me
+	var s := _voice_for(by.global_position)
 	match what:
 		"help":
 			game.orders.recall("all")
 			if s:
-				say(s.call_sign, _pick(["On my way, %s!", "Coming to you, %s!"]) % game.me.call_sign, 3, "", 0.0)
+				say(s.call_sign, _pick(["On my way, %s!", "Coming to you, %s!"]) % by.call_sign, 3, "", 0.0)
 		"hold":
 			game.orders.recall("all")
 			for u in game.squad():
 				if u.brain:
-					u.brain.holding = game.me.global_position
+					u.brain.holding = by.global_position
 			if s:
-				say(s.call_sign, "Holding %s." % (where(game.me.global_position) if where(game.me.global_position) != "" else "here"), 3, "", 0.0)
+				say(s.call_sign, "Holding %s." % (where(by.global_position) if where(by.global_position) != "" else "here"), 3, "", 0.0)
 		"attack":
 			game.orders.recall("all")
 			if s:

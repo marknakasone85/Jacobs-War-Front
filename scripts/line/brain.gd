@@ -454,7 +454,7 @@ func _on_orders() -> void:
 func _think_squad() -> void:
 	var c: Dictionary = me.ctl
 	c["ads"] = sees and me.speed < 2.0
-	var boss: Node = game.me
+	var boss: Node = game.boss_of(me)
 	# somebody's bleeding: the medic goes, or whoever is nearest when the medic can't
 	if not is_instance_valid(helping) or not helping.downed or not helping.alive:
 		helping = game.who_to_help(me)
@@ -549,7 +549,8 @@ func _clear_of(boss: Node) -> Vector3:
 
 ## A loose diamond round you, wide outside, tight indoors.
 func _spot_by(base: Vector3) -> Vector3:
-	var yaw: float = float(game.me.ctl["yaw"]) if game.me else 0.0
+	var boss: Node = game.boss_of(me)
+	var yaw: float = float(boss.ctl["yaw"]) if boss else 0.0
 	var i: int = int(me.uid) % 4
 	var wide := 1.0 if game.level.floor_of(base) < 0 else 0.55
 	var off: Vector3 = [Vector3(-4.2, 0, 0.8), Vector3(4.2, 0, 1.2), Vector3(-2.8, 0, 5.0), Vector3(3.0, 0, 5.6)][i]
