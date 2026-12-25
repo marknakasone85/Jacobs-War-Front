@@ -71,4 +71,4 @@ func _run() -> void:
 		await process_frame
 		ok("the buttons on the start screen change it", st.blood != real and s._buttons.text.contains("knife") != real)
 	print("VERSION %d failed" % bad)
-	quit(bad)
+	root.get_node("Settings").quit_game(bad)

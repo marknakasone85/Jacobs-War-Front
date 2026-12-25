@@ -62,10 +62,10 @@ func _ready() -> void:
 			sum += int(p[0])
 		print("all parts one after the other: %d ms" % sum)
 		print("quality ", level.quality, ": the same walking map as the saved one: ", int(level.stats["nav_shapes"]) == level.shape_hash())
-		get_tree().quit()
+		Settings.quit_game()
 	elif _arg("map") != "":
 		_map_picture(_arg("map"))
-		get_tree().quit()
+		Settings.quit_game()
 	elif _arg("shots") != "":
 		_shots.call_deferred()
 	else:
@@ -136,15 +136,15 @@ func _check() -> void:
 	await get_tree().physics_frame
 	if _arg("probe-ground") != "" or _arg("at") != "" or _arg("way") != "":
 		_look_closer()
-		get_tree().quit()
+		Settings.quit_game()
 		return
 	if _arg("weak") != "":
 		await _check_weak()
-		get_tree().quit()
+		Settings.quit_game()
 		return
 	if _arg("walls") != "":
 		await _check_breaking()
-		get_tree().quit()
+		Settings.quit_game()
 		return
 	var ms: Dictionary = level.stats["ms"]
 	say(level.stats["nav_fresh"] or int(ms["all"]) < 4000, "build time %d ms (%s)" % [ms["all"], str(ms)])
@@ -179,7 +179,7 @@ func _check() -> void:
 			_walk_report()
 		await _check_breaking()
 	print("%s: %d failed" % ["ALL CHECKS PASSED" if fails == 0 else "SOME CHECKS FAILED", fails])
-	get_tree().quit(0 if fails == 0 else 1)
+	Settings.quit_game(0 if fails == 0 else 1)
 
 
 func _look_closer() -> void:
@@ -926,4 +926,4 @@ func _shots() -> void:
 		print("saved %s  draws %d  tris %d  (seen %d / %d, in the shadow maps %d / %d)" % [nm, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 			cost.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), cost.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME),
 			cost.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), cost.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)])
-	get_tree().quit()
+	Settings.quit_game()

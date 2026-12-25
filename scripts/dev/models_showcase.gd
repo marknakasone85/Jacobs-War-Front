@@ -260,7 +260,7 @@ func _perf() -> void:
 		var dc := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 		var prims := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 		print("PERF %-12s %.1f fps (%.2f ms/frame), render cpu %.2f ms, gpu %.2f ms, animate %.3f ms/frame, draw calls %d, primitives %d" % [view[2], frames / secs, secs * 1000.0 / frames, cpu_ms / frames, gpu_ms / frames, anim_us / 1000.0 / frames, dc, prims])
-	get_tree().quit()
+	Settings.quit_game()
 
 
 func _perf_animate(delta: float) -> void:
@@ -448,4 +448,4 @@ func _shoot() -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(path)
 		print("saved ", path)
-	get_tree().quit()
+	Settings.quit_game()

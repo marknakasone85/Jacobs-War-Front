@@ -21,7 +21,7 @@ func _run() -> void:
 				await physics_frame
 	if m.goodbye() == "":
 		print("GOODBYE level %d: FAIL no animal" % n)
-		quit(1)
+		root.get_node("Settings").quit_game(1)
 		return
 	for u in g.foes():
 		g.fighters.erase(u)
@@ -38,4 +38,4 @@ func _run() -> void:
 		await process_frame
 	var ok: bool = m.farewell == null and cuts.size() >= 4 and t < 26.0
 	print("GOODBYE level %d: %s with the %s, %d pictures, over after %.1f s" % [n, "PASS" if ok else "FAIL", m.goodbye(), cuts.size(), t])
-	quit(0 if ok else 1)
+	root.get_node("Settings").quit_game(0 if ok else 1)

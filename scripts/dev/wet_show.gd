@@ -51,4 +51,4 @@ func _run() -> void:
 		print("WET %s %.1f frames a second" % [w[0], n / 4.0])
 		RenderingServer.force_draw(false)
 		root.get_texture().get_image().save_jpg("%s/wet_%s.jpg" % [out, w[0]], 0.92)
-	quit()
+	root.get_node("Settings").quit_game()

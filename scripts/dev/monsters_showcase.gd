@@ -70,7 +70,7 @@ func _ready() -> void:
 			get_viewport().get_texture().get_image().save_png(_arg("screenshot"))
 			print("saved ", _arg("screenshot"))
 			if _arg("quit-after-shot") != "":
-				get_tree().quit())
+				Settings.quit_game())
 
 
 func _frame_camera() -> void:
@@ -396,7 +396,7 @@ func _check() -> void:
 		fails += 0 if errs.is_empty() else 1
 		m.free()
 	print("---- %s (%d checked) ----" % ["ALL PASS" if fails == 0 else "%d FAILED" % fails, checked])
-	get_tree().quit(0 if fails == 0 else 1)
+	Settings.quit_game(0 if fails == 0 else 1)
 
 
 func _evs(got: Dictionary) -> String:
@@ -532,7 +532,7 @@ func _perf() -> void:
 		var us := (Time.get_ticks_usec() - t0) / 200.0
 		print("PERF %-7s %6d triangles, %d draw surfaces, animate %.0f us" % [id, MonsterModels.triangle_count(m),
 			(m.get_node("Skeleton/Mesh") as MeshInstance3D).mesh.get_surface_count(), us])
-	get_tree().quit()
+	Settings.quit_game()
 
 
 # ---------------------------------------------------------------- batch screenshots
@@ -605,4 +605,4 @@ func _shots() -> void:
 		var path := dir.trim_suffix("/") + "/" + nm + ".png"
 		get_viewport().get_texture().get_image().save_png(path)
 		print("saved ", path)
-	get_tree().quit()
+	Settings.quit_game()

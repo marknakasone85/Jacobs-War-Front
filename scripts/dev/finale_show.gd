@@ -88,7 +88,7 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	print("%s and the numbers come" % ("PASS" if g.hud._end != null else "FAIL"))
 	await _pic(out, "wall_g", 0.4)
-	quit()
+	root.get_node("Settings").quit_game()
 
 
 func _pic(out: String, name: String, secs: float) -> void:

@@ -664,7 +664,7 @@ func _shots(path: String, views: Array) -> void:
 		var out: String = path.get_basename() + "_" + str(v) + ".png"
 		img.save_png(out)
 		print("saved ", out, " ", img.get_size())
-	get_tree().quit()
+	Settings.quit_game()
 
 
 func _perf() -> void:
@@ -730,4 +730,4 @@ func _perf() -> void:
 		print("%s: median %.2f ms (%.0f fps), best10%% %.2f ms, %d draw calls, %.2f M triangles" % [v, med, 1000.0 / med, p10,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6])
-	get_tree().quit()
+	Settings.quit_game()

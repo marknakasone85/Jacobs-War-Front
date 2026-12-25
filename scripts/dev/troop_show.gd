@@ -117,4 +117,4 @@ func _run() -> void:
 	await snap("5_tipped")
 	ok("the truck lies on its side", is_instance_valid(h) and not h.alive and absf(h.global_basis.y.y) < 0.35, "after %.1f s" % (k * 0.4))
 	print("TROOP %d failed" % bad)
-	quit(bad)
+	root.get_node("Settings").quit_game(bad)

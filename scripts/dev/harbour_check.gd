@@ -40,7 +40,7 @@ func _ready() -> void:
 	print("built: ", level.stats)
 	if _arg("digest") != "":                                  # a fingerprint of everything built: is it still exactly the same town?
 		_digest()
-		get_tree().quit()
+		Settings.quit_game()
 		return
 	if _arg("time") != "":
 		var parts := []
@@ -49,11 +49,11 @@ func _ready() -> void:
 		parts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 		print("parts (ms): ", parts)
 		print("quality ", level.quality, ": the same walking map as the saved one: ", int(level.stats["nav_shapes"]) == level.shape_hash())
-		get_tree().quit()
+		Settings.quit_game()
 		return
 	if _arg("map") != "":
 		_map_picture(_arg("map"))
-		get_tree().quit()
+		Settings.quit_game()
 		return
 	if _arg("shots") != "":
 		_shots.call_deferred()
@@ -166,7 +166,7 @@ func _check() -> void:
 				var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x - 130.0, gh + 0.9, 116.0 - y), Vector3(x - 130.0, gh - 3.0, 116.0 - y), 1))
 				row += "%.2f/%s  " % [gh, "%.2f" % (h["position"] as Vector3).y if h else "none"]
 			print("y %.1f  " % (float(c[1]) - (j - 4) * 0.5), row)
-		get_tree().quit()
+		Settings.quit_game()
 		return
 	if _arg("at") != "":                                      # what does somebody standing there touch?
 		level.open_gate("back_gate")
@@ -188,7 +188,7 @@ func _check() -> void:
 				var ow := bd.shape_find_owner(r["shape"])
 				var sh := bd.shape_owner_get_shape(ow, 0)
 				print(e, " touches ", bd.get_path(), " at ", bd.shape_owner_get_transform(ow).origin + Vector3(130, 0, -116), " ", sh.size if sh is BoxShape3D else sh)
-		get_tree().quit()
+		Settings.quit_game()
 		return
 	var ms: Dictionary = level.stats["ms"]
 	say(level.stats["nav_fresh"] or int(ms["all"]) < 4000, "build time %d ms (%s)" % [ms["all"], str(ms)])
@@ -242,7 +242,7 @@ func _check() -> void:
 		_walk_report()
 	await _check_breaking(land)
 	print("%s: %d failed" % ["ALL CHECKS PASSED" if fails == 0 else "SOME CHECKS FAILED", fails])
-	get_tree().quit(0 if fails == 0 else 1)
+	Settings.quit_game(0 if fails == 0 else 1)
 
 
 ## Give the walking map time to take in new openings (it does so on another thread).
@@ -727,4 +727,4 @@ func _shots() -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png("%s/%s.png" % [dir, nm])
 		print("saved %s  draws %d  tris %d" % [nm, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
-	get_tree().quit()
+	Settings.quit_game()

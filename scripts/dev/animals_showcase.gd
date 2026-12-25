@@ -260,7 +260,7 @@ func _shots() -> void:
 		img.save_png(path)
 		print("saved ", path)
 	if _arg("quit-after-shot") != "":
-		get_tree().quit()
+		Settings.quit_game()
 
 
 func _finite(n: Node) -> bool:
@@ -318,7 +318,7 @@ func _check() -> void:
 			m.queue_free()
 	ok = _check_helpers() and ok
 	print("Animals check: ", "OK" if ok else "FAILED")
-	get_tree().quit(0 if ok else 1)
+	Settings.quit_game(0 if ok else 1)
 
 
 # ================================================================= the helpers of Hold the Line
@@ -1000,4 +1000,4 @@ func _helpers() -> void:
 		print("SHEET ", dir, "/", kind, ".jpg")
 	for v: int in _probes:
 		(_probes[v] as Node).free()
-	get_tree().quit()
+	Settings.quit_game()

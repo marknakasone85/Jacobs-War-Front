@@ -92,4 +92,4 @@ func _run() -> void:
 		ms[0].sort()
 		ms[1].sort()
 		print("BENCH %-8s off %.1f ms, on %.1f ms: costs %.1f ms a frame   (best: %.1f / %.1f)" % [what, ms[0][6], ms[1][6], ms[1][6] - ms[0][6], ms[0][0], ms[1][0]])
-	quit()
+	root.get_node("Settings").quit_game()

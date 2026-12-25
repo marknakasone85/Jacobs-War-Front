@@ -24,7 +24,7 @@ func _arg(k: String, d := "") -> String:
 func _ready() -> void:
 	if "--check" in OS.get_cmdline_user_args():
 		_check()
-		get_tree().quit()
+		Settings.quit_game()
 		return
 	get_tree().create_timer(170.0).timeout.connect(func() -> void: OS.kill(OS.get_process_id()))
 	var we := WorldEnvironment.new()

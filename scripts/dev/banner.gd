@@ -29,7 +29,7 @@ func _initialize() -> void:
 	var img := Image.load_from_file(src)
 	if img == null or img.is_empty():
 		push_error("banner: can't read " + src)
-		quit(1)
+		root.get_node("Settings").quit_game(1)
 		return
 	if img.get_width() != W:
 		img.resize(W, int(img.get_height() * float(W) / img.get_width()), Image.INTERPOLATE_LANCZOS)

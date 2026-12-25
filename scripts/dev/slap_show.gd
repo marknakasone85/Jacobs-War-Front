@@ -77,4 +77,4 @@ func _run() -> void:
 	f.leaves = 0
 	ok("no leaf, no slap", f.order({}) != "")
 	print("SLAP %d failed" % bad)
-	quit(bad)
+	root.get_node("Settings").quit_game(bad)

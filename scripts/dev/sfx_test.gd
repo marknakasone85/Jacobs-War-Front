@@ -105,7 +105,7 @@ func _run() -> void:
 		print("SFX TEST FAILED:")
 		for p in problems:
 			print("  - ", p)
-	get_tree().quit(0 if problems.is_empty() else 1)
+	Settings.quit_game(0 if problems.is_empty() else 1)
 
 
 # ------------------------------------------------------------------ analysis

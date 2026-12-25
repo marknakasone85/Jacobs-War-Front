@@ -24,4 +24,4 @@ func _run() -> void:
 		w._t = s[1]
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/wall_%d_%d.png" % [out, s[0], int(s[1] * 10)])
-	quit()
+	root.get_node("Settings").quit_game()

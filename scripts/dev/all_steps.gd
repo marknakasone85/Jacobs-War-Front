@@ -55,7 +55,7 @@ func _run() -> void:
 		if m.done:
 			break
 	print("STEPS level %d: %d steps, %d problems" % [n, steps, bad])
-	quit(mini(bad, 99))
+	root.get_node("Settings").quit_game(mini(bad, 99))
 
 
 func title(m: Node) -> String:

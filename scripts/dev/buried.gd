@@ -37,4 +37,4 @@ func _run() -> void:
 			best = maxf(best, me.global_position.distance_to(s))
 		print("%s you can walk again: %.1f m (inside something: %s)" % ["PASS" if best > 2.0 else "FAIL", best, str(me.test_move(me.global_transform, Vector3(0, 0.01, 0)))])
 		bad += 0 if best > 2.0 else 1
-	quit(bad)
+	root.get_node("Settings").quit_game(bad)

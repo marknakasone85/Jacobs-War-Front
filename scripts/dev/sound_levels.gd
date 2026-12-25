@@ -54,7 +54,7 @@ func _process(dt: float) -> void:
 		return
 	_t = GAP
 	if _i >= _list.size():
-		get_tree().quit()
+		Settings.quit_game()
 		return
 	var l: Array = _list[_i]
 	print("LEVEL %d %s %.0f %s" % [_i, l[0], l[1], "mine" if l[2] else "world"])

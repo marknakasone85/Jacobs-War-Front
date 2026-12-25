@@ -229,7 +229,7 @@ func _run() -> void:
 		for r in lost:
 			note("TRAPPED", r["at"], "now %s, from %s" % [str(g.plan_of(r["f"].global_position).snappedf(0.1)), str(g.plan_of(r["from"]).snappedf(0.1))])
 	print("WALLS %d problems, part %s, %d starts, %.0f m run" % [bad.size(), arg("part", "1/1"), tried, walked])
-	quit(mini(bad.size(), 100))
+	root.get_node("Settings").quit_game(mini(bad.size(), 100))
 
 
 ## Whoever falls into deep water, anywhere on the map, is back on dry land a moment later, and can walk home.

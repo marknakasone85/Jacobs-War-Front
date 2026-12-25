@@ -93,4 +93,4 @@ func _run() -> void:
 			im.set_pixel(x, y, col)
 	im.save_png(out)
 	print("ICON saved ", out)
-	quit()
+	root.get_node("Settings").quit_game()

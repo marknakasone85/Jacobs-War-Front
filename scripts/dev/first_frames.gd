@@ -16,4 +16,4 @@ func _run() -> void:
 			root.get_texture().get_image().save_jpg("%s/f_%02d.jpg" % [out, i], 0.8)
 			var g := current_scene
 			print("FRAME %d %d ms view=%s cam=%s" % [i, Time.get_ticks_msec() - t0, str(g.view.visible) if g and g.get("view") else "-", str(g.cam.global_position) if g and g.get("cam") else "-"])
-	quit()
+	root.get_node("Settings").quit_game()

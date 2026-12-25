@@ -53,4 +53,4 @@ func _run() -> void:
 			await physics_frame
 		snap.call("horde_s%02d" % k)
 	print("%s the strike takes them: %d of %d, now %d left" % ["PASS" if sum[0] > 20 else "FAIL", sum[0], before, h.left()])
-	quit()
+	root.get_node("Settings").quit_game()

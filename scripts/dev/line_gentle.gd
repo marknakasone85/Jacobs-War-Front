@@ -125,4 +125,4 @@ func _run() -> void:
 							found.append(f + ": " + t.left(60))
 	ok("no harsh words", found.is_empty(), str(found.slice(0, 6)))
 	print("GENTLE %d failed" % bad)
-	quit(bad)
+	root.get_node("Settings").quit_game(bad)

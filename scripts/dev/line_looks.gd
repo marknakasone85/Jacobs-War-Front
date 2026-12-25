@@ -150,4 +150,4 @@ func _run() -> void:
 	g.hud.map.big = true
 	await wait(0.8)
 	await snap("g_fort_map")
-	quit()
+	root.get_node("Settings").quit_game()

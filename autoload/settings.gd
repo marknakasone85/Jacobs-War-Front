@@ -30,17 +30,52 @@ func _ready() -> void:
 	if has_arg("quality"):
 		quality = clampi(int(arg("quality")), 0, 2)
 	apply_audio()
+	get_tree().auto_accept_quit = false
 	if has_arg("exit-after"):
 		get_tree().create_timer(float(arg("exit-after")), true, false, true).timeout.connect(quit_game)
 
 
-## Quit cleanly: sounds stopped first (sounds still playing at quit show up as leak warnings).
-func quit_game() -> void:
+var _closing := false
+
+
+## Quit cleanly, and really quit. Sounds stop first (they show up as leaks otherwise). Then everything that's still waiting for a
+## worker thread is let through: Godot 4.7.2 never closes if low-priority jobs (shaders, sounds being made) are in the queue when it
+## quits. Its threads fall asleep uncounted and exit_languages_threads() waits for them for ever (worker_thread_pool.cpp,
+## found 2026-12-25; `scripts/dev/quit_check.gd` proves it both ways). Never call get_tree().quit() directly.
+func quit_game(code := 0) -> void:
+	if _closing:
+		return
+	_closing = true
 	var sfx = get_node_or_null("/root/Sfx")
 	if sfx and sfx.has_method("stop_all"):
 		sfx.stop_all()
+	var dark := CanvasLayer.new()
+	dark.layer = 128
+	var r := ColorRect.new()
+	r.color = Color.BLACK
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dark.add_child(r)
+	get_tree().root.add_child.call_deferred(dark)
+	get_tree().root.disable_3d = true          # nothing new to draw: no new shaders
+	for v in get_tree().root.find_children("*", "SubViewport", true, false):
+		(v as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED
 	await get_tree().create_timer(0.12, true, false, true).timeout
-	get_tree().quit()
+	var last := WorkerThreadPool.add_task(func() -> void: pass, false, "the last one")          # first in, first out: when this one is done, the queue is empty
+	var t := Time.get_ticks_msec()
+	var limit := 4000 if args.is_empty() else 60000          # (a test may wait longer: it wants its exit code)
+	while not WorkerThreadPool.is_task_completed(last):
+		if Time.get_ticks_msec() - t > limit:          # whatever it is: nobody should have to look at a window that won't close
+			print("SETTINGS closing the hard way")
+			OS.kill(OS.get_process_id())
+			return
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(last)
+	get_tree().quit(code)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:          # the window's own button, and Cmd+Q
+		quit_game()
 
 
 static func apple_gpu() -> bool:

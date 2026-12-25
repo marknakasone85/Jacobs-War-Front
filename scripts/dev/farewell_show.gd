@@ -44,4 +44,4 @@ func _run() -> void:
 		g.set_process(true)
 		await process_frame
 		print("SHOWN %s" % k)
-	quit()
+	root.get_node("Settings").quit_game()

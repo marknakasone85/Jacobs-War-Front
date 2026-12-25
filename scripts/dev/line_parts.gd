@@ -298,4 +298,4 @@ func _run() -> void:
 	ok("holding E on the wire doesn't start it again and again", me.global_position.distance_to(foot) < 5.0, "%.1f m from the bottom" % me.global_position.distance_to(foot))
 	m._sliders.clear()
 	print("PARTS %d failed" % bad)
-	quit(bad)
+	root.get_node("Settings").quit_game(bad)

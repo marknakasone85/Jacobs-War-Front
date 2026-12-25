@@ -147,7 +147,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed:
 		var k := (ev as InputEventKey).keycode
 		if k == KEY_ESCAPE:
-			get_tree().quit()
+			Settings.quit_game()
 		elif k >= KEY_1 and k <= KEY_9 and k - KEY_1 < view_keys.size():
 			_set_view(_views()[view_keys[k - KEY_1]])
 
@@ -277,7 +277,7 @@ func _shots() -> void:
 		img.save_png(out)
 		print("saved ", out, " at t=%.1f" % t)
 	if _arg("quit-after-shot") != "":
-		get_tree().quit()
+		Settings.quit_game()
 
 
 ## A test building off to the side: how long breaking a panel and starting a collapse take, and whether the mesh's
@@ -602,9 +602,9 @@ func _check() -> void:
 		print(s)
 	if fails.is_empty():
 		print("CHECK OK")
-		get_tree().quit(0)
+		Settings.quit_game(0)
 	else:
 		for f in fails:
 			print("FAIL: ", f)
 		print("CHECK FAILED (%d)" % fails.size())
-		get_tree().quit(1)
+		Settings.quit_game(1)

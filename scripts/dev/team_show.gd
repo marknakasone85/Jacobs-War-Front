@@ -26,7 +26,7 @@ func _run() -> void:
 	var pr: Node = root.get_node("Profile")
 	if not st.has_arg("profile"):
 		print("FAIL needs --profile")
-		quit(1)
+		root.get_node("Settings").quit_game(1)
 		return
 	out = st.arg("looks")
 	var Gear: GDScript = load("res://scripts/line/gear.gd")
@@ -131,4 +131,4 @@ func _run() -> void:
 	ok("and marks them where you look", g.is_marked(far), "over %s" % str(g.plan_of(g.pixel._over).snappedf(0.1)))
 	ok("not twice at once", g.pixel.call_() != "")
 	print("TEAM %d failed" % bad)
-	quit(bad)
+	root.get_node("Settings").quit_game(bad)

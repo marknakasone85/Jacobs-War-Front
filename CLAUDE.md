@@ -143,6 +143,10 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
 - Pictures of all the screens: `scripts/dev/line_looks.gd`. A `Control` whose own corner is off the screen isn't drawn by
   Godot 4.7.2 (the big map's town was missing): use a `Node2D` for things drawn far from their origin.
 - `--line-orders` makes the test player send the fire team about.
+- **Closing: only `Settings.quit_game()`, never `quit()`** (tests too: `root.get_node("Settings").quit_game()`). Godot 4.7.2 never closes when
+  low-priority worker jobs are still queued (shaders being compiled count): proof in `scripts/dev/quit_check.gd` (`--raw` stays open).
+- The end of the story: `finale.gd` (everybody on the landing pad), then `wall_map.play_all()` with `hud._credits()`. Test: `scripts/dev/finale_show.gd`.
+- Keys: 1 pistol, 2 main gun, 3 special (`game.gun_at`), drawn by `gun_icons.gd`; a new gun needs an outline there.
 - Freed objects: write `if not is_instance_valid(x)`, not `x != null and not is_instance_valid(x)` (a freed object counts as
   null in that comparison, so the check is skipped).
 - Results 2026-12-25 (the test player, who never dodges or hides well): Easy ~9-10 min with 0-3 downs, Normal 10-18 min

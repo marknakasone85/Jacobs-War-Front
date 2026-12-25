@@ -44,4 +44,4 @@ func _run() -> void:
 			await process_frame
 			RenderingServer.force_draw(false)
 		root.get_texture().get_image().save_png(out)
-	quit()
+	root.get_node("Settings").quit_game()

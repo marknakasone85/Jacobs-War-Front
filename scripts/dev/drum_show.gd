@@ -28,4 +28,4 @@ func _run() -> void:
 		await physics_frame
 	RenderingServer.force_draw(false)
 	root.get_texture().get_image().save_jpg(out + "/drums.jpg", 0.93)
-	quit()
+	root.get_node("Settings").quit_game()

@@ -441,7 +441,7 @@ func _run() -> void:
 	await wait(0.3)
 	ok("inside: the safe is next", m.step == 7 and str(m.tasks[0][0]) == "Crack the safe", m.title)
 	print("HANDS %d failed" % bad)
-	quit(bad)
+	root.get_node("Settings").quit_game(bad)
 
 
 func _physics_process(_dt: float) -> bool:

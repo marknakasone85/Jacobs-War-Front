@@ -44,7 +44,7 @@ func _ready() -> void:
 	else:
 		push_error("no case " + case_name)
 	_save_all()
-	get_tree().quit()
+	Settings.quit_game()
 
 
 func _notification(what: int) -> void:

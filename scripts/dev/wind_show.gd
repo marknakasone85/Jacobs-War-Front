@@ -44,4 +44,4 @@ func _run() -> void:
 			print("MOVED %.1f%%" % (100.0 * n / (im.get_height() / 6.0 * im.get_width() / 6.0)))
 		last = im
 		im.save_jpg("%s/w%d.jpg" % [st.arg("looks"), i], 0.92)
-	quit()
+	root.get_node("Settings").quit_game()

@@ -20,4 +20,4 @@ func _run() -> void:
 		RenderingServer.force_draw(false)
 		root.get_texture().get_image().save_jpg("%s/ride_%d.jpg" % [out, i], 0.9)
 		i += 1
-	quit()
+	root.get_node("Settings").quit_game()

@@ -305,7 +305,7 @@ func _check() -> void:
 			print("  %-9s %-7s %d triangles" % [cls, camo, Models.triangle_count(m)])
 			m.queue_free()
 	print("done, %d failed" % bad)
-	get_tree().quit(1 if bad else 0)
+	Settings.quit_game(1 if bad else 0)
 
 
 const STILL := {"speed": 0.0, "sprint": false, "crouch": 0.0, "aim": 0.0, "air": false, "look": Vector2.ZERO}

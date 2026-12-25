@@ -124,7 +124,7 @@ func _leave() -> void:
 	if s and s.has_method("quit_game"):
 		s.call("quit_game")
 	else:
-		quit(bad)
+		root.get_node("Settings").quit_game(bad)
 
 
 func _pictures(dir: String) -> void:

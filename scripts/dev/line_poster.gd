@@ -74,6 +74,9 @@ func snap(n: int) -> void:
 
 
 func _run() -> void:
+	create_timer(150.0).timeout.connect(func() -> void:          # never hang: a hidden window nobody sees blocks the next one
+		print("POSTER took too long")
+		root.get_node("Settings").quit_game())
 	while current_scene == null or current_scene.get("me") == null:
 		await process_frame
 	g = current_scene
@@ -178,8 +181,7 @@ func _run() -> void:
 			u.riding = null
 			u.visible = true
 			u.model.visible = true
-			if u.brain:
-				u.brain.set_physics_process(false)
+			u.set_physics_process(false)
 		for k in g.find_children("*", "Node3D", true, false):          # nothing right in front of the lens
 			if k.get_script() and str(k.get_script().resource_path).ends_with("mount.gd") and k.global_position.distance_to(eye) < 5.0:
 				k.visible = false
@@ -204,5 +206,5 @@ func _run() -> void:
 		await film(4.0)
 		print("POSTER eye %s, them %s" % [eye, us.map(func(u): return u.global_position)])
 		await snap(int(only[0]))
-	quit()
+	root.get_node("Settings").quit_game()
 

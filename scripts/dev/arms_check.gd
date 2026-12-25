@@ -76,4 +76,4 @@ func _run() -> void:
 		sum += int(q[1])
 	ok("a level pays", Gear.cash() == had + sum and sum > 700 and sum < 1600, "%d coins: %s" % [sum, str(pay)])
 	print("ARMS %d failed" % bad)
-	quit(0 if bad == 0 else 1)
+	root.get_node("Settings").quit_game(0 if bad == 0 else 1)
