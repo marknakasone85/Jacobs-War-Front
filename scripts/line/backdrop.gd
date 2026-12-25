@@ -34,7 +34,7 @@ func _ready() -> void:
 
 func _find() -> void:
 	_pics.clear()
-	for i in range(1, 9):
+	for i in range(1, 20):
 		if ResourceLoader.exists(DIR % i) and (not i in ROUGH or Version.asked and Settings.blood):
 			_pics.append(load(DIR % i))
 

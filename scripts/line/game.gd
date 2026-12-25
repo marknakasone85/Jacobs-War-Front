@@ -237,6 +237,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
+	hud.fade(1.6)                       # the first frames, before the ground and your hands are where they belong
 	mission = (load(str(level_info["mission"])) as GDScript).new()
 	mission.name = "Mission"
 	add_child(mission)

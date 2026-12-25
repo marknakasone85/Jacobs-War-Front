@@ -166,5 +166,43 @@ func _run() -> void:
 		look(at(96.8, 124.6, 0.75), at(120, 146, 4.6), 54)
 		await film(7.0)
 		await snap(6)
+	if st.has_arg("view"):   # any other level: --line-level=N --only=9 --view=<one of the plan's views> --pet=<kind> [--side=-1]
+		var v: Array = m.plan["views"][st.arg("view")]
+		var eye: Vector3 = at(v[0], v[1], 0.95) if not v.has("abs") else m._pt([v[0], v[1]]) * Vector3(1, 0, 1) + Vector3(0, float(v[2]) - 0.6, 0)
+		var goal: Vector3 = m._pt([v[3], v[4]]) * Vector3(1, 0, 1) + Vector3(0, float(v[5]), 0)
+		var f := Vector3(goal.x - eye.x, 0, goal.z - eye.z).normalized()
+		var r := Vector3(-f.z, 0, f.x) * float(st.arg("side", "1"))
+		var deg := rad_to_deg(atan2(f.x, -f.z))
+		var n := 0
+		for u in us:                       # out of whatever they were riding in
+			u.riding = null
+			u.visible = true
+			u.model.visible = true
+			if u.brain:
+				u.brain.set_physics_process(false)
+		for k in g.find_children("*", "Node3D", true, false):          # nothing right in front of the lens
+			if k.get_script() and str(k.get_script().resource_path).ends_with("mount.gd") and k.global_position.distance_to(eye) < 5.0:
+				k.visible = false
+		for q in [[4.6, 1.5, 4, false], [6.6, 2.9, -10, true], [8.2, 0.7, 14, false], [10.5, 3.6, -4, false], [12.0, 1.9, 8, true]]:
+			var w: Vector3 = g.level.near(eye + f * q[0] + r * q[1]) if g.level.has_method("near") else eye + f * q[0] + r * q[1]
+			var c: Vector2 = Vector2(w.x, w.z)
+			man(us[n], 0, 0, deg + q[2], q[3])
+			us[n].global_position = Vector3(c.x, g.level.ground_at(c.x, c.y) + 0.1, c.y) if not v.has("abs") else w + Vector3(0, 0.1, 0)
+			n += 1
+		if st.has_arg("pet"):
+			var A: GDScript = load("res://scripts/battle/models_animal.gd")
+			for old in g.find_children(st.arg("pet") + "*", "Node3D", true, false):
+				old.visible = false
+			var b: Node3D = A.build(st.arg("pet"), 0)
+			g.add_child(b)
+			var w: Vector3 = eye + f * float(st.arg("petd", "5.6")) - r * float(st.arg("pets", "1.2"))
+			b.global_position = Vector3(w.x, g.level.ground_at(w.x, w.z) if not v.has("abs") else (g.level.near(w) as Vector3).y, w.z)
+			b.rotation.y = -deg_to_rad(deg - 28.0 * float(st.arg("side", "1")))
+			for i in 60:
+				A.animate(b, {"speed": 0.0, "alert": true}, 1.0 / 30.0)
+		look(eye, goal, float(v[6]) * 0.82)
+		await film(4.0)
+		print("POSTER eye %s, them %s" % [eye, us.map(func(u): return u.global_position)])
+		await snap(int(only[0]))
 	quit()
 

@@ -129,8 +129,9 @@ func tip(key: String, text: String, secs: float) -> void:
 	_tips.append([text, secs])
 
 
-func fade() -> void:
-	_fade = 1.0
+## Out of the dark: longer than 1 = it stays black for a moment first.
+func fade(k := 1.0) -> void:
+	_fade = k
 
 
 ## X: what you can choose, and a mark where they'll go.
