@@ -531,7 +531,7 @@ func _come(n: int, from: Vector3, to: Vector3, kits: Array, spread := 3.5) -> vo
 	if _nth >= 0:
 		_nth += 1
 		if _nth > 1:
-			_come_later((_nth - 1) * float({"easy": 20.0, "normal": 16.0, "hard": 12.0}[game.difficulty]), n, from, to, kits)
+			_come_later((_nth - 1) * float({"easy": 16.0, "normal": 12.0, "hard": 9.0}[game.difficulty]), n, from, to, kits)
 			return
 	n = _some(n)
 	for i in n:

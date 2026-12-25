@@ -22,6 +22,8 @@ func _set_up() -> void:
 		game.shots.add_drum(d)
 	for c in level.spots.get("crates", []):
 		_ammo_box(c)
+	for p in plan.get("mounts", []):
+		add_mount("hmg", _pt(p.slice(0, 2)), float(p[2]), 1.3)
 	var i := 0
 	for b in plan.get("builds", []):       # [x, y, compass degrees, "bags" / "gun" / "wire"]
 		_builds.append({"id": "build%d" % i, "pos": _pt((b as Array).slice(0, 2)), "yaw": float(b[2]), "kind": str(b[3]), "done": false})
@@ -252,10 +254,11 @@ func _goodbye_bridge(me: Vector3) -> void:
 			counter = ""
 			game.hud.banner(title, hint)
 	elif _phase == 1:
-		progress = clampf(_t / 11.0, 0.0, 1.0)
+		progress = clampf(_t / 13.5, 0.0, 1.0)          # all three trucks are on it by then
 		progress_text = "The column is on the bridge"
-		if _t > 11.0:
+		if _t > 13.5:
 			_phase = 2
+			_t = 0.0
 			progress = -1.0
 			title = "NOW! Press B!"
 			hint = ""
@@ -271,14 +274,19 @@ func _b_key() -> bool:
 		return true
 	if step != 6 or _phase != 2:
 		return false
+	var late := _still_on_it()
+	if late != "" and _t < 14.0:           # nobody of ours goes down with it (after that the place puts them on the bank)
+		game.hud.note("Not yet! %s still on the bridge" % late)
+		return true
 	_phase = 3
 	_t = 0.0
 	_down = true
 	game.shots.set_off(game.me)
 	if level.has_method("fell"):
 		level.fell("bridge")
-	var a := _spot("west")
-	var b := _spot("east")
+	var ends: Array = level.spots.get("bridge_ends", [_spot("west"), _spot("east")])
+	var a: Vector3 = ends[0]
+	var b: Vector3 = ends[1]
 	for i in 12:
 		_later.append([0.15 + i * 0.22, a.lerp(b, (i + 0.5) / 12.0) + Vector3(randf_range(-2, 2), 1.0, randf_range(-2, 2))])
 	for u in game.foes():
@@ -288,6 +296,19 @@ func _b_key() -> bool:
 	say("heavy", "That's the best thing I've ever seen, and I've seen a gorilla sit in a general's chair.", "f4")
 	say("hq", "Nobody crosses today. Come home, all call signs.", "f5")
 	return true
+
+
+func _still_on_it() -> String:
+	if not level.has_method("on_bridge"):
+		return ""
+	if level.on_bridge(game.me.global_position):
+		return "You're"
+	for u in game.squad():
+		if level.on_bridge(u.global_position):
+			return "%s is" % u.call_sign
+	if is_instance_valid(animal) and level.on_bridge(animal.global_position):
+		return "%s is" % animal_name
+	return ""
 
 
 # ---- Lotus

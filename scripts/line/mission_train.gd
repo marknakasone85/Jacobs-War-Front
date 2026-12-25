@@ -61,7 +61,7 @@ func _ride() -> void:
 		"each": func(_dt: float, _k: float) -> void:
 			if game.fx:
 				for sx in [-1.0, 1.0]:
-					game.fx._puff(_sledge.to_global(Vector3(sx * 0.6, 0.1, 2.3)), Vector3(sx * 1.2, 1.4, 0), Color(0.95, 0.97, 1.0, 0.6), 0.25, 1.3, 0.9, 0.5, 1.8, 0.0, 1.0)}], 20.0, func() -> void: put_us(_by(_spot("village")), 0.0))
+					game.fx._puff(_sledge.to_global(Vector3(sx * 0.6, 0.1, 2.3)), Vector3(sx * 1.2, 1.4, 0), Color(0.95, 0.97, 1.0, 0.6), 0.25, 1.3, 0.9, 0.5, 1.8, 0.0, 1.0)}], 20.0, func() -> void: put_us(_by(_spot("village")), -PI / 2))          # the street runs east
 	game.weather.start("snow", 0.35, Vector3(3, 0, 1))
 	say("hq", "All call signs, Home Plate. The Admiral's train comes through that valley in ten minutes. It doesn't stop for anybody.", "r1")
 	say("heavy", "Who's steering?", "r2")
@@ -202,7 +202,9 @@ func _train_is_here() -> void:
 		level.train_in()
 	game.bank.play("weather/siren", _spot("platform"), -4.0, 1.8)
 	game.hud.banner(title, hint)
-	game.uses.append({"id": "board_train", "pos": _spot("board"), "r": 4.5, "text": "Hold E: jump on", "secs": 0.5, "mark": "Last wagon", "job": "hold E there"})
+	get_tree().create_timer(8.0).timeout.connect(func() -> void:          # when it stands still, not before
+		if step == 3 and not done:
+			game.uses.append({"id": "board_train", "pos": _spot("board"), "r": 4.5, "text": "Hold E: jump on", "secs": 0.5, "mark": "Last wagon", "job": "hold E there"}))
 
 
 # ---- 4: the wagons
@@ -381,6 +383,11 @@ func _brake_step(me: Vector3) -> void:
 				_phase = 2
 				_t = 0.0
 				_on = false
+				if is_instance_valid(_admiral):
+					_admiral.board(_bird, Vector3(0, 0.45, 0.9))
+				if is_instance_valid(animal):          # he was quicker than anybody
+					animal.visible = false
+					say("medic", "%s is in the helicopter already. In my seat." % animal_name, "momo_seat")
 				charges = true
 				title = "Press B!"
 				hint = ""
