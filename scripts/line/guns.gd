@@ -6,25 +6,25 @@ extends RefCounted
 ## snd = recording; third = the gun the soldier model holds; pellets, bolt, belt, projectile where they apply.
 const GUNS := {
 	"rifle": {"name": "Assault Rifle", "dmg": 36.0, "far": 0.75, "rpm": 680.0, "auto": true, "mag": 30, "spare": 7, "reload": 2.3,
-		"hip": 2.4, "aim": 0.18, "kick": [0.62, 0.32], "loud": 90.0, "snd": "rifle", "third": "rifle",
+		"hip": 2.4, "aim": 0.18, "kick": [0.62, 0.32], "loud": 46.0, "snd": "rifle", "third": "rifle",
 		"how": "Good at any distance. Short bursts hit more than long ones."},
 	"smg": {"name": "Submachine Gun", "dmg": 25.0, "far": 0.4, "rpm": 850.0, "auto": true, "mag": 32, "spare": 7, "reload": 2.0,
-		"hip": 1.9, "aim": 0.45, "kick": [0.42, 0.34], "loud": 70.0, "snd": "smg", "third": "smg",
+		"hip": 1.9, "aim": 0.45, "kick": [0.42, 0.34], "loud": 38.0, "snd": "smg", "third": "smg",
 		"how": "Fast and light. Best inside houses and round corners."},
 	"mg": {"name": "Machine Gun", "dmg": 38.0, "far": 0.8, "rpm": 620.0, "auto": true, "mag": 100, "spare": 3, "reload": 5.2,
-		"hip": 3.6, "aim": 0.4, "kick": [0.55, 0.45], "loud": 110.0, "snd": "mg", "third": "lmg",
+		"hip": 3.6, "aim": 0.4, "kick": [0.55, 0.45], "loud": 55.0, "snd": "mg", "third": "lmg",
 		"how": "100 bullets. Crouch or stay still and it shoots much straighter. It makes enemies keep their heads down."},
 	"sniper": {"name": "Sniper Rifle", "dmg": 135.0, "far": 1.0, "rpm": 45.0, "auto": false, "mag": 5, "spare": 7, "reload": 3.0,
-		"hip": 5.0, "aim": 0.02, "kick": [2.6, 0.5], "loud": 120.0, "snd": "sniper", "third": "sniper",
+		"hip": 5.0, "aim": 0.02, "kick": [2.6, 0.5], "loud": 58.0, "snd": "sniper", "third": "sniper",
 		"how": "One bullet, one enemy. Press Q for the scope and wait until it's steady."},
 	"shotgun": {"name": "Shotgun", "dmg": 17.0, "far": 0.1, "rpm": 72.0, "auto": false, "mag": 7, "spare": 5, "reload": 3.4,
-		"hip": 3.2, "aim": 2.4, "kick": [2.4, 0.7], "pellets": 9, "loud": 95.0, "snd": "shotgun", "third": "carbine",
+		"hip": 3.2, "aim": 2.4, "kick": [2.4, 0.7], "pellets": 9, "loud": 48.0, "snd": "shotgun", "third": "carbine",
 		"how": "Terrifying in a small room, useless down a street."},
 	"pistol": {"name": "Pistol", "dmg": 30.0, "far": 0.45, "rpm": 320.0, "auto": false, "mag": 15, "spare": 4, "reload": 1.5,
-		"hip": 1.6, "aim": 0.35, "kick": [1.0, 0.4], "loud": 65.0, "snd": "pistol", "third": "smg",
+		"hip": 1.6, "aim": 0.35, "kick": [1.0, 0.4], "loud": 32.0, "snd": "pistol", "third": "smg",
 		"how": "Quicker to pull out than reloading."},
 	"launcher": {"name": "Rocket Launcher", "dmg": 260.0, "far": 1.0, "rpm": 40.0, "auto": false, "mag": 1, "spare": 4, "reload": 3.2,
-		"hip": 2.0, "aim": 0.2, "kick": [3.0, 0.8], "projectile": "rocket", "blast": 5.5, "loud": 140.0, "snd": "", "third": "at_rocket",
+		"hip": 2.0, "aim": 0.2, "kick": [3.0, 0.8], "projectile": "rocket", "blast": 5.5, "loud": 65.0, "snd": "", "third": "at_rocket",
 		"how": "Blows holes in walls, and people behind them. Stand well back from what you hit."},
 }
 const GRENADE := {"dmg": 190.0, "blast": 6.5, "fuse": 3.2, "speed": 17.0}
@@ -62,9 +62,9 @@ const REVIVE := 3.4              # holding E this long gets somebody back up (a 
 ## hurt = how much of an enemy's damage people take; aim = enemies' aiming error (x); react = seconds before they shoot;
 ## heal = seconds without a hit before your health comes back; squad = damage your squad takes.
 const LEVELS := {
-	"easy": {"hurt": 0.32, "aim": 2.1, "react": 1.15, "heal": 3.5, "squad": 0.35},
-	"normal": {"hurt": 0.5, "aim": 1.45, "react": 0.8, "heal": 5.0, "squad": 0.5},
-	"hard": {"hurt": 0.8, "aim": 1.0, "react": 0.5, "heal": 7.0, "squad": 0.7},
+	"easy": {"hurt": 0.32, "aim": 2.1, "react": 1.15, "heal": 3.5, "squad": 0.16},
+	"normal": {"hurt": 0.5, "aim": 1.45, "react": 0.8, "heal": 5.0, "squad": 0.26},
+	"hard": {"hurt": 0.8, "aim": 1.0, "react": 0.5, "heal": 7.0, "squad": 0.45},
 }
 
 const CALL_SIGNS := ["Smokey", "Death Stalker", "Iron Duck", "Night Owl", "Thunder Toad", "Red Badger", "Sandman", "Ghost Pepper",

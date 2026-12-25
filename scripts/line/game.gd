@@ -68,6 +68,7 @@ var _shot_n := 0
 var _down_cam := 0.0
 var _auto_brain = null
 var _seen_shots := 0
+var _paths_left := 2
 
 
 func _ready() -> void:
@@ -293,15 +294,28 @@ func flank_point(u: Node, about: Vector3, side: float) -> Vector3:
 	from.y = 0.0
 	if from.length() < 1.0:
 		return Vector3.INF
-	for tries in 4:
-		var a := deg_to_rad(randf_range(65.0, 125.0)) * (side if tries < 2 else -side)
+	for tries in 2:
+		var a := deg_to_rad(randf_range(65.0, 125.0)) * (side if tries < 1 else -side)
 		var p := about + from.normalized().rotated(Vector3.UP, a) * randf_range(9.0, 16.0)
 		p.y = level.ground_at(p.x, p.z)
-		var path: PackedVector3Array = level.path(u.global_position, p)
+		if level.has_method("near"):
+			p = level.near(p)
+		var got = find_path(u.global_position, p)
+		if got == null:
+			return Vector3.INF
+		var path: PackedVector3Array = got
 		if path.size() > 1 and path[-1].distance_to(p) < 3.0:
 			calls.on_flank(u, p)
 			return path[-1]
 	return Vector3.INF
+
+
+## A path costs a few milliseconds, so only two are looked for in one step. null = ask again in a moment.
+func find_path(from: Vector3, to: Vector3) -> Variant:
+	if _paths_left <= 0:
+		return null
+	_paths_left -= 1
+	return level.path(from, to)
 
 
 static func _cell(p: Vector3) -> Vector2i:
@@ -710,6 +724,7 @@ func _auto_step(dt: float) -> void:
 # ---------------------------------------------------------------- every step
 func _physics_process(dt: float) -> void:
 	clock += dt
+	_paths_left = 2
 	_heat = maxf(0.0, _heat - dt * 0.11)
 	if me:
 		_controls(dt)

@@ -285,7 +285,7 @@ func explode(p: Vector3, dmg: float, r: float, who: Node, team: int, big := fals
 		game.fx.explosion(p, n, clampf(r * r / 14.0, 1.6, 9.0) * (1.4 if big else 1.0), "he", "concrete")
 	game.bank.play("boom/cannon" if r > 7.5 or big else "boom/bang", p, 4.0 if big else 0.0, 0.8 if big else 0.95)
 	game.bank.play("boom/distant", p, -2.0, 0.7)
-	game.noise(p, 130.0, who)
+	game.noise(p, 60.0, who)
 	game.shake(p, r)
 	var broke: int = game.level.blast(p, r * 0.62, dmg)
 	if broke > 0:

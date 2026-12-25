@@ -430,9 +430,12 @@ func _go(where: Vector3, fast: bool) -> void:
 		return
 	if game.clock - _path_t < 0.35:
 		return
+	var got = game.find_path(me.global_position, where)
+	if got == null:
+		return
 	_path_to = where
 	_path_t = game.clock
-	_path = game.level.path(me.global_position, where)
+	_path = got
 	_pi = 0
 	while _pi < _path.size() - 1 and _flat(_path[_pi] - me.global_position).length() < 0.5:
 		_pi += 1

@@ -217,7 +217,8 @@ func _land() -> void:
 	var i := 0
 	for u in _seats:
 		u.set_physics_process(true)
-		u.global_position = at(17.0 + i * 2.2, 47.0 + (i % 2) * 2.0) + Vector3(0, 0.15, 0)
+		var p := at(17.0 + i * 2.2, 47.0 + (i % 2) * 2.0)
+		u.global_position = (level.near(p) if level.has_method("near") else p) + Vector3(0, 0.15, 0)
 		u.velocity = Vector3.ZERO
 		i += 1
 	_seats.clear()
@@ -226,6 +227,8 @@ func _land() -> void:
 
 # ---------------------------------------------------------------- enemies
 func _put(kit: String, mode: String, p: Vector3, look := Vector3.ZERO) -> Node:
+	if mode != "post" and level.has_method("near"):
+		p = level.near(p)
 	var yaw := atan2(-look.x, -look.z) if look.length() > 0.1 else randf() * TAU
 	var f: Node = game.add_fighter(0, kit, "", p, yaw)
 	var b = game.add_brain(f, mode)
@@ -238,9 +241,10 @@ func _put(kit: String, mode: String, p: Vector3, look := Vector3.ZERO) -> Node:
 ## `n` of a building's windows (or roof): the ones that look most towards `face`.
 func _posts(place: String, n: int, face: Vector3, kits: Array, kind := "") -> void:
 	var list: Array = level.posts.filter(func(q): return str(q["place"]) == place and (kind == "" or str(q["kind"]) == kind) and not _said.has(q["pos"]))
-	list.sort_custom(func(a, b): return _worth(a, face) > _worth(b, face))
-	for i in mini(n, list.size()):
-		var q: Dictionary = list[i]
+	var ranked := list.map(func(q): return [_worth(q, face), q])
+	ranked.sort_custom(func(a, b): return float(a[0]) > float(b[0]))
+	for i in mini(n, ranked.size()):
+		var q: Dictionary = ranked[i][1]
 		_said[q["pos"]] = true
 		_put(str(kits[i % kits.size()]), "post", q["pos"], q["look"])
 	if list.size() < n:
@@ -681,6 +685,8 @@ func on_blast(p: Vector3, r: float, who: Node) -> void:
 		return
 	if _radar_up and p.distance_to(_radar()) < r:
 		_radar_up = false
+		if level.has_method("wreck"):
+			level.wreck("radar")
 		game.uses = game.uses.filter(func(u): return u["id"] != "radar")
 		if game.fx:
 			game.fx.wreck_fire(_radar(), 2.0, 60.0)
@@ -689,6 +695,8 @@ func on_blast(p: Vector3, r: float, who: Node) -> void:
 		var g: Array = plan["fort"]["guns"][i]
 		if _guns_up[i] and p.distance_to(at(float(g[0]), float(g[1]))) < r + 1.5:
 			_guns_up[i] = false
+			if level.has_method("wreck"):
+				level.wreck("gun", i)
 			if game.fx:
 				game.fx.wreck_fire(at(float(g[0]), float(g[1])), 1.6, 60.0)
 	if not _guns_up.has(true) and not _said.has("o3"):

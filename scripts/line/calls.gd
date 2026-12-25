@@ -143,7 +143,7 @@ func dir_word(p: Vector3) -> String:
 func where(p: Vector3) -> String:
 	var n: String = game.level.place_name(p)
 	if n == "":
-		return ""
+		return _beside(p)
 	var f: int = game.level.floor_of(p)
 	var the := "" if n.ends_with("Street") or n.ends_with("Lane") or n.ends_with("Road") or n.begins_with("the ") else "the "
 	if f < 0:
@@ -157,6 +157,22 @@ func where(p: Vector3) -> String:
 	if floors == 1 or f == 0:
 		return the + n
 	return "%s%s, %s" % [the, n, "top floor" if f == floors - 1 else "upstairs"]
+
+
+## In a yard or on a path: "by the Bakery".
+func _beside(p: Vector3) -> String:
+	var best := ""
+	var bd := 13.0
+	for pl in game.level.places:
+		if str(pl["kind"]) != "building":
+			continue
+		var b: AABB = pl["box"]
+		var q := p.clamp(b.position, b.end)
+		var d := Vector2(p.x - q.x, p.z - q.z).length()
+		if d < bd:
+			bd = d
+			best = str(pl["name"])
+	return "by the " + best if best != "" else ""
 
 
 func far_word(p: Vector3) -> String:

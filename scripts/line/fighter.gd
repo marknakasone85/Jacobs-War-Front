@@ -75,7 +75,7 @@ func setup(g: Node, id: int, tm: int, kit_name: String, sign_name: String) -> vo
 	for w in kit["guns"]:
 		guns.append(G.state(str(w)))
 	collision_layer = 4
-	collision_mask = 1
+	collision_mask = 1 | 256            # the world, and the town's invisible edges (level.gd BARRIER)
 	floor_max_angle = deg_to_rad(47.0)
 	floor_snap_length = 0.35
 	safe_margin = 0.02
