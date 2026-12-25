@@ -4,7 +4,8 @@ extends "res://scripts/line/place_base.gd"
 ## rooms and tunnels inside the mountain (place_avalanche_room.gd: to the rest of the game they're houses with one floor),
 ## props (place_avalanche_props.gd), materials (place_avalanche_look.gd) and light (light_avalanche.gd).
 ##   open_gate("tunnel_door")       the steel door in the rock flies open; path() goes through it from then on
-##   wreck("dish")                  the radar dish falls over towards the south and stays lying there
+##   wreck("dish")                  the radar dish falls over towards the south (2.6 s) and stays lying there: looks only, people
+##                                  can walk through it (the walking map doesn't know it fell)
 ##   props: tunnel_door, dish (Node3D with "Tip/Head", which turns)
 ##   Cabins: the points of cabin_way and cabin_out are where the middle of a cabin's FLOOR goes; the cable is 5 m above.
 ## After changing its shape in code raise nav_version() and run
@@ -18,14 +19,12 @@ const Room := preload("res://scripts/line/place_avalanche_room.gd")
 const Snow := preload("res://scripts/line/place_avalanche_look.gd")
 const Trees := preload("res://scripts/battle/props_trees.gd")
 
-const UNDER := 1 << 10                  # what's inside the mountain is drawn on this layer: the sun leaves it alone
 
 var _rooms: Array = []                  # Room objects (they're in _houses too, after the real houses)
 var _room_of := {}                      # node name -> Room
 var _head: Node3D
 var _door: Node3D
 var _for_nav := false
-var _fallen: StaticBody3D
 
 
 func nav_version() -> int:
@@ -131,7 +130,7 @@ func _true_height(p: Vector3) -> Vector3:
 	var r := _room_at(p + Vector3(0, 0.3, 0))
 	if r and not r.row.get("shaft", false):
 		return Vector3(p.x, r.z0, p.z) if absf(p.y - r.z0) < 0.3 else p
-	return super._true_height(p)
+	return super._true_height(p + Vector3(0.011, 0.0, 0.007))       # (never exactly on an edge of the snow's triangles: a ray slips through)
 
 
 # ================================================================ meshes and materials
@@ -144,7 +143,6 @@ func _add_mesh(parent: Node3D, nm: String, geo: Kit.Geo, mat: Material, far: flo
 	if r:
 		if kind in ["Inside", "Things"]:
 			mi.material_override = Snow.rock(Room.lamp_colour(str(r.row.get("light", "white"))))
-			mi.layers = UNDER
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif kind == "Glass":
 			mi.material_override = Snow.panes(false)
@@ -181,8 +179,14 @@ func _own_nodes() -> void:
 	props["dish"] = ds
 	_head = ds.get_node("Tip/Head")
 	var body := Kit.Sol.new()
-	_dish_solids(body, Vector3.ZERO)
+	_dish_solids(body, Vector3.ZERO, true, false)
 	Kit.bodies(body, ds, 1, {})
+	var legs := Node3D.new()                                       # (gone once it has fallen)
+	legs.name = "Standing"
+	ds.add_child(legs)
+	body = Kit.Sol.new()
+	_dish_solids(body, Vector3.ZERO, false, true)
+	Kit.bodies(body, legs, 1, {})
 	for mi: MeshInstance3D in ds.find_children("*", "MeshInstance3D", true, false):
 		stats["tris"] = int(stats["tris"]) + (mi.mesh as ArrayMesh).surface_get_array_index_len(0) / 3
 	# the door in the rock
@@ -216,16 +220,18 @@ func _own_nodes() -> void:
 			pr.ambient_color_energy = 0.42
 			pr.intensity = 0.25
 			pr.max_distance = 30.0
-			pr.cull_mask = UNDER
 			pr.update_mode = ReflectionProbe.UPDATE_ONCE
 
 
-func _dish_solids(s: Kit.Sol, at_: Vector3) -> void:
+func _dish_solids(s: Kit.Sol, at_: Vector3, feet: bool, legs: bool) -> void:
 	for e: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		var c := at_ + Vector3(e.x * 3.6, 0, e.y * 3.6)
-		s.cbox(c + Vector3(0, 0.1, 0), Vector3(1.5, 0.9, 1.5), 0.0, "concrete")
-		s.cbox(c + Vector3(-e.x * 0.12, 1.6, -e.y * 0.12), Vector3(0.75, 2.4, 0.75), 0.0, "metal")
-	s.cbox(at_ + Vector3(0, 1.2, -0.9), Vector3(2.2, 2.4, 1.4), 0.0, "metal")
+		if feet:
+			s.cbox(c + Vector3(0, 0.1, 0), Vector3(1.5, 0.9, 1.5), 0.0, "concrete")
+		if legs:
+			s.cbox(c + Vector3(-e.x * 0.12, 1.6, -e.y * 0.12), Vector3(0.75, 2.4, 0.75), 0.0, "metal")
+	if legs:
+		s.cbox(at_ + Vector3(0, 1.2, -0.9), Vector3(2.2, 2.4, 1.4), 0.0, "metal")
 
 
 # ================================================================ the walking map
@@ -283,9 +289,24 @@ func _bake() -> NavigationMesh:
 
 func _own_solids(src: NavigationMeshSourceGeometryData3D) -> void:
 	var s := Kit.Sol.new()
-	_dish_solids(s, place_of(plan["dish"]))
+	_dish_solids(s, place_of(plan["dish"]), true, true)
 	var way: Array = plan["inside"]["doors"][0]
 	s.cbox(_g.W(float(way[2]), 173.6, 43.3), Vector3(float(way[3]) + 0.4, 2.8, 0.3), 0.0, "metal")
+	for h: House in _houses:                                       # paths keep a hand's breadth more away from the outside of the houses
+		if h is Room:
+			continue
+		for side: String in ["S", "N", "W", "E"]:
+			var f := h._frame(side)
+			var n: int = h.nu if side in ["S", "N"] else h.nv
+			var bl: float = h.bw if side in ["S", "N"] else h.bh
+			for i in n:
+				var door := false
+				for k in h.floors:
+					door = door or str(h._opening(k, side, i).get("kind", "")) in ["door", "wide", "gate", "balcony"]
+				if not door:
+					var a := House.fp(f, i * bl - (0.09 if i == 0 else 0.0), -4.0, -0.09)
+					var b := House.fp(f, (i + 1) * bl + (0.09 if i == n - 1 else 0.0), h.floors * h.fh - 1.2, 0.05)
+					s.cbox((a + b) * 0.5, (b - a).abs(), 0.0, "stone")
 	src.add_faces(s.nav_faces(), Transform3D.IDENTITY)
 	var fill := PackedVector3Array()                               # a steep zigzag over every room and way: nobody stands up there
 	for r: Room in _rooms:
@@ -396,18 +417,23 @@ func open_gate(which: String) -> void:
 func wreck(what: String, _i: int = 0) -> void:
 	if what != "dish" or _head == null:
 		return
+	var head := _head
 	_head = null
 	var ds: Node3D = props["dish"]
+	ds.get_node("Standing").free()
 	var tip: Node3D = ds.get_node("Tip")
 	var to := Vector3(deg_to_rad(97.0), 0.0, 0.05)
+	var face := roundf(head.rotation.y / TAU) * TAU                # it swings round while it falls and ends up on its back
 	if is_inside_tree() and DisplayServer.get_name() != "headless":
 		var tw := create_tween()
 		tw.tween_property(tip, "rotation", Vector3(0.10, 0.0, 0.01), 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		tw.tween_property(tip, "rotation", to, 1.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		tw.tween_property(tip, "rotation", to - Vector3(0.05, 0, 0), 0.16)
 		tw.tween_property(tip, "rotation", to, 0.22)
+		create_tween().tween_property(head, "rotation:y", face, 2.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	else:
 		tip.rotation = to
+		head.rotation.y = face
 
 
 # ================================================================ the map (M)

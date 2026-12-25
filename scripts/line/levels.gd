@@ -39,6 +39,8 @@ static func row(n: int) -> Dictionary:
 	for k in [["plan", "res://design/%s.json"], ["place", "res://scripts/line/place_%s.gd"], ["mission", "res://scripts/line/mission_%s.gd"]]:
 		if not r.has(k[0]):
 			r[k[0]] = str(k[1]) % id
+	if not r.has("cloth"):                      # what our squad wears there
+		r["cloth"] = {"rooftops": "woodland", "avalanche": "winter", "gorilla": "jungle", "jungle": "jungle", "bridge": "jungle", "train": "winter", "lightsout": "winter"}.get(id, "desert")
 	if not r.has("biome"):
 		r["biome"] = {"avalanche": "snow", "train": "snow", "lightsout": "snow", "canyon": "desert", "airfield": "savanna", "bigdig": "desert"}.get(id, "island")
 	return r

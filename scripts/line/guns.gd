@@ -21,7 +21,7 @@ const GUNS := {
 		"hip": 3.2, "aim": 2.4, "kick": [2.4, 0.7], "pellets": 9, "loud": 48.0, "snd": "shotgun", "third": "carbine",
 		"how": "Terrifying in a small room, useless down a street."},
 	"pistol": {"name": "Pistol", "dmg": 30.0, "far": 0.45, "rpm": 320.0, "auto": false, "mag": 15, "spare": 4, "reload": 1.5,
-		"hip": 1.6, "aim": 0.35, "kick": [1.0, 0.4], "loud": 32.0, "snd": "pistol", "third": "smg",
+		"hip": 1.6, "aim": 0.35, "kick": [1.0, 0.4], "loud": 32.0, "snd": "pistol", "third": "pistol",
 		"how": "Quicker to pull out than reloading."},
 	"hmg": {"name": "Heavy Machine Gun", "dmg": 62.0, "far": 0.9, "rpm": 520.0, "auto": true, "mag": 999, "spare": 0, "reload": 1.0,
 		"hip": 0.5, "aim": 0.35, "kick": [0.3, 0.3], "loud": 60.0, "snd": "mg", "third": "lmg", "how": "Never empty, but it gets hot: short bursts."},

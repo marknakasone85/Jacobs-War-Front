@@ -171,14 +171,15 @@ static func head(b, d: Dictionary, covered := true, ears := true) -> Face:
 	var f := Face.new(d)
 	b.rigid(R.NECK)
 	b.xf = Transform3D(Basis.IDENTITY, UP)
-	_skin(b, f)
+	_skin(b, f, covered)
 	for sx: float in [-1.0, 1.0]:
 		_eye(b, f, sx)
 		_brow(b, f, sx)
 		if ears:
 			_ear(b, f, sx)
 	_lips(b, f)
-	_hair(b, f, covered)
+	if str(d["cut"]) != "bald":
+		_hair(b, f, covered)
 	if float(d["beard"]) > 0.8:
 		_beard(b, f)
 	if float(d["mo"]) > 0.0:
@@ -199,7 +200,7 @@ static func _ear(b, f: Face, sx: float) -> void:
 			var z := 0.006 + (p.x - 0.006) * float(q[0])
 			var y := 0.114 + (p.y - 0.004) * float(q[0])
 			var on := f.at(0.25, y)
-			r.append(Vector3(sx * (absf(on.x) - 0.002 + float(q[1]) + maxf(z - 0.004, 0.0) * 0.36), y, z + 0.004))
+			r.append(Vector3(sx * (absf(on.x) - 0.0075 + float(q[1]) + maxf(z - 0.004, 0.0) * 0.30), y, z + 0.004))
 		rows.append(r)
 	b.paint = func(_p: Vector3, i: int, _j: int) -> void:
 		b.ao = [0.8, 1.0, 1.0, 0.75, 0.55, 0.5][i]
@@ -291,13 +292,145 @@ static func _moustache(b, f: Face) -> void:
 		for i in 13:
 			var t := i / 6.0 - 1.0
 			var a := absf(t)
-			var y0 := 0.0675 - 0.0065 * a * a
-			var y1 := 0.0790 - 0.0095 * pow(a, 1.6)
-			var q := f.front(t * 0.0290, lerpf(y0, y1, k / 4.0))
-			q.z -= ([-0.0003, 0.0048, 0.0060, 0.0042, -0.0004][k] as float) * (1.0 - pow(a, 3.0))
+			var big: float = f.d["mo"]
+			var y0 := 0.0675 - (0.0065 + 0.0050 * (big - 1.0)) * a * a
+			var y1 := 0.0790 - 0.0095 * pow(a, 1.6) + 0.004 * (big - 1.0) * a
+			var q := f.front(t * 0.0290 * lerpf(1.0, big, 0.55), lerpf(y0, y1, k / 4.0))
+			q.z -= ([-0.0003, 0.0048, 0.0060, 0.0042, -0.0004][k] as float) * (1.0 - pow(a, 3.0)) * big
 			r.append(q)
 		rows.append(r)
 	b.grid(rows, false, Vector3.FORWARD)
+
+
+## The two villains with faces, as on the wall map (wall_map.gd). brows: [the person's left, right].
+const MARSHAL := {"name": "marshal", "skin": Color(0.68, 0.46, 0.33), "hair": Color(0.085, 0.065, 0.055), "iris": Color(0.2, 0.12, 0.07), "w": 1.10, "jaw": 1.12, "chin": -0.1, "nose": 1.20, "nw": 1.25, "lips": 0.9, "brow": 1.3, "age": 0.7, "f": false, "cut": "short", "beard": 0.25, "mo": 1.65, "smile": -0.4, "tall": 0.985, "body": "b"}
+const BOSS := {"name": "boss", "skin": Color(0.80, 0.64, 0.56), "hair": Color(0.10, 0.10, 0.105), "iris": Color(0.42, 0.46, 0.50), "w": 0.90, "jaw": 0.86, "chin": 1.05, "nose": 1.12, "nw": 0.82, "lips": 0.55, "brow": 1.0, "age": 1.0, "f": false, "cut": "bald", "beard": 0.0, "mo": 0.0, "smile": -0.35, "lids": 0.78, "tall": 1.045, "body": "s",
+	"brows": [Color(0.07, 0.065, 0.065), Color(0.93, 0.93, 0.92)]}
+
+
+const FALCONER := {"name": "falconer", "skin": Color(0.74, 0.54, 0.42), "hair": Color(0.30, 0.20, 0.12), "iris": Color(0.36, 0.30, 0.14), "w": 0.94, "jaw": 0.93, "chin": 0.3, "nose": 1.32, "nw": 0.88, "lips": 0.7, "brow": 1.2, "age": 0.6, "f": false, "cut": "short", "beard": 0.3, "mo": 0.0, "smile": -0.2, "tall": 1.02, "body": "s"}
+const COLONEL := {"name": "colonel", "skin": Color(0.70, 0.50, 0.36), "hair": Color(0.56, 0.54, 0.51), "iris": Color(0.22, 0.14, 0.08), "w": 1.06, "jaw": 1.04, "chin": 0.2, "nose": 1.18, "nw": 1.15, "lips": 0.9, "brow": 1.4, "age": 1.0, "f": false, "cut": "short", "beard": 1.0, "mo": 1.25, "smile": 0.0, "tall": 0.97, "body": "b"}
+
+
+## A leather flying helmet, its flaps down over the ears and buckled under the chin, goggles pushed up.
+static func flying_helmet(b, f: Face) -> void:
+	var d := Dome.new([[0.0, 0.186], [0.10, 0.180], [0.155, 0.150], [0.185, 0.085], [0.22, 0.060], [0.30, 0.062], [0.36, 0.055], [0.5, 0.050]])
+	d.a = 0.0865
+	d.f = 0.1005
+	d.k = 0.1090
+	d.h = 0.1130
+	d.flare = 0.001
+	_shell(b, d, M.LEATHER, Color(0.17, 0.095, 0.050), 0.6, 0.5, 32, 0.005)
+	b.rigid(R.NECK)
+	b.mat(M.LEATHER, Color(0.17, 0.095, 0.050), 0.6, 0.2)
+	b.lods([4, 2], [])
+	for s: float in [-1.0, 1.0]:
+		var pts := PackedVector3Array()
+		var ups := PackedVector3Array()
+		for q: Vector2 in [Vector2(0.200, 0.074), Vector2(0.150, 0.046), Vector2(0.090, 0.030), Vector2(0.040, 0.0235), Vector2(-0.006, 0.0225)]:
+			var p := f.at(0.5 - s * q.x, q.y)
+			var o := Vector3(p.x, 0.0, p.z).normalized()
+			pts.append(p + o * 0.004 + UP)
+			ups.append(o)
+		b.strap(pts, ups, 0.019, 0.0026)
+	goggles(b, d, Color(0.10, 0.065, 0.04))
+
+
+## A wide straw hat.
+static func straw_hat(b) -> void:
+	b.rigid(R.NECK)
+	var straw := Color(0.72, 0.60, 0.36)
+	b.mat(M.WEB, straw, 0.95, 0.15)
+	b.lods([2, 2], [4, 3])
+	var rows := []
+	for q: Array in [[0.0, 0.270, 0.0], [0.045, 0.271, 0.0], [0.068, 0.265, 0.0], [0.078, 0.240, 0.0], [0.084, 0.200, 0.0], [0.090, 0.184, 0.0], [0.115, 0.178, 0.3], [0.160, 0.172, 0.7], [0.202, 0.168, 1.0], [0.205, 0.164, 1.0], [0.160, 0.167, 0.7], [0.100, 0.173, 0.2], [0.082, 0.178, 0.0]]:
+		var r := PackedVector3Array()
+		for j in 32:
+			var t := TAU * j / 32.0
+			var w: float = q[2]
+			r.append(UP + Vector3(sin(t) * float(q[0]), float(q[1]) + w * (0.022 * pow(absf(sin(t)), 2.0) - 0.014 * absf(cos(t)) + 0.004 * sin(t * 5.0)), -cos(t) * (float(q[0]) * 1.03 + (0.016 if float(q[0]) > 0.03 else 0.0)) + 0.002))
+		rows.append(r)
+	b.grid(rows, true)
+	b.mat(M.CLOTH, Color(0.10, 0.09, 0.08), 0.8)
+	b.lods([2, 1], [])
+	rows = []
+	for q: Array in [[0.0895, 0.187], [0.0905, 0.190], [0.0870, 0.216], [0.0850, 0.218]]:
+		var r := PackedVector3Array()
+		for j in 32:
+			var t := TAU * j / 32.0
+			r.append(UP + Vector3(sin(t) * float(q[0]), q[1], -cos(t) * (float(q[0]) * 1.03 + 0.016) + 0.002))
+		rows.append(r)
+	b.grid(rows, true)
+
+
+## Dark glasses.
+static func shades(b, f: Face) -> void:
+	b.rigid(R.NECK)
+	b.xf = Transform3D(Basis.IDENTITY, UP)
+	b.lods([2, 2], [])
+	for s: float in [-1.0, 1.0]:
+		b.mat(M.HARD, Color(0.03, 0.03, 0.03), 0.35)
+		b.pad(Transform3D(Basis(Vector3(-1, 0, 0), Vector3.UP, Vector3(0, 0, -1)).rotated(Vector3.UP, -s * 0.16), Vector3(s * 0.0325, 0.1320, -0.0850)), 0.0560, 0.0400, 0.0060, 0.014, 0.10)
+		b.mat(M.GLASS, Color(0.012, 0.014, 0.020), 0.05)
+		b.pad(Transform3D(Basis(Vector3(-1, 0, 0), Vector3.UP, Vector3(0, 0, -1)).rotated(Vector3.UP, -s * 0.16), Vector3(s * 0.0325, 0.1320, -0.0885)), 0.0500, 0.0340, 0.0045, 0.012, 0.25)
+		b.mat(M.HARD, Color(0.03, 0.03, 0.03), 0.35)
+		b.cord(PackedVector3Array([Vector3(s * 0.058, 0.140, -0.082), Vector3(s * 0.074, 0.139, -0.050), Vector3(s * 0.0795, 0.136, 0.010)]), 0.0024, 5)
+	b.cord(PackedVector3Array([Vector3(-0.010, 0.139, -0.0935), Vector3(0.0, 0.141, -0.0985), Vector3(0.010, 0.139, -0.0935)]), 0.0024, 5)
+	b.xf = Transform3D.IDENTITY
+
+
+## A beret, pulled down to his right, with a badge.
+static func beret(b, col: Color) -> void:
+	b.rigid(R.NECK)
+	b.mat(M.CLOTH, col, 0.95, 0.35)
+	b.lods([2, 2], [4, 3])
+	var rows := []
+	var at := Transform3D(Basis(Vector3.BACK, -0.17) * Basis(Vector3.RIGHT, 0.10), UP + Vector3(0.0, 0.180, 0.006))
+	for q: Array in [[0.0, 0.004, 0.0], [0.0, 0.010, 0.0], [0.9, 0.024, 0.004], [1.0, 0.040, 0.012], [0.93, 0.058, 0.016], [0.70, 0.072, 0.016], [0.36, 0.079, 0.014], [0.06, 0.080, 0.012], [0.0, 0.080, 0.012]]:
+		var r := PackedVector3Array()
+		var k: float = q[0]
+		for j in 28:
+			var t := TAU * j / 28.0
+			var out := sin(t)                            # it hangs over on his right
+			var low: bool = float(q[1]) < 0.02
+			var w := 0.0825 if low else (0.100 + 0.030 * maxf(out, 0.0) + 0.004 * sin(t * 3.0)) * k
+			var l := 0.1035 if low else (0.116 + 0.004 * sin(t * 4.0 + 1.0)) * k
+			r.append(at * Vector3(out * w + (0.0 if low else float(q[2])), float(q[1]) - (0.0 if low else 0.030 * maxf(out, 0.0) * k), -cos(t) * l))
+		rows.append(r)
+	b.grid(rows, true)
+	b.mat(M.LEATHER, Color(0.05, 0.045, 0.045), 0.6)
+	rows = []
+	for q: Array in [[0.0835, -0.012], [0.0855, -0.010], [0.0855, 0.006], [0.0835, 0.009]]:
+		var r := PackedVector3Array()
+		for j in 28:
+			var t := TAU * j / 28.0
+			r.append(at * Vector3(sin(t) * float(q[0]), q[1], -cos(t) * (float(q[0]) + 0.021)))
+		rows.append(r)
+	b.lods([2, 1], [])
+	b.grid(rows, true)
+	b.mat(M.METAL, Color(0.80, 0.62, 0.22), 0.3)
+	b.ball(at * Vector3(-0.030, 0.028, -0.110), Vector3(0.011, 0.013, 0.005), 10, 5)
+
+
+## A black collar that stands up to the chin, open in front.
+static func high_collar(b, col: Color) -> void:
+	b.mat(M.CLOTH, col, 0.9, 0.1)
+	b.lods([2, 2], [4, 3])
+	b.skin = func(p: Vector3, _i: int, _j: int) -> void:
+		b.two(R.SPINE, R.NECK, smoothstep(1.49, 1.60, p.y) * 0.35)
+	var rows := []
+	for q: Array in [[1.462, 0.118, 0.0], [1.500, 0.098, 0.0], [1.545, 0.094, 0.6], [1.590, 0.100, 1.0], [1.593, 0.0965, 1.0], [1.545, 0.088, 0.6], [1.500, 0.086, 0.0]]:
+		var r := PackedVector3Array()
+		for j in 27:
+			var u := lerpf(0.012, 0.988, j / 26.0)
+			var a := TAU * u
+			var near := minf(u, 1.0 - u)
+			var fr := smoothstep(0.11, 0.0, near)
+			var side := exp(-pow((near - 0.17) / 0.085, 2.0))
+			r.append(Vector3(sin(a) * (float(q[1]) + 0.010 * side * float(q[2])), float(q[0]) + float(q[2]) * (0.026 * side - 0.062 * fr), -cos(a) * float(q[1]) * 1.02 + 0.010 - 0.010 * fr * float(q[2])))
+		rows.append(r)
+	b.grid(rows, false, Vector3.BACK)
+	b.skin = Callable()
 
 
 # ================================================================= what they wear on their heads
@@ -366,7 +499,7 @@ static func helmet(b, k: Dictionary) -> Dome:
 	_shell(b, d, k.get("cover", M.CAMO), k.get("cover_col", Color.WHITE), 0.88, 0.12)
 	# our colour round it, so you see from every side who's a friend
 	b.mat(M.TEAM, Color.WHITE, 0.8, 0.06)
-	b.lods([2, 1], [8, 1])
+	b.lods([2, 1], [4, [0, 2, 4]])
 	ring(b, d, 0.075, 0.175, 0.0030, 32)
 	# rails at the sides, the plate in front, a patch behind
 	b.lods([2, 2], [])
@@ -375,7 +508,7 @@ static func helmet(b, k: Dictionary) -> Dome:
 		Body.lay(b, d, s * 0.185, s * 0.315, 0.020, 0.072, 0.0070, 6, 1, 0.2)
 		b.mat(M.METAL, Color(0.32, 0.32, 0.31), 0.45)
 		for q: float in [0.205, 0.295]:
-			b.ball(d.at(s * q, 0.046) + d.normal(s * q, 0.046) * 0.0065, Vector3.ONE * 0.0036, 6, 4)
+			b.ball(d.at(s * q, 0.046) + d.normal(s * q, 0.046) * 0.0060, Vector3.ONE * 0.0040, 5, 3)
 	b.mat(M.HARD, Color(0.085, 0.085, 0.085), 0.6)
 	Body.lay(b, d, -0.036, 0.036, 0.21, 0.40, 0.0065, 3, 3, 0.25)
 	b.mat(M.HARD, Color(0.05, 0.05, 0.05), 0.5)
@@ -410,7 +543,7 @@ static func chin_strap(b, f: Face, d: Dome, col := Color(0.16, 0.14, 0.11)) -> v
 			return p + Vector3(p.x, 0.0, p.z).normalized() * o + UP
 		var meet: Vector3 = skin.call(0.205, 0.078, 0.004)
 		var paths := [[d.at(s * 0.150, 0.01) - Vector3(s * 0.007, 0.0, 0.0), skin.call(0.172, 0.118, 0.005), meet], [d.at(s * 0.330, 0.01) - Vector3(s * 0.006, 0, 0.003), skin.call(0.285, 0.092, 0.006), meet],
-			[meet, skin.call(0.165, 0.053, 0.0035), skin.call(0.110, 0.035, 0.0035), skin.call(0.055, 0.0255, 0.0038), skin.call(0.0, 0.0235, 0.0042)]]
+			[meet, skin.call(0.165, 0.053, 0.0035), skin.call(0.110, 0.035, 0.0035), skin.call(0.055, 0.0255, 0.0038), skin.call(-0.006, 0.0235, 0.0042 + 0.0004 * s)]]
 		b.mat(M.WEB, col, 0.9)
 		b.lods([4, 2], [])
 		for path: Array in paths:
@@ -463,7 +596,7 @@ static func cap(b, _k: Dictionary) -> Dome:
 	d.flare = 0.001
 	_shell(b, d, M.CAMO, Color.WHITE, 0.92, 0.22, 32, 0.004)
 	b.mat(M.TEAM, Color.WHITE, 0.8, 0.06)
-	b.lods([2, 1], [8, 1])
+	b.lods([2, 1], [4, [0, 2, 4]])
 	ring(b, d, 0.05, 0.22, 0.0024, 32)
 	b.mat(M.CAMO, Color(0.92, 0.92, 0.92), 0.9, 0.05)
 	b.rigid(R.NECK)
@@ -581,7 +714,7 @@ static func mask(b) -> void:
 	b.grid(rows, false, Vector3.FORWARD)
 	# the line, and three narrow slots each side to breathe through
 	b.mat(M.HARD, S_PALE, 0.7)
-	b.lods([4, 3], [])
+	b.lods([4, 3], [4, 7])
 	rows = []
 	for i in 15:
 		var w := lerpf(-0.93, 0.95, i / 14.0)
@@ -702,7 +835,7 @@ static func scorn(b, cls: String) -> void:
 						ix[i + 2] = w
 					b.ix[0] = ix
 			b.skin = Callable()
-static func _skin(b, f: Face) -> void:
+static func _skin(b, f: Face, covered: bool) -> void:
 	var d := f.d
 	var skin: Color = d["skin"]
 	# columns: close together on the face, wide apart behind
@@ -715,6 +848,8 @@ static func _skin(b, f: Face) -> void:
 	var ys := [0.008, 0.011, 0.015, 0.020, 0.025, 0.031, 0.038, 0.044, 0.050, 0.056, 0.062, 0.068, 0.074, 0.079, 0.084, 0.089, 0.094, 0.099, 0.105, 0.111, 0.117, 0.123, 0.129, 0.135, 0.141, 0.147, 0.153, 0.160, 0.168, 0.180, 0.195, 0.212, 0.230, 0.243, 0.250]
 	var rows := []
 	for y: float in ys:
+		if covered and y > 0.2:                     # nobody sees the top of a head under a helmet
+			break
 		var r := PackedVector3Array()
 		for u in us:
 			r.append(f.at(u, y))
@@ -727,8 +862,8 @@ static func _skin(b, f: Face) -> void:
 		b.ao = c.a
 	b.lods([2, [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34]], [4, [0, 4, 9, 14, 17, 21, 26, 30, 32, 34]])
 	b.hole = func(p: Vector3) -> bool:              # room for the eyes
-		var a := (absf(p.x) - EYE.x) / 0.0205
-		var q := (p.y - UP.y - EYE.y) / 0.0130
+		var a := (absf(p.x) - EYE.x) / 0.0215
+		var q := (p.y - UP.y - EYE.y) / 0.0132
 		return p.z < -0.03 and a * a + q * q < 1.0
 	b.grid(rows, true)
 	b.hole = Callable()
@@ -774,12 +909,13 @@ static func _eye(b, f: Face, sx: float) -> void:
 		b.uv[i] = Vector2(q.x * sx * -1.0 * sx, q.y) / 0.0060
 	# the lids: from the edge of the opening (on the ball) out to the skin round the socket
 	var half := 0.0148
-	var top := 0.0062 if fem else 0.0053
+	var top := (0.0060 if fem else 0.0050) * float(d.get("lids", 1.0))
 	var bot := 0.0049
 	var tilt := 0.0012
 	var n := 20
 	rows = []
-	for k in 5:
+	for kk in 6:
+		var k := kk - 1                              # (-1: the edge goes in behind the ball, pink in the corners)
 		var r := PackedVector3Array()
 		for j in n:
 			var t := TAU * j / n
@@ -789,8 +925,8 @@ static func _eye(b, f: Face, sx: float) -> void:
 			var ex := x * half
 			var ey := (y * top if y > 0.0 else y * bot) * pow(maxf(1.0 - pow(absf(x), 2.4), 0.0), 0.25 if absf(y) < 0.3 else 0.12) + x * tilt
 			if k < 3:
-				var lift: float = [0.0004, 0.0013, 0.0016][k]
-				var m: float = [1.0, 1.11, 1.27][k]
+				var lift: float = [-0.0016, 0.0004, 0.0013, 0.0016][kk]
+				var m: float = [0.88, 1.0, 1.10, 1.22][kk]
 				var px := ex * m
 				var py := ey * m + (0.0006 if k == 2 and y > 0.0 else 0.0)
 				var rr := EYE_R + lift
@@ -800,13 +936,13 @@ static func _eye(b, f: Face, sx: float) -> void:
 				r.append(c + Vector3(px * sx, py, -zz))
 			else:
 				# out to the skin round the socket
-				var g: Vector2 = [Vector2(0.0180, 0.0104), Vector2(0.0232, 0.0150)][k - 3]
+				var g: Vector2 = [Vector2(0.0205, 0.0104), Vector2(0.0250, 0.0152)][k - 3]
 				var px := x * g.x
 				var py := y * g.y * (1.0 if y > 0.0 else 0.92) + 0.0004
 				var q := f.front(EYE.x + px, EYE.y + py)
 				q.x *= sx
 				if k == 3:
-					var on := (rows[2] as PackedVector3Array)[j]
+					var on := (rows[3] as PackedVector3Array)[j]
 					q.z = lerpf(on.z, q.z, 0.62) + (0.0010 if y > 0.2 else 0.0)
 				else:
 					q.z += 0.0009
@@ -819,11 +955,14 @@ static func _eye(b, f: Face, sx: float) -> void:
 		var on := f.tone(p.x, p.y - UP.y, p.z)
 		b.ao = on.a
 		if i == 0:
-			b.col = lash if y > 0.02 else _tint(skin, 0.74, 0.54, 0.50)
-			b.ao = 0.8
+			b.col = _tint(skin, 0.80, 0.50, 0.47)
+			b.ao = 0.7
 		elif i == 1:
-			b.col = skin.lerp(lash, 0.92 if fem else 0.8) if y > 0.02 else _tint(skin, 0.94, 0.78, 0.74)
+			b.col = lash if y > 0.02 else _tint(skin, 0.78, 0.58, 0.54)
+			b.ao = 0.8
 		elif i == 2:
+			b.col = skin.lerp(lash, 0.92 if fem else 0.8) if y > 0.02 else _tint(skin, 0.94, 0.78, 0.74)
+		elif i == 3:
 			b.col = _tint(on, 0.96, 0.92, 0.91)
 			b.ao = on.a * (0.80 if y > 0.25 else 0.97)
 		else:
@@ -837,7 +976,8 @@ static func _brow(b, f: Face, sx: float) -> void:
 	var d := f.d
 	var fem: bool = d["f"]
 	var br: float = d["brow"]
-	b.mat(M.HAIR, (d["hair"] as Color).darkened(0.15), 0.8)
+	var bc: Color = (d["brows"] as Array)[0 if sx < 0.0 else 1] if d.has("brows") else (d["hair"] as Color).darkened(0.15)
+	b.mat(M.HAIR, bc, 0.8)
 	b.lods([2, 2], [])
 	var rows := []
 	var th := (0.0030 if fem else 0.0044) * (0.85 + 0.2 * br)
@@ -872,7 +1012,7 @@ static func _lips(b, f: Face) -> void:
 				var t := i / 6.0 - 1.0
 				var a := absf(t)
 				var x := t * half
-				var line := 0.0608 + 0.0044 * a * a                  # a mouth that smiles a little
+				var line := 0.0608 + 0.0044 * float(d.get("smile", 1.0)) * a * a                  # a mouth that smiles a little
 				var tall := 0.0
 				if up_ == 1:
 					tall = 0.0066 * full * (1.0 - pow(a, 1.9)) - 0.0011 * exp(-pow(t / 0.14, 2.0))

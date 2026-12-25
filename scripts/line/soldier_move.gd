@@ -24,6 +24,12 @@ const KEYED := [R.HIPS, R.LEG_L, R.KNEE_L, R.FOOT_L, R.LEG_R, R.KNEE_R, R.FOOT_R
 	R.HIP_L, R.HIP_R, R.BEND_L, R.BEND_R, R.CAP_L, R.CAP_R, R.CROOK_L, R.CROOK_R, R.TOE_L, R.TOE_R, R.GRIP_L, R.GRIP_R]
 
 
+## How thick a body is round its bones: [bone, place on it, radius].
+const THICK := [[R.HIPS, Vector3(0, -0.02, 0.0), 0.112], [R.SPINE, Vector3(0, 0.24, 0.0), 0.128], [R.NECK, Vector3(0, 0.13, 0.0), 0.122], [R.ARM_L, Vector3.ZERO, 0.066], [R.ARM_R, Vector3.ZERO, 0.066], [R.ELBOW_L, Vector3.ZERO, 0.055], [R.ELBOW_R, Vector3.ZERO, 0.055],
+	[R.HAND_L, Vector3.ZERO, 0.032], [R.HAND_R, Vector3.ZERO, 0.032], [R.HAND_L, Vector3(0, -0.10, 0), 0.022], [R.HAND_R, Vector3(0, -0.10, 0), 0.022], [R.LEG_L, Vector3.ZERO, 0.092], [R.LEG_R, Vector3.ZERO, 0.092], [R.KNEE_L, Vector3.ZERO, 0.072], [R.KNEE_R, Vector3.ZERO, 0.072],
+	[R.FOOT_L, Vector3.ZERO, 0.048], [R.FOOT_R, Vector3.ZERO, 0.048], [R.TOE_L, Vector3(0, 0, -0.05), 0.030], [R.TOE_R, Vector3(0, 0, -0.05), 0.030], [R.FOOT_L, Vector3(0, -0.045, 0.045), 0.030], [R.FOOT_R, Vector3(0, -0.045, 0.045), 0.030]]
+
+
 class Rig extends RefCounted:
 	var root: Node3D
 	var sk: Skeleton3D
@@ -42,6 +48,7 @@ class Rig extends RefCounted:
 	var on_gun: Array = []              # left and right hand on this gun (hand bone transforms in gun space)
 	var aim_at := Transform3D.IDENTITY  # the gun in front of the chest: aiming, and carried while sprinting
 	var port_at := Transform3D.IDENTITY
+	var low_at := Transform3D.IDENTITY  # lowered, ready to come up
 	var held := Transform3D.IDENTITY    # where it is now
 	var free_l := false                 # a hand is off the gun
 	var free_r := false
@@ -59,19 +66,25 @@ class Rig extends RefCounted:
 	var pit := 0.0
 	var kick := 0.0
 	var fire_t := 0.0
+	var kicked := true
 	var flinch := 0.0
 	var was_hurt := 0.0
 	var side := 1.0
 	var help := 0.0
 	var turn := 0.0
+	var tied := false                   # caught: hands in front in a zip tie
+	var flew := 0.0                     # seconds in the air, waving
 	var yaw0 := 1e9
 	var still := false                  # lying still: nothing to do any more
+	var calm := false                   # nothing but his breath moves: every other step is enough
+	var owed := 0.0
 	# key poses
 	var clip := ""
 	var clip_t := 0.0
 	var clip_w := 0.0
 	var gun_from := Transform3D.IDENTITY
 	var gun_free := 0.0
+	var lift := -1.0                    # how much higher he has to lie than the key pose says
 
 
 static var _bind_arm: Array[Quaternion] = []
@@ -111,6 +124,7 @@ static func arm_with(a: Rig, id: String) -> void:
 	a.on_gun = [Body.bone_for(Guns.left_hand(Guns.ALIAS.get(id, id)), true), Body.bone_for(Guns.right_hand(), false)]
 	var at: Vector3 = nf["at"]
 	a.aim_at = Transform3D(Basis.IDENTITY, at)
+	a.low_at = Transform3D(Basis.from_euler(Vector3(0.05, 0.05, 0.10)), at + Vector3(0.030, -0.075, 0.030)) if id != "pistol" and id != "at_rocket" else a.aim_at
 	if id == "pistol":
 		a.port_at = Transform3D(Basis.from_euler(Vector3(0.25, 0.45, 0.2)), Vector3(0.10, -0.14, -0.30))
 	elif id == "at_rocket":
@@ -135,7 +149,9 @@ static func _reach(a: Rig, left: bool, to: Transform3D, pole: Vector3) -> void:
 	var w := (pole - u * pole.dot(u)).normalized()
 	var e := u * k + w * sqrt(maxf(R.UPPER * R.UPPER - k * k, 0.0))
 	var bend := PI - acos(clampf((R.UPPER * R.UPPER + R.FORE * R.FORE - d * d) / (2.0 * R.UPPER * R.FORE), -1.0, 1.0))
-	var q := Quaternion(R.hang(e, pole))
+	var y := -e.normalized()
+	var x := w.cross(u).normalized()
+	var q := Quaternion(Basis(x, y, x.cross(y)))
 	var qe := Quaternion(X, bend)
 	var qh := (q * qe).inverse() * Quaternion(to.basis.orthonormalized())
 	var i := 0 if left else 1
@@ -154,6 +170,8 @@ const POLE_L := Vector3(-0.30, -1.0, 0.10)
 
 ## Put the gun at `to` in front of the chest, both hands on it (or only one: the other is elsewhere).
 static func _hold(a: Rig, to: Transform3D, left := true, right := true) -> void:
+	if a.on_gun.is_empty():                  # he has none
+		return
 	a.held = to
 	a.sk.set_bone_pose_position(R.HOLD, to.origin)
 	a.sk.set_bone_pose_rotation(R.HOLD, Quaternion(to.basis))
@@ -178,9 +196,28 @@ static func animate(a: Rig, st: Dictionary, dt: float) -> void:
 	if dead or down or a.clip_w > 0.0:
 		if _keyed(a, st, dt, dead, down):
 			return
+	if a.calm and a.owed == 0.0 and dt < 0.06:
+		if absf(float(st.get("speed", 0.0))) < 0.15 and not bool(st.get("firing", false)) and absf(float(st.get("aim_pitch", 0.0)) - a.pit) < 0.004 and absf(float(st.get("crouch", 0.0)) - a.cr) < 0.001 \
+				and float(st.get("reload", 0.0)) == 0.0 and float(st.get("throw", 0.0)) == 0.0 and not bool(st.get("air", false)) and not bool(st.get("flying", false)) and st.get("weapon", a.weapon) == a.weapon:
+			a.owed = dt
+			return
+	dt += a.owed
+	a.owed = 0.0
+	var tied: bool = st.get("captive", false)
+	if tied != a.tied:
+		a.tied = tied
+		if tied:
+			(a.root.get_meta("tie") as Callable).call(a)
+		else:
+			(a.root.get_meta("take") as Callable).call(a, a.weapon)
 	var w: String = st.get("weapon", a.weapon)
-	if w != a.weapon and Guns.known(w):
+	if w != a.weapon and not tied and Guns.known(w):
 		(a.root.get_meta("take") as Callable).call(a, w)
+	if bool(st.get("flying", false)):
+		_tumble(a, dt)
+		return
+	if a.flew > 0.0:
+		_land(a)
 	var sk := a.sk
 	a.t += dt
 	var t := a.t
@@ -199,6 +236,8 @@ static func animate(a: Rig, st: Dictionary, dt: float) -> void:
 	a.air = move_toward(a.air, 1.0 if bool(st.get("air", false)) else 0.0, dt * 6.0)
 	a.cr = move_toward(a.cr, clampf(float(st.get("crouch", 0.0)), 0.0, 1.0), dt * 6.0)
 	var firing: bool = st.get("firing", false)
+	var aim0 := a.aim
+	var bare := tied or a.weapon == ""
 	a.aim = move_toward(a.aim, 1.0 if firing else clampf(float(st.get("aim", 1.0)), 0.0, 1.0), dt * (9.0 if firing else 3.5))
 	a.pit = lerpf(a.pit, clampf(float(st.get("aim_pitch", 0.0)), -1.3, 1.3), minf(1.0, dt * 22.0))
 	var mov := a.mov * a.mov * (3.0 - 2.0 * a.mov)
@@ -244,9 +283,9 @@ static func animate(a: Rig, st: Dictionary, dt: float) -> void:
 	a.was_hurt = hurt
 	var fl := sin(PI * sqrt(a.flinch)) if a.flinch > 0.0 else 0.0
 	# --------------------------------------------- the hips
-	var hy := lerpf(0.932, 0.905 - 0.012 * run, mov) - 0.03 * sp
+	var hy := lerpf(0.932, 0.905 - 0.012 * run, mov) - 0.02 * sp
 	hy += wave2 * -(0.010 + 0.022 * run) * mov
-	hy = lerpf(hy, lerpf(0.482, 0.60 + wave2 * -0.012, mov), cr)
+	hy = lerpf(hy, lerpf(0.494, 0.555 + wave2 * -0.012, mov), cr)
 	hy += 0.0025 * breathe * rest - 0.045 * fl - 0.05 * air
 	var hx := (shift * 0.022 * (1.0 - cr) - fl * 0.035 * a.side) * (1.0 - air)
 	var hz := lerpf(0.012, 0.03 * a.dir.y, mov) + 0.035 * cr
@@ -255,7 +294,7 @@ static func animate(a: Rig, st: Dictionary, dt: float) -> void:
 	var hyaw := pel - 0.13 * mov * sin(TAU * (ph + 0.25 - duty * 0.5)) * (0.6 + 0.6 * run) * a.dir.y - 0.10 * rest * (1.0 - cr) - 0.16 * cr * (1.0 - mov)
 	var hroll := 0.045 * c1 * mov * (1.0 - 0.4 * run) - shift * 0.028 * rest * (1.0 - cr)
 	hx -= c1 * 0.016 * mov
-	var lean := lerpf(0.05, 0.10 + 0.15 * run, mov) * (a.dir.y if mov > 0.3 else 1.0) + 0.17 * sp
+	var lean := lerpf(0.05, 0.10 + 0.15 * run, mov) * (a.dir.y if mov > 0.3 else 1.0) + 0.11 * sp
 	var hq := Quaternion.from_euler(Vector3(-lean * 0.45 - 0.10 * cr, hyaw, hroll))
 	# --------------------------------------------- the feet: [where the ankle is, how far the heel is up, the toes]
 	var sn := sin(pel)
@@ -268,6 +307,7 @@ static func animate(a: Rig, st: Dictionary, dt: float) -> void:
 	var F: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var heel := [0.0, 0.0]
 	var fyaw := [0.0, 0.0]
+	var back := a.dir.y < -0.35
 	for i in 2:
 		var sd := -1.0 if i == 0 else 1.0
 		var q := fposmod(ph + 0.5 * i, 1.0)
@@ -275,27 +315,36 @@ static func animate(a: Rig, st: Dictionary, dt: float) -> void:
 		var up := 0.0
 		if mov > 0.0:
 			var along: float
-			var y := ANKLE
+			var lift := 0.0
+			var u0 := 0.95 * (0.65 + 0.35 * run)
 			if q < duty:
 				var s := q / duty
 				along = far * (0.42 - s)
-				up = 0.95 * smoothstep(0.52, 1.0, s) * (0.65 + 0.35 * run) - 0.20 * (1.0 - smoothstep(0.0, 0.16, s)) * (1.0 - cr)
-				if up > 0.0:                                     # rolling over the ball of the foot
-					y = ANKLE * cos(up) + BALL * sin(up)
-					along += BALL - (BALL * cos(up) - ANKLE * sin(up))
+				if back:                                         # going backwards: toes first, then down on the heel
+					up = u0 * 0.7 * (1.0 - smoothstep(0.0, 0.45, s))
 				else:
-					y = ANKLE - up * 0.035
+					up = u0 * smoothstep(0.52, 1.0, s) - 0.20 * (1.0 - smoothstep(0.0, 0.16, s)) * (1.0 - cr)
 			else:
 				var s := (q - duty) / (1.0 - duty)
-				var u0 := 0.95 * (0.65 + 0.35 * run)
 				var e := s * s * (3.0 - 2.0 * s)
-				var a0 := far * -0.58 + BALL - (BALL * cos(u0) - ANKLE * sin(u0))
-				along = lerpf(a0, far * 0.42, e)
-				y = lerpf(ANKLE * cos(u0) + BALL * sin(u0), ANKLE, e) + hi * sin(PI * pow(s, 0.78)) * (1.0 - 0.45 * cr)
-				up = lerpf(u0, -0.20 * (1.0 - cr), smoothstep(0.15, 0.95, s)) + 0.45 * run * sin(PI * s) * (1.0 - s)
+				along = lerpf(far * -0.58, far * 0.42, e)
+				lift = hi * sin(PI * pow(s, 0.74)) * (1.0 - 0.45 * cr) * (1.0 - 0.35 * s)
+				if back:
+					up = u0 * 0.7 * smoothstep(0.1, 0.9, s)
+				else:
+					up = lerpf(u0, -0.20 * (1.0 - cr), smoothstep(0.15, 0.95, s)) + 0.45 * run * sin(PI * s) * (1.0 - s)
 			var out := sd * wide
-			p = Vector3(cs * out + dx * along, y, -sn * out + dz * along)
-			fyaw[i] = pel - sd * 0.10
+			var fy := pel - sd * 0.10
+			fyaw[i] = fy
+			# the foot turns about its ball, which stays where it is on the ground
+			var y := ANKLE + lift
+			var bk := 0.0
+			if up > 0.0:
+				y = ANKLE * cos(up) + BALL * sin(up) + lift
+				bk = BALL - (BALL * cos(up) - ANKLE * sin(up))
+			else:
+				y -= up * 0.035
+			p = Vector3(cs * out + dx * along - sin(fy) * bk, y, -sn * out + dz * along - cos(fy) * bk)
 		if mov < 1.0:
 			# standing: left foot a step ahead, the right one turned out; or down on the right knee
 			var lift := maxf(0.0, sin(TAU * (ph + 0.5 * i))) * a.turn
@@ -338,10 +387,10 @@ static func animate(a: Rig, st: Dictionary, dt: float) -> void:
 	var hlp := a.help * a.help * (3.0 - 2.0 * a.help)
 	var ready := (1.0 - a.aim) * (1.0 - sp)
 	var twist := 0.14 * mov * sin(TAU * (ph + 0.25 - duty * 0.5)) * (0.5 + 0.8 * run + 0.6 * sp)
-	var cyaw := -R.TURN * (1.0 - sp) * (1.0 - 0.5 * ready) + twist
+	var cyaw := (-R.TURN * (1.0 - sp) * (1.0 - 0.5 * ready) if not bare else 0.0) + twist
 	if throwing > 0.0:
 		cyaw += -0.55 * sin(PI * clampf(throwing / 0.55, 0.0, 1.0)) + 0.50 * sin(PI * clampf((throwing - 0.40) / 0.6, 0.0, 1.0))
-	var clean := lean + 0.30 * cr + 0.02 * breathe * rest + 0.18 * fl + 0.55 * hlp - pitch * 0.28 * (1.0 - sp) - 0.03 * wave2 * mov * run
+	var clean := lean + (0.60 + 0.14 * mov) * cr + 0.02 * breathe * rest + 0.18 * fl + 0.55 * hlp - pitch * 0.28 * (1.0 - sp) - 0.03 * wave2 * mov * run
 	var chest := Quaternion.from_euler(Vector3(-clean, cyaw, -hroll * 0.6 + fl * 0.10 * a.side + 0.02 * shift * rest))
 	sk.set_bone_pose_rotation(R.SPINE, hq.inverse() * chest)
 	# firing: the shoulder takes it
@@ -354,23 +403,38 @@ static func animate(a: Rig, st: Dictionary, dt: float) -> void:
 	# the arms and the gun together
 	var flat_aim := Quaternion.from_euler(Vector3(pitch - 0.46 * ready - 0.10 * fl + 0.004 * breathe * rest + 0.012 * wave2 * mov * run, 0.10 * ready + 0.010 * wave * mov * run, 0.0))
 	var on_chest := chest * Quaternion(Vector3.UP, R.TURN)
-	var off := maxf(maxf(sp, hlp), sin(PI * throwing))
+	var off := maxf(maxf(sp, hlp), sin(PI * throwing)) if not bare else 1.0
+	if tied:
+		clean += 0.07
 	var qa := flat_aim if off <= 0.0 else flat_aim.slerp(on_chest, off)
 	if sp > 0.0:
 		qa = qa * Quaternion(Vector3.UP, 0.10 * sp * sin(TAU * (ph + 0.25 - duty * 0.5)))
 	sk.set_bone_pose_rotation(R.AIM, chest.inverse() * qa)
 	sk.set_bone_pose_position(R.AIM, Vector3(0.0, 0.40 + 0.0035 * breathe * rest + 0.006 * wave2 * mov, 0.0))
-	sk.set_bone_pose_position(R.RECOIL, Vector3(0.0, 0.0, 0.026 * kk))
-	sk.set_bone_pose_rotation(R.RECOIL, Quaternion(X, 0.030 * kk))
-	_hands(a, sp, sp0 != a.sp, filling, throwing, hlp, t)
+	if kk > 0.0 or a.kicked:
+		a.kicked = kk > 0.0
+		sk.set_bone_pose_position(R.RECOIL, Vector3(0.0, 0.0, 0.026 * kk))
+		sk.set_bone_pose_rotation(R.RECOIL, Quaternion(X, 0.030 * kk))
+	if bare:
+		_bare(a, tied, wave, mov, run, sp, breathe)
+	else:
+		_hands(a, sp, ready, sp0 != a.sp or aim0 != a.aim, filling, throwing, hlp, t)
 	# the head: looks where he aims; the cheek goes down on the stock
-	var cheek := a.aim * (1.0 - sp) * (1.0 - hlp)
+	var cheek := a.aim * (1.0 - sp) * (1.0 - hlp) if not bare else 0.0
 	if a.weapon == "pistol" or a.weapon == "at_rocket":
 		cheek *= 0.3
 	var look := Vector3(pitch * 0.92 - 0.13 * cheek - 0.12 * fl - 0.55 * hlp - 0.28 * sin(PI * filling) * float(filling > 0.0), 0.0, -0.17 * cheek)
 	look.y = (0.10 * sin(t * 0.43 + a.seed_ * 1.7) + 0.07 * sin(t * 0.97)) * rest * (1.0 - a.aim) - 0.04 * cheek
+	if tied:
+		look.x -= 0.16
 	sk.set_bone_pose_rotation(R.NECK, chest.inverse() * Quaternion.from_euler(look))
-	_marks(a, hp, hq)
+	# the muzzles, where the barrel ends now
+	var top := hp + hq * Vector3(0, 0.08, 0) + chest * sk.get_bone_pose_position(R.AIM)
+	if kk > 0.0:
+		top += qa * Vector3(0.0, 0.0, 0.026 * kk)
+		qa = qa * Quaternion(X, 0.030 * kk)
+	_mark(a, Transform3D(Basis(qa), top))
+	a.calm = mov == 0.0 and a.sp == 0.0 and air == 0.0 and a.kick == 0.0 and a.flinch == 0.0 and a.help == 0.0 and filling == 0.0 and throwing == 0.0 and a.turn < 0.02 and a.aim == aim0 and not firing
 
 
 ## One leg: hip and knee bent so that the ankle gets to f, the knee over the toes.
@@ -414,11 +478,11 @@ static func _path(p: Array, t: float) -> Vector3:
 
 
 ## What the hands do. Nothing to work out while the gun stays where it is.
-static func _hands(a: Rig, sp: float, moving: bool, filling: float, throwing: float, hlp: float, t: float) -> void:
+static func _hands(a: Rig, sp: float, ready: float, moving: bool, filling: float, throwing: float, hlp: float, t: float) -> void:
 	if filling > 0.0 and throwing <= 0.0 and hlp <= 0.0:
 		# a new magazine: the gun tips over, the left hand goes to the pouch, up to the gun, and back
 		var k := smoothstep(0.0, 0.16, filling) * smoothstep(1.0, 0.86, filling)
-		var to := a.aim_at.interpolate_with(a.port_at, sp)
+		var to := a.aim_at.interpolate_with(a.low_at, ready).interpolate_with(a.port_at, sp)
 		to = to.interpolate_with(Transform3D(Basis.from_euler(Vector3(0.24, 0.16, -0.42)), a.aim_at.origin + Vector3(-0.01, -0.095, 0.060)), k)
 		_hold(a, to, false, true)
 		var on := to * (a.on_gun[0] as Transform3D)
@@ -473,17 +537,82 @@ static func _hands(a: Rig, sp: float, moving: bool, filling: float, throwing: fl
 		_grip(a, 0.0, 0.0)
 		moving = true
 	if moving:
-		_hold(a, a.aim_at if sp <= 0.0 else (a.port_at if sp >= 1.0 else a.aim_at.interpolate_with(a.port_at, sp)))
+		var to := a.aim_at if ready <= 0.0 else a.aim_at.interpolate_with(a.low_at, ready)
+		_hold(a, to if sp <= 0.0 else (a.port_at if sp >= 1.0 else to.interpolate_with(a.port_at, sp)))
 
 
-## The muzzles, where the barrel ends now.
-static func _marks(a: Rig, hp: Vector3, hq: Quaternion) -> void:
+## No gun: the arms swing as he walks; or, caught, both wrists together in front of the belt.
+static func _bare(a: Rig, tied: bool, wave: float, mov: float, run: float, sp: float, breathe: float) -> void:
+	var on := Quaternion(Vector3.UP, -R.TURN)                # chest space to the arms' own
+	for left: bool in [true, false]:
+		var s := -1.0 if left else 1.0
+		var p: Vector3
+		var b: Basis
+		var pole: Vector3
+		if tied:
+			p = Vector3(0.036 * s, -0.435 + 0.004 * breathe, -0.215)
+			b = R.hang(Vector3(-0.10 * s, -0.62, -0.75), Vector3(0.9 * s, 0.25, 0.3)) if false else R.hang(Vector3(-0.12 * s, -0.66, -0.72), Vector3(0.0, -0.7, 0.65))
+			pole = Vector3(0.75 * s, -0.55, 0.65)
+		else:
+			var k := wave * s * mov * (0.12 + 0.12 * run + 0.06 * sp)
+			var up := run * mov * 0.17
+			p = Vector3((0.235 - 0.05 * up) * s, -0.545 + up + absf(k) * 0.25, -0.050 - up * 0.9 + k)
+			b = R.hang(Vector3(-0.04 * s, -1.0 + up * 3.0, -0.12 - up * 3.5 + k * 1.5), Vector3(0.15 * s, 0.1, 1.0))
+			pole = Vector3(0.45 * s, -0.2, 1.0)
+		_reach(a, left, Transform3D(Basis(on) * b, on * p), on * pole)
+	_grip(a, 0.45, 0.75)
+	if tied:
+		var n := Vector3(0, -0.60, -0.80)
+		a.sk.set_bone_pose_position(R.HOLD, on * Vector3(0, -0.443 + 0.004 * breathe, -0.226))
+		a.sk.set_bone_pose_rotation(R.HOLD, on * Quaternion(Basis(Vector3.RIGHT, (-n).cross(Vector3.RIGHT).normalized(), -n).orthonormalized()))
+
+
+## Thrown through the air by somebody much stronger: over and over, slowly, arms and legs going round like a beetle's.
+static func _tumble(a: Rig, dt: float) -> void:
 	var sk := a.sk
-	var q := hq * sk.get_bone_pose_rotation(R.SPINE)
-	var p := hp + hq * Vector3(0, 0.08, 0) + q * sk.get_bone_pose_position(R.AIM)
-	q = q * sk.get_bone_pose_rotation(R.AIM)
-	p += q * sk.get_bone_pose_position(R.RECOIL)
-	var g := Transform3D(Basis(q * sk.get_bone_pose_rotation(R.RECOIL)), p) * a.held
+	a.flew += dt
+	a.t += dt
+	var t := a.flew
+	a.gun.visible = false
+	a.slung.visible = false
+	var w := minf(1.0, t / 0.25)
+	var turn := Quaternion.from_euler(Vector3(-1.15 * w - t * 1.5, t * 0.9, 0.35 * sin(t * 1.3) * w))
+	var mid := Vector3(0, 1.0, 0)
+	sk.set_bone_pose_rotation(R.BODY, turn)
+	sk.set_bone_pose_position(R.BODY, mid - turn * mid)
+	var hq := Quaternion.from_euler(Vector3(0.08 * sin(t * 5.0), 0.0, 0.10 * sin(t * 4.1)))
+	var hp := Vector3(0, 0.93, 0)
+	sk.set_bone_pose_position(R.HIPS, hp)
+	sk.set_bone_pose_rotation(R.HIPS, hq)
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		var c := t * 9.0 + PI * i
+		_leg(sk, i, hp, hq, Vector3(s * (0.24 + 0.05 * sin(c * 0.7)), 0.30 + 0.12 * sin(c + 1.2), -0.16 + 0.34 * sin(c)), -s * 0.3, 0.4)
+	sk.set_bone_pose_rotation(R.SPINE, Quaternion.from_euler(Vector3(0.12 * sin(t * 4.0), 0.15 * sin(t * 5.3), 0.12 * sin(t * 3.7))))
+	sk.set_bone_pose_rotation(R.AIM, Quaternion(Vector3.UP, R.TURN))
+	sk.set_bone_pose_position(R.AIM, Vector3(0, 0.40, 0))
+	sk.set_bone_pose_rotation(R.NECK, Quaternion.from_euler(Vector3(0.18 * sin(t * 6.0), 0.35 * sin(t * 4.4), 0.12)))
+	for left: bool in [true, false]:
+		var s := -1.0 if left else 1.0
+		var c := t * 10.5 + (0.0 if left else 2.2)
+		var p := Vector3(s * (0.42 + 0.08 * sin(c * 0.6)), 0.12 + 0.26 * sin(c), -0.14 + 0.24 * cos(c) * s)
+		var on := Quaternion(Vector3.UP, -R.TURN)
+		_reach(a, left, Transform3D(Basis(on) * R.hang(Vector3(s * 0.6, 0.7 * sin(c + 0.6), -0.4), Vector3(0, -0.3, 1)), on * p), on * Vector3(s * 0.5, -0.8, 0.6))
+	_grip(a, 0.8, 1.15)
+	a.held = Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.3))
+
+
+## Back on the ground (or lying on it): straight again.
+static func _land(a: Rig) -> void:
+	a.flew = 0.0
+	a.sk.set_bone_pose_rotation(R.BODY, Quaternion.IDENTITY)
+	a.sk.set_bone_pose_position(R.BODY, Vector3.ZERO)
+	_grip(a, 0.0, 0.0)
+	(a.root.get_meta("take") as Callable).call(a, a.weapon)
+
+
+static func _mark(a: Rig, chest: Transform3D) -> void:
+	var g := chest * a.held
 	g.origin *= a.size
 	a.mz1.transform = Transform3D(g.basis, g * (a.muzzle * a.size))
 	a.mz2.transform = Transform3D(g.basis, g * (a.muzzle2 * a.size))
@@ -501,7 +630,7 @@ const POSES := {
 	# the gentle one: dizzy, a hand on the helmet, the other one waving
 	"dizzy": {"hp": Vector3(0.0, 0.125, 0.06), "hr": Vector3(0.10, 0.0, 0.0), "s": Vector3(0.02, 0.0, 0.05), "n": Vector3(0.02, 0.0, 0.12),
 		"l": [Vector3(-0.19, 0.082, -0.44), 0.0, 0.35, Vector3(-0.5, 1, -0.3)], "r": [Vector3(0.19, 0.082, -0.47), 0.0, -0.35, Vector3(0.5, 1, -0.3)],
-		"al": [Vector3(-0.165, 0.870, -0.030), Vector3(0.55, 0.45, 0.10), Vector3(-1.0, -0.1, -0.2), 0.5], "ar": [Vector3(0.36, 0.930, -0.130), Vector3(0.10, 1.0, -0.12), Vector3(0.9, -0.5, 0.2), 1.15]},
+		"al": [Vector3(-0.215, 0.880, 0.010), Vector3(0.62, 0.62, -0.02), Vector3(-1.0, -0.2, -0.1), 0.6], "ar": [Vector3(0.36, 0.930, -0.130), Vector3(0.10, 1.0, -0.12), Vector3(0.9, -0.5, 0.2), 1.15]},
 	# out of the game, gently: he has sat down, arms on his knees
 	"out": {"hp": Vector3(0.0, 0.125, 0.06), "hr": Vector3(0.06, 0.0, 0.0), "s": Vector3(-0.30, 0.0, 0.0), "n": Vector3(-0.55, 0.06, 0.05),
 		"l": [Vector3(-0.17, 0.082, -0.44), 0.0, 0.30, Vector3(-0.35, 1, -0.3)], "r": [Vector3(0.17, 0.082, -0.46), 0.0, -0.30, Vector3(0.35, 1, -0.3)],
@@ -523,12 +652,12 @@ const POSES := {
 	"front": {"hp": Vector3(0.0, 0.130, -0.02), "hr": Vector3(-1.50, 0.0, 0.0), "s": Vector3(-1.44, 0.03, 0.0), "n": Vector3(-1.38, 0.0, -0.95),
 		"l": [Vector3(-0.13, 0.115, 0.80), 1.45, 0.15, Vector3(-0.2, -1, 0.0)], "r": [Vector3(0.20, 0.110, 0.70), 1.45, -0.45, Vector3(0.7, -0.7, -0.2)],
 		"al": [Vector3(-0.38, 0.045, -0.86), Vector3(0.30, -0.05, -0.90), Vector3(-1.0, 0.1, -0.1), 0.5], "ar": [Vector3(0.42, 0.045, -0.36), Vector3(-0.25, -0.05, -0.85), Vector3(1.0, 0.3, 0.3), 0.9]},
-	"right": {"hp": Vector3(0.04, 0.165, 0.10), "hr": Vector3(-0.30, 0.0, -1.46), "s": Vector3(-0.38, 0.0, -1.40), "n": Vector3(-0.45, 0.0, -1.22),
-		"l": [Vector3(0.02, 0.155, -0.52), 0.2, 0.0, Vector3(-0.1, 0.25, -1)], "r": [Vector3(0.10, 0.070, -0.22), 0.4, 0.0, Vector3(0.0, 0.0, -1)],
-		"al": [Vector3(0.40, 0.060, -0.52), Vector3(0.45, -0.25, -0.75), Vector3(0.0, 1.0, -0.4), 0.5], "ar": [Vector3(0.72, 0.045, -0.36), Vector3(0.65, -0.05, -0.60), Vector3(0.3, 0.0, 1.0), 0.9], "over": -1.0},
-	"left": {"hp": Vector3(-0.04, 0.165, 0.10), "hr": Vector3(-0.25, 0.0, 1.46), "s": Vector3(-0.30, 0.0, 1.38), "n": Vector3(-0.35, 0.0, 1.20),
-		"r": [Vector3(-0.02, 0.155, -0.40), 0.2, 0.0, Vector3(0.1, 0.25, -1)], "l": [Vector3(-0.10, 0.070, -0.02), 0.6, 0.0, Vector3(0.0, 0.0, -1)],
-		"ar": [Vector3(-0.42, 0.060, -0.48), Vector3(-0.45, -0.25, -0.75), Vector3(0.0, 1.0, -0.4), 0.9], "al": [Vector3(-0.74, 0.045, -0.30), Vector3(-0.65, -0.05, -0.60), Vector3(-0.3, 0.0, 1.0), 0.5], "over": 1.0},
+	"right": {"hp": Vector3(0.04, 0.165, 0.10), "hr": Vector3(-0.20, 0.0, -1.44), "s": Vector3(-0.28, 0.0, -1.36), "n": Vector3(-0.40, 0.0, -1.50),
+		"l": [Vector3(-0.56, 0.085, -0.30), 0.2, 0.0, Vector3(0.0, -0.05, -1)], "r": [Vector3(-0.72, 0.070, 0.06), 0.4, 0.0, Vector3(-0.2, 0.0, -1)],
+		"al": [Vector3(0.40, 0.055, -0.36), Vector3(0.35, -0.15, -0.75), Vector3(-0.4, 0.8, -0.6), 0.5], "ar": [Vector3(0.80, 0.050, -0.42), Vector3(0.65, -0.02, -0.60), Vector3(0.6, 0.0, 0.8), 0.9], "over": -1.0},
+	"left": {"hp": Vector3(-0.04, 0.165, 0.10), "hr": Vector3(-0.10, 0.0, 1.44), "s": Vector3(-0.22, 0.0, 1.36), "n": Vector3(-0.50, 0.0, 1.48),
+		"r": [Vector3(0.44, 0.085, -0.36), 0.2, 0.0, Vector3(0.0, -0.05, -1)], "l": [Vector3(0.70, 0.070, 0.10), 0.6, 0.0, Vector3(0.1, 0.0, -1)],
+		"ar": [Vector3(-0.30, 0.055, -0.40), Vector3(-0.25, -0.15, -0.75), Vector3(0.4, 0.8, -0.6), 0.9], "al": [Vector3(-0.86, 0.050, -0.34), Vector3(-0.75, -0.02, -0.50), Vector3(-0.6, 0.0, 0.8), 0.5], "over": 1.0},
 	"slump": {"hp": Vector3(0.0, 0.125, 0.16), "hr": Vector3(-0.05, 0.10, 0.03), "s": Vector3(-0.62, 0.06, 0.10), "n": Vector3(-1.05, 0.10, 0.12),
 		"l": [Vector3(-0.21, 0.085, -0.60), -0.35, 0.35, Vector3(-0.4, 1, -0.1)], "r": [Vector3(0.22, 0.085, -0.52), -0.25, -0.40, Vector3(0.4, 1, -0.2)],
 		"al": [Vector3(-0.24, 0.075, -0.18), Vector3(-0.1, -0.45, -0.70), Vector3(-0.8, 0.4, 0.4), 0.6], "ar": [Vector3(0.25, 0.075, -0.14), Vector3(0.1, -0.45, -0.70), Vector3(0.8, 0.4, 0.4), 0.9]},
@@ -537,7 +666,7 @@ const POSES := {
 const CLIPS := {
 	"sit": {"keys": [[0.0, "buckle"], [0.42, "seat"], [0.80, "sit"]], "gun": [Vector3(0.46, 0.026, -0.22), 0.5]},
 	"dizzy": {"keys": [[0.0, "buckle"], [0.45, "seat"], [0.95, "dizzy"]], "gun": [Vector3(0.46, 0.026, -0.10), 0.4]},
-	"out": {"keys": [[0.0, "buckle"], [0.60, "seat"], [1.25, "out"]], "gun": [Vector3(0.44, 0.026, -0.16), 0.3]},
+	"out": {"keys": [[0.0, "buckle"], [0.38, "seat"], [0.78, "out"]], "gun": [Vector3(0.44, 0.026, -0.16), 0.3]},
 	"back": {"keys": [[0.0, "buckle"], [0.38, "seat"], [0.78, "back"]], "gun": [Vector3(0.52, 0.026, 0.16), 0.8]},
 	"front": {"keys": [[0.0, "buckle"], [0.36, "kneel"], [0.86, "front"]], "gun": [Vector3(0.40, 0.026, -0.62), -0.5]},
 	"right": {"keys": [[0.0, "buckle"], [0.34, "kneel"], [0.80, "right"]], "gun": [Vector3(0.30, 0.026, -0.70), 1.2]},
@@ -636,6 +765,8 @@ static func _keyed(a: Rig, st: Dictionary, dt: float, dead: bool, down: bool) ->
 			want = "out" if dead else "dizzy"
 		else:
 			want = FALLS[absi(int(st.get("seed", a.seed_ * 7 + 3))) % FALLS.size()] if dead else "sit"
+	if want != "" and a.flew > 0.0:
+		_land(a)
 	if want != "" and want != a.clip:
 		if a.clip == "" or a.clip_w < 0.5:
 			a.clip_t = 0.0
@@ -645,6 +776,9 @@ static func _keyed(a: Rig, st: Dictionary, dt: float, dead: bool, down: bool) ->
 			a.clip_t = 0.42                  # already sitting: only the last part
 		a.clip = want
 		a.still = false
+		a.calm = false
+		a.owed = 0.0
+		a.lift = -1.0
 	if want == "" and a.clip == "":
 		return false
 	if a.still:
@@ -698,11 +832,20 @@ static func _keyed(a: Rig, st: Dictionary, dt: float, dead: bool, down: bool) ->
 		sk.set_bone_pose_rotation(b, q)
 	if w < 1.0:
 		hp = sk.get_bone_pose_position(R.HIPS).lerp(hp, w)
+	var done := i == keys.size() - 1 and s >= 1.0 and w >= 1.0
 	sk.set_bone_pose_position(R.HIPS, hp)
 	sk.set_bone_pose_position(R.AIM, Vector3(0, 0.40, 0))
 	sk.set_bone_pose_position(R.RECOIL, Vector3.ZERO)
 	sk.set_bone_pose_rotation(R.RECOIL, Quaternion.IDENTITY)
-	var done := i == keys.size() - 1 and s >= 1.0 and w >= 1.0
+	if not done or a.lift < 0.0:             # nothing sinks into the ground on the way down
+		var up := 0.0
+		for q: Array in THICK:
+			up = maxf(up, float(q[2]) - (sk.get_bone_global_pose(q[0]) * (q[1] as Vector3)).y)
+		a.lift = up * w if want != "" or w < 1.0 else 0.0
+		if done:
+			a.lift = up
+	hp.y += maxf(a.lift, 0.0)
+	sk.set_bone_pose_position(R.HIPS, hp)
 	if done and want != "":
 		if a.clip == "sit":
 			# he breathes hard
@@ -729,7 +872,7 @@ static func _keyed(a: Rig, st: Dictionary, dt: float, dead: bool, down: bool) ->
 	sk.set_bone_pose_rotation(R.HOLD, h.basis.get_rotation_quaternion())
 	a.held = h
 	if done:
-		_marks(a, hp, hq)
+		_mark(a, _on_chest(a, hp, hq))
 		if dead:
 			a.still = true
 	return want != "" and a.clip_w >= 1.0 or want == ""

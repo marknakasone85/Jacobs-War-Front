@@ -5,6 +5,7 @@ extends Node3D
 ## Test flags (after --): --line-auto (a brain plays your soldier), --line-step=N (start at mission step N), --probe (a status
 ## line every 5 s), --exit-after=S, --difficulty=, --kit=, --stub (a plain stand-in town), --line-shots=<dir> --shot-every=S.
 
+const Soldiers := preload("res://scripts/line/soldier_model.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Fighter := preload("res://scripts/line/fighter.gd")
 const Brain := preload("res://scripts/line/brain.gd")
@@ -151,6 +152,14 @@ func _ready() -> void:
 		level.light(Settings.quality)
 	level.build(plan, Settings.quality)
 	_find_too_deep()
+	if DisplayServer.get_name() != "headless":          # everybody who'll be here is made now, on all cores, not in the middle of a fight
+		var t1 := Time.get_ticks_msec()
+		var cloth := str(level_info.get("cloth", "desert"))
+		var us := []
+		for k in ["rifleman", "heavy", "sniper", "engineer", "medic"]:
+			us.append([str(G.KIT[k]["body"]), 1, "medic:" + cloth if k == "medic" else cloth, 0])
+		Soldiers.prepare(Soldiers.scorns() + us)
+		print("LINE soldiers made in %d ms" % (Time.get_ticks_msec() - t1))
 	if level.has_signal("wall_broke"):
 		level.connect("wall_broke", func(p: Vector3, _n: Vector3) -> void: on_wall_broken(p, _blaster))
 	print("LINE town built in %d ms: %d places, %d posts, %d covers" % [Time.get_ticks_msec() - t0, level.places.size(), level.posts.size(), level.covers.size()])
@@ -178,7 +187,8 @@ func _ready() -> void:
 		if vs and vs.can_instantiate():
 			view = vs.new()
 			cam.add_child(view)
-			view.setup("blue")
+			var cloth := str(level_info.get("cloth", "desert"))
+			view.setup("blue" if cloth == "desert" else cloth)
 			if view.has_signal("grenade_released"):
 				view.connect("grenade_released", _on_released)
 	weather = (load("res://scripts/line/weather.gd") as GDScript).new()
@@ -556,6 +566,7 @@ func who_to_help(u: Node) -> Node:
 
 
 func help_up(u: Node, hurt: Node, dt: float) -> void:
+	u.helped_t = clock
 	var need := G.REVIVE * (0.5 if u.kit_id == "medic" else 1.0)
 	hurt.set_meta("help", float(hurt.get_meta("help", 0.0)) + dt)
 	hurt.bleed = maxf(hurt.bleed, 5.0)

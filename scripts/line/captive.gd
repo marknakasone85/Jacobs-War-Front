@@ -2,7 +2,8 @@ extends Node3D
 ## Somebody you've caught: he walks along behind you with his hands in front of him in zip ties, very politely. The Marshal in
 ## level 5, Scorn himself at the end. Nobody shoots at him and he can't get lost: far away and out of sight, he catches up.
 
-const Models := preload("res://scripts/battle/models.gd")
+const Models := preload("res://scripts/line/soldier_model.gd")
+const LOOKS := {"marshal": "marshal", "falconer": "falconer", "colonel": "colonel", "scorn": "scorn_boss"}
 
 var game: Node
 var who := ""
@@ -19,11 +20,8 @@ var _v := 0.0
 func setup(g: Node, id: String, p: Vector3) -> void:
 	game = g
 	who = id
-	model = Models.build_soldier("assault", 0, "scorn")
+	model = Models.build_soldier("assault", 0, str(LOOKS.get(who, "scorn")))
 	add_child(model)
-	for m in model.find_children("*Gun*", "", true, false) + model.find_children("Muzzle*", "", true, false):
-		if m is Node3D:
-			(m as Node3D).visible = false
 	global_position = p
 	look_at_from_position(p, Vector3(game.me.global_position.x, p.y, game.me.global_position.z) + Vector3(0.01, 0, 0))
 

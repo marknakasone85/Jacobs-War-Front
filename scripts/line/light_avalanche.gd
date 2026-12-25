@@ -80,7 +80,6 @@ static func sun(quality: int) -> DirectionalLight3D:
 	s.directional_shadow_split_3 = 0.48
 	s.shadow_bias = 0.03
 	s.shadow_normal_bias = 1.2
-	s.light_cull_mask = 0xFFFFF & ~(1 << 10)                       # not on the walls inside the mountain (place_avalanche.gd UNDER)
 	return s
 
 

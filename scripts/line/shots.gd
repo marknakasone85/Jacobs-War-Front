@@ -196,6 +196,8 @@ func throw_grenade(who: Node) -> void:
 
 ## A brain throws so that it lands at `target`.
 func lob(who: Node, target: Vector3) -> void:
+	if who is CharacterBody3D and "tossed_t" in who:
+		who.tossed_t = game.clock
 	var from: Vector3 = who.eye() + Vector3(0, 0.2, 0)
 	var to := target - from
 	var flat := Vector2(to.x, to.z).length()

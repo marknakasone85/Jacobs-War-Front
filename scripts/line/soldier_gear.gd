@@ -37,7 +37,7 @@ static func on(s: Body.Surf, u: float, v: float, off := 0.0, tilt := 0.0) -> Tra
 ## A pouch: soft body, a flap over its top, a buckle strap.
 static func pouch(b, at: Transform3D, w: float, h: float, d: float, col: Color, flap := 0.40, tab := true) -> void:
 	b.mat(M.WEB, col, 0.92, 0.35)
-	b.lods([4, [0, 2, 5]], [])
+	b.lods([4, [0, 3, 5]], [])
 	b.pad(at, w, h, d, minf(w, h) * 0.18, 0.16, 0.05)
 	if flap > 0.0:
 		b.mat(M.WEB, col.lightened(0.05), 0.92, 0.2)
@@ -96,7 +96,7 @@ static func over(b, t: Body.Torso, x: float, v0: float, v1: float, w: float, off
 	for i in path.size():
 		path[i] += ups[i] * off
 	b.rigid(R.SPINE)
-	b.strap(path, ups, w, th)
+	b.strap(path, ups, w, th, false, off > 0.010)
 
 
 static func belt(b, t: Body.Torso, v0: float, v1: float, col: Color, buckle: Color, th := 0.0055) -> void:
@@ -225,7 +225,7 @@ static func radio(b, t: Body.Torso, u: float, v: float, col: Color, off: float) 
 	var at := on(t, u, v, off)
 	pouch(b, at, 0.058, 0.115, 0.034, col, 0.0, false)
 	b.mat(M.HARD, DARK, 0.55)
-	b.lods([4, [0, 2, 5]], [])
+	b.lods([4, [0, 3, 5]], [])
 	b.pad(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.068, 0.004)), 0.046, 0.045, 0.026, 0.006)
 	b.lods([], [])
 	b.turn(at * Transform3D(Basis.IDENTITY, Vector3(-0.012, 0.088, 0.016)), [Vector2(0.007, 0.0), Vector2(0.007, 0.012), Vector2(0.0, 0.013)], 8)
@@ -240,7 +240,7 @@ static func pack(b, t: Body.Torso, col: Color, w: float, h: float, d: float, y: 
 	var z := t.at(0.5, y).z + off
 	var bs := Basis.IDENTITY
 	b.mat(M.WEB, col, 0.93, 0.7)
-	b.lods([2, [0, 1, 3, 5]], [4, [0, 2, 5]])
+	b.lods([2, [0, 1, 3, 5]], [2, [0, 3, 5]])
 	b.pad(Transform3D(bs, Vector3(0, y, z)), w, h, d, 0.045, 0.14, 0.06, 4)
 	b.mat(M.WEB, col.lightened(0.04), 0.93, 0.5)
 	b.lods([2, [0, 1, 3, 5]], [])
@@ -286,7 +286,7 @@ static func holster(b, leg: Body.Leg) -> void:
 	var at := on(leg, 0.265, 0.745, 0.010)
 	b.rigid(R.LEG_R)
 	b.mat(M.HARD, DARK, 0.65)
-	b.lods([4, [0, 2, 5]], [])
+	b.lods([4, [0, 3, 5]], [])
 	b.pad(at, 0.075, 0.165, 0.032, 0.016, 0.12, 0.30)
 	b.mat(M.HARD, Color(0.05, 0.05, 0.052), 0.6)
 	b.pad(at * Transform3D(Basis(Vector3.BACK, 0.32), Vector3(0.026, 0.090, 0.004)), 0.036, 0.080, 0.026, 0.009)
@@ -313,7 +313,7 @@ static func dress(b, kit: String, bd: Dictionary, who: Dictionary) -> float:
 		if heavy:
 			b.mat(M.WEB, COYOTE, 0.93, 0.15)
 			b.lods([2, 2], [3, 3])
-			Body.lay(b, s, -0.02, 0.52, -0.030, 0.092, 0.0150, 6, 4, 0.14, 0.25, 0.010)
+			Body.lay(b, s, 0.0, 0.54, -0.030, 0.092, 0.0150, 6, 4, 0.14, 0.25, 0.010)
 		b.mat(M.HARD, Body.RUBBER.lightened(0.04), 0.75)
 		b.lods([2, 2], [])
 		if heavy or kit == "engineer":
@@ -360,20 +360,20 @@ static func dress(b, kit: String, bd: Dictionary, who: Dictionary) -> float:
 			# the medic's sign: a green band with a white heart, on the pack, the right arm and the helmet
 			var z := t.at(0.5, 1.27).z + 0.026
 			b.mat(M.CLOTH, GREEN, 0.85, 0.1)
-			b.lods([4, [0, 2, 5]], [])
+			b.lods([4, [0, 3, 5]], [])
 			b.pad(Transform3D(Basis.IDENTITY, Vector3(0, 1.205, z + 0.158)), 0.180, 0.115, 0.0125, 0.012, 0.10)
 			heart(b, Transform3D(Basis.IDENTITY, Vector3(0, 1.208, z + 0.1725)), 0.074)
 			var s := Body.Sleeve.new(bd)
 			s.folds = 0.2
 			b.mat(M.CLOTH, GREEN, 0.85, 0.1)
-			b.lods([2, 1], [6, 1])
+			b.lods([2, 1], [6, [0, 2, 4]])
 			Head.ring(b, s, 0.168, 0.226, 0.0055, 18)
 			b.skin = func(p: Vector3, _i: int, _j: int) -> void:
-				s.bones(b, p, 0.2, 0.197)
-			var hn := s.normal(0.17, 0.197)
+				s.bones(b, p, 0.32, 0.197)
+			var hn := s.normal(0.32, 0.197)
 			var hy := -(s.line(0.197)[1] as Vector3)
 			var hx := hy.cross(hn).normalized()
-			heart(b, Transform3D(Basis(hx, hn.cross(hx), hn), s.at(0.17, 0.197) + hn * 0.0068), 0.040)
+			heart(b, Transform3D(Basis(hx, hn.cross(hx), hn), s.at(0.32, 0.197) + hn * 0.0068), 0.040)
 			b.skin = Callable()
 			on_belt(b, t, 0.205, 0.092, 0.100, 0.046, OLIVE)
 			on_belt(b, t, -0.200, 0.092, 0.100, 0.046, OLIVE)
@@ -536,16 +536,16 @@ static func dress(b, kit: String, bd: Dictionary, who: Dictionary) -> float:
 ## The one big plate, on the left shoulder, with the sign: a circle and a line through it.
 static func shoulder_plate(b, k: float) -> void:
 	b.skin = func(_p: Vector3, _i: int, _j: int) -> void:
-		b.two(R.SPINE, R.CAP_L, 0.55)
+		b.two(R.SPINE, R.CAP_L, 0.25)
 	var c := Vector3(-0.176, 1.422, 0.006)
-	var rad := Vector3.ONE * (0.100 + 0.010 * (k - 1.0))
+	var rad := Vector3.ONE * 0.100 * k
 	# the plate is part of a ball, seen from the point it faces: outwards, a little up and to the front
-	var z := Vector3(-0.80, 0.30, -0.52).normalized()
+	var z := Vector3(-0.66, 0.22, -0.72).normalized()
 	var x := Vector3.UP.cross(z).normalized()
 	var bs := Basis(x, z.cross(x), z)
 	var pt := func(px: float, py: float, o: float) -> Vector3:          # metres across the plate
 		var l := Vector2(px, py).length()
-		var a := l / 0.122
+		var a := l / (0.122 * k)
 		var dir := Vector3(0, 0, 1) if l < 1e-6 else Vector3(px / l * sin(a), py / l * sin(a), cos(a))
 		return c + (bs * dir) * (rad + Vector3.ONE * o)
 	b.mat(M.HARD, Head.S_ARMOUR, 0.46)
@@ -584,21 +584,65 @@ static func shoulder_plate(b, k: float) -> void:
 		var r := PackedVector3Array()
 		for j in 28:
 			var a := TAU * j / 28.0
-			r.append(pt.call(cos(a) * q, sin(a) * q, 0.0142 if q == 0.050 or q == 0.076 else 0.0160))
+			r.append(pt.call(cos(a) * q * k, sin(a) * q * k, 0.0142 if q == 0.050 or q == 0.076 else 0.0160))
 		rows.append(r)
 	b.grid(rows, true, z)
 	rows = []
 	for q: float in [-0.0125, -0.0095, 0.0095, 0.0125]:
 		var r := PackedVector3Array()
 		for i in 9:
-			r.append(pt.call(q, lerpf(-0.108, 0.100, i / 8.0), 0.0142 if absf(q) > 0.012 else 0.0164))
+			r.append(pt.call(q * k, lerpf(-0.108, 0.100, i / 8.0) * k, 0.0142 if absf(q) > 0.012 else 0.0164))
 		rows.append(r)
 	b.lods([1, 2], [1, 8])
 	b.grid(rows, false, z)
 	b.skin = Callable()
 
 
-static func dress_scorn(b, cls: String, bd: Dictionary) -> float:
+const STEEL := Color(0.40, 0.41, 0.43)
+
+
+## Bent steel plates, laid on the clothes: chest, belly in three bands, back, shoulders, thighs and shins, with rivets.
+static func armour(b, t: Body.Torso, leg: Body.Leg, bd: Dictionary) -> void:
+	var rivet := func(s: Body.Surf, u: float, v: float, off: float, bone: int) -> void:
+		b.rigid(bone)
+		b.lods([], [])
+		b.ball(s.at(u, v) + s.normal(u, v) * off, Vector3.ONE * 0.0055, 6, 4)
+	t.folds = 0.0
+	b.mat(M.METAL, STEEL, 0.42)
+	b.lods([2, 2], [3, 3])
+	Body.lay(b, t, -0.215, 0.215, 1.195, 1.425, 0.052, 10, 6, 0.16, 0.22, 0.012)
+	for i in 3:
+		Body.lay(b, t, -0.205 + i * 0.012, 0.205 - i * 0.012, 1.140 - i * 0.052, 1.200 - i * 0.052, 0.046 - i * 0.006, 9, 2, 0.10, 0.10, 0.008)
+	Body.lay(b, t, 0.285, 0.715, 1.080, 1.435, 0.050, 10, 7, 0.14, 0.12, 0.012)
+	b.mat(M.METAL, STEEL.darkened(0.25), 0.45)
+	for s: float in [-1.0, 1.0]:
+		for q: Vector2 in [Vector2(0.185, 1.235), Vector2(0.185, 1.385)]:
+			rivet.call(t, s * q.x, q.y, 0.054, R.SPINE)
+			rivet.call(t, 0.5 + s * q.x, q.y, 0.052, R.SPINE)
+	t.folds = 1.0
+	leg.folds = 0.1
+	for sd: float in [1.0, -1.0]:
+		var from: int = b.v.size()
+		var ix0: Array = b.mark()
+		b.mat(M.METAL, STEEL, 0.42)
+		b.lods([2, 2], [3, 3])
+		Body.lay(b, leg, -0.17, 0.27, 0.590, 0.800, 0.020, 7, 5, 0.12, 0.30, 0.010)
+		Body.lay(b, leg, -0.19, 0.19, 0.235, 0.425, 0.018, 6, 5, 0.12, 0.40, 0.010)
+		var s := Body.Sleeve.new(bd)
+		s.folds = 0.0
+		Body.lay(b, s, 0.02, 0.50, -0.036, 0.075, 0.024, 7, 4, 0.12, 0.30, 0.012)
+		Body.lay(b, s, 0.04, 0.48, 0.066, 0.155, 0.018, 7, 3, 0.12, 0.20, 0.010)
+		b.mat(M.METAL, STEEL.darkened(0.25), 0.45)
+		rivet.call(leg, -0.12, 0.775, 0.021, R.LEG_R)
+		rivet.call(leg, 0.22, 0.775, 0.021, R.LEG_R)
+		if sd < 0.0:
+			flip(b, from, ix0)
+	leg.folds = 1.0
+
+
+## who: a face of soldier_head.gd PEOPLE for one who has taken his mask and helmet off.
+## steel: plates over everything but his head (the armoured soldier).
+static func dress_scorn(b, cls: String, bd: Dictionary, who := {}, steel := false) -> float:
 	var k := {"cloth": M.CAMO, "glove": Color(0.085, 0.085, 0.09), "palm": Color(0.06, 0.06, 0.062), "guard": Color(0.13, 0.135, 0.14), "trousers": Color(0.80, 0.80, 0.80)}
 	var heavy := cls == "heavy"
 	if heavy:
@@ -615,7 +659,7 @@ static func dress_scorn(b, cls: String, bd: Dictionary) -> float:
 	s.folds = 0.1
 	b.mat(M.HARD, Head.S_ARMOUR, 0.48)
 	b.lods([2, 2], [3, 4])
-	Body.lay(b, s, -0.18, 0.46, 0.365, 0.505, 0.0095, 7, 4, 0.12, 0.10, 0.006)
+	Body.lay(b, s, -0.12, 0.48, 0.365, 0.505, 0.0095, 7, 4, 0.12, 0.10, 0.006)
 	flip(b, from, ix0)
 	Body.boots(b, Body.BOOT_DARK)
 	Body.hands(b, k)
@@ -626,7 +670,7 @@ static func dress_scorn(b, cls: String, bd: Dictionary) -> float:
 	along(b, t, [[-0.115, 1.425], [-0.070, 1.34], [-0.020, 1.20], [0.030, 1.06], [0.070, 0.93], [0.095, 0.825]], 0.052, 0.002, 0.0035, 3)
 	b.mat(M.HARD, Head.S_ARMOUR.lightened(0.18), 0.4)
 	b.metal = 0.6
-	b.lods([4, [0, 2, 5]], [])
+	b.lods([4, [0, 3, 5]], [])
 	b.rigid(R.SPINE)
 	for q: Array in [[-0.056, 1.305], [-0.030, 1.228], [-0.004, 1.150]]:
 		b.pad(on(t, q[0], q[1], 0.006, 0.35), 0.034, 0.017, 0.0045, 0.006)
@@ -636,13 +680,13 @@ static func dress_scorn(b, cls: String, bd: Dictionary) -> float:
 	if cls != "scout":
 		if not heavy:
 			collar(b, Color(0.74, 0.74, 0.75), M.CAMO, 0.062, 0.030)
-		shoulder_plate(b, 1.08 if heavy else 1.0)
+		shoulder_plate(b, 1.24 if heavy else 1.16)
 	# pouches on the right side only
 	on_belt(b, t, 0.115, 0.080, 0.108, 0.046, Head.S_BLACK)
 	on_belt(b, t, 0.215, 0.090, 0.112, 0.050, Head.S_BLACK)
 	on_belt(b, t, 0.420, 0.120, 0.096, 0.050, Head.S_BLACK)
 	# one knee guard, on the left
-	knees(b, leg, Head.S_ARMOUR, M.HARD, [-1.0])
+	knees(b, leg, Head.S_ARMOUR if not steel else STEEL, M.HARD if not steel else M.METAL, [-1.0] if not steel else [1.0, -1.0])
 	var out := 0.0
 	b.rigid(R.SPINE)
 	match cls:
@@ -664,11 +708,13 @@ static func dress_scorn(b, cls: String, bd: Dictionary) -> float:
 		"engineer":
 			b.mat(M.WEB, Head.S_BLACK, 0.9)
 			b.lods([4, 2], [])
-			along(b, t, [[0.10, 1.425], [0.02, 1.25], [-0.09, 1.06], [-0.17, 0.965]], 0.040, 0.006, 0.004, 3)
+			over(b, t, 0.118, 1.395, 1.36, 0.040, 0.004, 0.004)
+			b.lods([4, 2], [])
+			along(b, t, [[0.0935, 1.415], [0.055, 1.31], [-0.010, 1.18], [-0.09, 1.06], [-0.17, 0.965]], 0.040, 0.005, 0.004, 3)
 			on_belt(b, t, -0.215, 0.140, 0.135, 0.065, Head.S_BLACK.lightened(0.05), 0.900)
 			b.rigid(R.SPINE)
 			b.mat(M.WEB, Head.S_BLACK.lightened(0.04), 0.92, 0.5)
-			b.lods([2, [0, 1, 3, 5]], [4, [0, 2, 5]])
+			b.lods([2, [0, 1, 3, 5]], [2, [0, 3, 5]])
 			b.pad(Transform3D(Basis.IDENTITY, Vector3(0.025, 1.275, t.at(0.5, 1.275).z - 0.004)), 0.250, 0.330, 0.105, 0.035, 0.12, 0.04, 4)
 			b.mat(M.HARD, Head.S_ARMOUR, 0.5)
 			b.lods([2, 2], [])
@@ -699,14 +745,187 @@ static func dress_scorn(b, cls: String, bd: Dictionary) -> float:
 			# a flat pack, set off to the right
 			var z := t.at(0.5, 1.28).z - 0.004
 			b.mat(M.WEB, Head.S_BLACK.lightened(0.03), 0.92, 0.4)
-			b.lods([2, [0, 1, 3, 5]], [4, [0, 2, 5]])
+			b.lods([2, [0, 1, 3, 5]], [2, [0, 3, 5]])
 			b.pad(Transform3D(Basis.IDENTITY, Vector3(0.030, 1.275, z)), 0.225, 0.290, 0.070, 0.030, 0.12, 0.05, 4)
 			b.mat(M.HARD, Head.S_ARMOUR, 0.5)
 			b.lods([2, [0, 1, 3, 5]], [])
 			b.pad(Transform3D(Basis.IDENTITY, Vector3(0.030, 1.280, z + 0.074)), 0.150, 0.205, 0.012, 0.020, 0.15)
 			b.mat(M.WEB, Head.S_BLACK, 0.9)
 			b.lods([4, 2], [])
-			along(b, t, [[0.105, 1.425], [0.110, 1.32], [0.165, 1.20], [0.30, 1.12]], 0.036, 0.004, 0.004, 3)
+			over(b, t, 0.118, 1.395, 1.36, 0.036, 0.004, 0.004)
+			b.lods([4, 2], [])
+			along(b, t, [[0.0935, 1.415], [0.105, 1.33], [0.165, 1.22], [0.30, 1.14], [0.42, 1.14]], 0.036, 0.004, 0.004, 3)
 			out = 0.07
-	Head.scorn(b, cls)
+	if steel:
+		armour(b, t, leg, bd)
+	if who.is_empty():
+		Head.scorn(b, cls)
+	else:
+		Head.head(b, who, false, true)
 	return out
+
+
+# ================================================================= the villains with faces
+## The Marshal: a red beret, dark glasses, a big moustache, and more pockets and ribbons than he has earned.
+static func dress_marshal(b, bd: Dictionary) -> void:
+	bd["belly"] = 0.022
+	var tan_ := Color(0.58, 0.46, 0.30)
+	var red := Color(0.50, 0.055, 0.050)
+	var k := {"cloth": M.CLOTH, "jacket": tan_, "trousers": tan_.darkened(0.12), "glove": Color(0.62, 0.42, 0.30), "palm": Color(0.68, 0.48, 0.36), "guard": Color(0.62, 0.42, 0.30), "bare": true}
+	var leg := Body.trousers(b, bd, k)
+	var t := Body.jacket(b, bd, k, 0.800)
+	Body.sleeves(b, bd, k, false)
+	Body.boots(b, Color(0.10, 0.055, 0.035))
+	Body.hands(b, k)
+	collar(b, tan_.darkened(0.08), M.CLOTH, 0.030, 0.045)
+	# a red stripe down the trousers
+	for s: float in [1.0, -1.0]:
+		var from: int = b.v.size()
+		var ix0: Array = b.mark()
+		b.mat(M.CLOTH, red, 0.85)
+		b.lods([4, 2], [])
+		along(b, leg, [[0.25, 0.92], [0.25, 0.60], [0.25, 0.27]], 0.026, 0.001, 0.0016, 6)
+		if s < 0.0:
+			flip(b, from, ix0)
+	# the front, four pockets, gold buttons, a leather belt with a strap over the shoulder
+	b.mat(M.CLOTH, tan_.darkened(0.10), 0.88, 0.1)
+	b.lods([2, 2], [])
+	along(b, t, [[0.0, 1.455], [0.0, 1.20], [0.0, 1.0], [0.0, 0.81]], 0.050, 0.001, 0.003, 4)
+	t.folds = 0.4
+	for s: float in [-1.0, 1.0]:
+		for q: Array in [[0.088, 1.235, 1.345], [0.095, 0.835, 0.935]]:
+			b.mat(M.CLOTH, tan_, 0.9, 0.2)
+			Body.lay(b, t, s * (float(q[0]) - 0.050), s * (float(q[0]) + 0.050), q[1], q[2], 0.008, 4, 3, 0.10, 0.4, 0.006)
+			b.mat(M.CLOTH, tan_.darkened(0.06), 0.9, 0.1)
+			Body.lay(b, t, s * (float(q[0]) - 0.053), s * (float(q[0]) + 0.053), float(q[2]) - 0.028, float(q[2]) + 0.008, 0.012, 4, 1, 0.14, 0.1, 0.004)
+			b.mat(M.METAL, Color(0.80, 0.62, 0.22), 0.3)
+			b.rigid(R.SPINE if float(q[1]) > 1.0 else R.HIPS)
+			b.ball(t.at(s * float(q[0]), float(q[2]) - 0.018) + t.normal(s * float(q[0]), float(q[2]) - 0.018) * 0.013, Vector3.ONE * 0.0055, 8, 5)
+	b.mat(M.METAL, Color(0.80, 0.62, 0.22), 0.3)
+	for v: float in [1.40, 1.30, 1.20, 1.10, 0.91]:
+		b.rigid(R.SPINE if v > 1.05 else R.HIPS)
+		b.ball(t.at(0.0, v) + Vector3(0, 0, -0.0045), Vector3(0.008, 0.008, 0.005), 10, 5)
+	# ribbons, two rows and a half
+	b.rigid(R.SPINE)
+	var cols := [Color(0.55, 0.06, 0.05), Color(0.10, 0.25, 0.50), Color(0.80, 0.62, 0.18), Color(0.12, 0.38, 0.18), Color(0.82, 0.80, 0.74), Color(0.40, 0.12, 0.42), Color(0.75, 0.35, 0.08), Color(0.10, 0.10, 0.11)]
+	b.lods([4, [0, 3, 5]], [])
+	for i in 8:
+		b.mat(M.CLOTH, cols[i], 0.7)
+		b.pad(on(t, -0.118 + (i % 3) * 0.0285, 1.372 + (i / 3) * 0.0125, 0.002), 0.027, 0.0115, 0.004, 0.002, 0.05)
+	t.folds = 1.0
+	belt(b, t, 0.960, 1.006, Color(0.17, 0.085, 0.045), Color(0.80, 0.62, 0.22), 0.006)
+	b.mat(M.LEATHER, Color(0.17, 0.085, 0.045), 0.6)
+	b.lods([4, 2], [])
+	over(b, t, 0.118, 1.395, 1.36, 0.030, 0.003, 0.004)
+	b.lods([4, 2], [])
+	along(b, t, [[0.0935, 1.415], [0.050, 1.31], [-0.030, 1.18], [-0.12, 1.06], [-0.19, 0.985]], 0.030, 0.003, 0.004, 3)
+	# shoulder boards
+	for s: float in [-1.0, 1.0]:
+		b.mat(M.CLOTH, red, 0.8)
+		b.lods([4, [0, 3, 5]], [])
+		b.rigid(R.SPINE)
+		b.pad(Transform3D(Basis(Vector3(0, 0, 1), Vector3(s, 0, 0), Vector3(0, s, 0)) if s > 0.0 else Basis(Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)), Vector3(s * 0.155, 1.470, 0.010)), 0.050, 0.105, 0.007, 0.012, 0.1)
+		b.mat(M.METAL, Color(0.80, 0.62, 0.22), 0.3)
+		for q in 2:
+			b.ball(Vector3(s * (0.140 + q * 0.030), 1.478, 0.010), Vector3(0.008, 0.004, 0.008), 8, 4)
+	var f := Head.head(b, Head.MARSHAL, true, true)
+	Head.shades(b, f)
+	Head.beret(b, red)
+
+
+## The Falconer: a leather jacket with a woolly collar, a flying helmet, a white silk scarf.
+static func dress_falconer(b, bd: Dictionary) -> void:
+	var hide := Color(0.20, 0.115, 0.062)
+	var k := {"cloth": M.LEATHER, "jacket": hide, "glove": Color(0.12, 0.075, 0.045), "palm": Color(0.10, 0.06, 0.04), "guard": hide, "bare": true}
+	Body.trousers(b, bd, {"cloth": M.CLOTH, "trousers": Color(0.33, 0.30, 0.24)})
+	var t := Body.jacket(b, bd, k, 0.905)
+	Body.sleeves(b, bd, k, false)
+	Body.boots(b, Color(0.07, 0.045, 0.03))
+	Body.hands(b, k)
+	Head.scarf(b, Color(0.80, 0.78, 0.72))
+	# the woolly collar, a zip, a leather belt, two slanted pockets
+	b.mat(M.CLOTH, Color(0.62, 0.53, 0.40), 1.0, 0.9)
+	b.lods([2, 2], [4, 3])
+	b.rigid(R.SPINE)
+	var rows := []
+	for i in 9:
+		var a := lerpf(-1.1, PI + 0.6, i / 8.0)
+		var r := PackedVector3Array()
+		for j in 30:
+			var u := lerpf(0.075, 0.925, j / 29.0)
+			var tt := TAU * u
+			var th := 0.030 * (1.0 + 0.10 * sin(tt * 9.0 + a * 4.0) + 0.06 * sin(tt * 17.0 - a * 3.0)) * smoothstep(0.075, 0.12, minf(u, 1.0 - u) + 0.012)
+			var rr := 0.122 + cos(a) * th
+			r.append(Vector3(sin(tt) * rr, 1.478 + sin(a) * th - 0.035 * maxf(cos(tt), 0.0), -cos(tt) * rr * 0.92 + 0.012))
+		rows.append(r)
+	b.grid(rows, false, Vector3.UP)
+	t.folds = 0.4
+	b.mat(M.METAL, Color(0.55, 0.52, 0.45), 0.4)
+	b.lods([2, 2], [])
+	along(b, t, [[0.0, 1.40], [0.0, 1.20], [0.0, 1.02], [0.0, 0.915]], 0.012, 0.001, 0.003, 4)
+	t.folds = 1.0
+	belt(b, t, 0.935, 0.975, Color(0.10, 0.06, 0.035), Color(0.60, 0.50, 0.28), 0.005)
+	var f := Head.head(b, Head.FALCONER, true, false)
+	Head.flying_helmet(b, f)
+
+
+## The Colonel: an old linen shirt, a straw hat, a grey beard, a cartridge belt he never uses.
+static func dress_colonel(b, bd: Dictionary) -> void:
+	bd["belly"] = 0.030
+	var shirt := Color(0.50, 0.50, 0.38)
+	var k := {"cloth": M.CLOTH, "jacket": shirt, "trousers": Color(0.30, 0.31, 0.22), "glove": Color(0.60, 0.42, 0.30), "palm": Color(0.66, 0.47, 0.35), "guard": shirt, "bare": true}
+	Body.trousers(b, bd, k)
+	var t := Body.jacket(b, bd, k, 0.835)
+	Body.sleeves(b, bd, k, false)
+	Body.boots(b, Color(0.17, 0.10, 0.055))
+	Body.hands(b, k)
+	collar(b, shirt.lightened(0.04), M.CLOTH, 0.020, 0.075)
+	b.mat(M.CLOTH, shirt.darkened(0.12), 0.9, 0.1)
+	b.lods([2, 2], [])
+	along(b, t, [[0.0, 1.44], [0.0, 1.20], [0.0, 1.0], [0.0, 0.845]], 0.040, 0.001, 0.0025, 4)
+	t.folds = 0.4
+	for s: float in [-1.0, 1.0]:
+		b.mat(M.CLOTH, shirt, 0.9, 0.2)
+		Body.lay(b, t, s * 0.045, s * 0.140, 1.225, 1.345, 0.006, 4, 3, 0.08, 0.4, 0.005)
+		b.mat(M.CLOTH, shirt.darkened(0.07), 0.9, 0.1)
+		Body.lay(b, t, s * 0.042, s * 0.143, 1.318, 1.352, 0.010, 4, 1, 0.14, 0.1, 0.004)
+	t.folds = 1.0
+	belt(b, t, 0.950, 1.000, Color(0.20, 0.115, 0.06), Color(0.62, 0.52, 0.30), 0.006)
+	t.folds = 0.2
+	for i in 16:
+		var u := 0.5 + (i - 7.5) * 0.034
+		b.rigid(R.HIPS)
+		b.mat(M.METAL, Color(0.70, 0.53, 0.26), 0.35)
+		b.lods([3, 2], [])
+		b.turn(on(t, u, 0.958, 0.0105), [Vector2(0.0, 0.0), Vector2(0.0058, 0.001), Vector2(0.0058, 0.034), Vector2(0.0, 0.040)], 6)
+	t.folds = 1.0
+	Head.head(b, Head.COLONEL, true, true)
+	Head.straw_hat(b)
+
+
+## Scorn himself: a plain black coat to the hip, a black collar up to his chin, no hair, one white eyebrow.
+static func dress_boss(b, bd: Dictionary) -> void:
+	bd["w"] = 0.97
+	var black := Color(0.050, 0.051, 0.055)
+	var k := {"cloth": M.CLOTH, "jacket": black, "trousers": Color(0.075, 0.076, 0.082), "glove": Color(0.035, 0.035, 0.038), "palm": Color(0.03, 0.03, 0.032), "guard": Color(0.035, 0.035, 0.038), "bare": true}
+	Body.trousers(b, bd, k)
+	var t := Body.jacket(b, bd, k, 0.780)
+	Body.sleeves(b, bd, k, false)
+	Body.boots(b, Color(0.028, 0.028, 0.03))
+	Body.hands(b, k)
+	Head.high_collar(b, black.lightened(0.01))
+	# it closes to one side; the sign as a small pin
+	b.mat(M.CLOTH, black.lightened(0.025), 0.85, 0.05)
+	b.lods([2, 2], [])
+	t.folds = 0.4
+	along(b, t, [[-0.045, 1.450], [-0.050, 1.25], [-0.055, 1.0], [-0.055, 0.79]], 0.036, 0.0015, 0.003, 4)
+	t.folds = 1.0
+	b.rigid(R.SPINE)
+	var at := on(t, 0.085, 1.345, 0.003)
+	b.mat(M.HARD, Head.S_PALE, 0.4)
+	b.lods([2, 1], [])
+	b.turn(at * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO), [Vector2(0.0095, 0.0), Vector2(0.0100, 0.0025), Vector2(0.0135, 0.0025), Vector2(0.0140, 0.0)], 16)
+	b.pad(at, 0.0035, 0.036, 0.0032, 0.001, 0.0, 0.0, 2)
+	var f := Head.head(b, Head.BOSS, false, true)
+	b.rigid(R.NECK)
+	f.d = Head.BOSS

@@ -207,7 +207,9 @@ class Buf extends RefCounted:
 		var R := PackedInt32Array()
 		if rs is Array:
 			for q: int in rs:
-				R.append(q if q >= 0 else nr + q)
+				if q < nr - 1:
+					R.append(q)
+			R.append(nr - 1)
 		else:
 			var st := int(rs)
 			for i in range(0, nr, st):
@@ -265,12 +267,15 @@ class Buf extends RefCounted:
 		for L: Vector2 in [Vector2(0.0, 0.0), Vector2(d - e, 0.0), Vector2(d - e * 0.32, e * 0.30), Vector2(d, e)]:
 			rows.append(_round(w, h, r, L.y, L.x, seg, taper))
 		var pf := d * (1.0 + puff)
-		var inner := PackedVector3Array()
-		for q: Vector3 in rows[3]:
-			inner.append(Vector3(q.x * 0.45, q.y * 0.55, pf))
-		rows.append(inner)
+		if seg > 2:
+			var inner := PackedVector3Array()
+			for q: Vector3 in rows[3]:
+				inner.append(Vector3(q.x * 0.50, q.y * 0.58, pf))
+			rows.append(inner)
+		else:
+			rows.remove_at(2)
 		var tip := PackedVector3Array()
-		tip.resize(inner.size())
+		tip.resize((rows[0] as PackedVector3Array).size())
 		tip.fill(Vector3(0, 0, pf + d * puff * 0.15))
 		rows.append(tip)
 		grid(rows, true, Vector3.BACK)
@@ -292,7 +297,7 @@ class Buf extends RefCounted:
 		return o
 
 	## A flat strap with soft edges along a path; ups = which way its outside faces at each point.
-	func strap(path: PackedVector3Array, ups: PackedVector3Array, w: float, th := 0.0022) -> void:
+	func strap(path: PackedVector3Array, ups: PackedVector3Array, w: float, th := 0.0022, thin := false, shut := false) -> void:
 		var rows := []
 		var m := path.size()
 		for i in m:
@@ -301,8 +306,11 @@ class Buf extends RefCounted:
 			var s := t.cross(up).normalized()
 			up = s.cross(t)
 			var p := path[i]
-			rows.append(PackedVector3Array([p - s * w * 0.5, p - s * w * 0.46 + up * th, p + up * th * 1.12, p + s * w * 0.46 + up * th, p + s * w * 0.5]))
-		grid(rows, false, _mean(ups))
+			rows.append(PackedVector3Array([p - s * w * 0.5, p + up * th * 1.1, p + s * w * 0.5]) if thin else PackedVector3Array([p - s * w * 0.5, p - s * w * 0.46 + up * th, p + up * th * 1.12, p + s * w * 0.46 + up * th, p + s * w * 0.5]))
+		if shut:                                   # with an underside
+			grid(rows, true)
+		else:
+			grid(rows, false, _mean(ups))
 
 	func _mean(a: PackedVector3Array) -> Vector3:
 		var s := Vector3.ZERO

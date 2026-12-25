@@ -81,7 +81,7 @@ void fragment() {
 			k = mix(k, col_c, blot(cm.g, cover.y));
 			base *= mix(vec3(dot(k, vec3(0.3, 0.6, 0.1))), k, 0.9) * dim;
 		} else if (kind == 10) {
-			base *= team_col;
+			base *= team_col * 0.80;
 		}
 		base *= clamp(1.0 - hollow * 0.62, 0.45, 1.35);
 		// threads
@@ -100,7 +100,7 @@ void fragment() {
 		// skin: pores, small changes of colour
 		vec2 g = texture(grit_tex, uv * 14.0).rg;
 		float g2 = texture(grit_tex, uv * 3.1).r;
-		slope += (texture(fold_tex, uv * 21.0).rg - 0.5) * 0.10 * near;
+		slope += (vec2(g.r, texture(grit_tex, uv.yx * 15.0 + 0.3).r) - 0.5) * 0.09 * near;
 		base *= (0.93 + 0.14 * mix(0.5, g.r, near)) * 0.78;
 		base = mix(base, base * vec3(1.06, 0.93, 0.90), smoothstep(0.35, 0.75, g2) * 0.6);
 		rough = clamp(rough + (g.r - 0.5) * 0.14 * near, 0.2, 1.0);

@@ -1,7 +1,7 @@
 {
   "id": "avalanche",
   "name": "Avalanche Station",
-  "about": "Level 3, a radar station in the Alps, in snow. Metres; x = east, y = north, (0,0) = the bottom left corner. One smooth mountainside (place_avalanche_ground.gd explains land, lanes, yards, ridge), 25 houses on three terraces that follow it, a station, and 15 rooms and tunnels inside the mountain (inside: place_avalanche_room.gd). Front doors are on one lane, back doors one or two floors higher on the next. The run at the end goes from the dish south along the ridge.",
+  "about": "Level 3, a radar station in the Alps, in snow. Metres; x = east, y = north, (0,0) = the bottom left corner. One smooth mountainside (place_avalanche_ground.gd explains land, lanes, yards, ridge), 24 houses (the station among them) on three terraces that follow it, and 15 rooms and tunnels inside the mountain (inside: place_avalanche_room.gd). Front doors are on one lane, back doors one or two floors higher on the next. The run at the end goes from the dish south along the ridge.",
   "size": [260, 260],
   "rim": 14,
   "water": -137.4,

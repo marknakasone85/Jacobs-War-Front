@@ -208,7 +208,7 @@ class Sleeve extends Surf:
 	const BEND := 0.055
 
 	func _init(bd: Dictionary) -> void:
-		seam = 0.5
+		seam = 0.75
 		var k: float = bd.get("limb", 1.0)
 		var g := R.bind_pose()
 		s0 = g[R.ARM_R].origin
@@ -234,7 +234,7 @@ class Sleeve extends Surf:
 	func at(u: float, v: float) -> Vector3:
 		var l := line(v)
 		var dir: Vector3 = l[1]
-		var back := side.cross(dir).normalized()
+		var back := dir.cross(side).normalized()
 		var t := TAU * u
 		var s := sin(t)
 		var c := cos(t)
@@ -335,7 +335,7 @@ static func trousers(b, bd: Dictionary, k: Dictionary) -> Leg:
 	b.mat(k["cloth"], k.get("trousers", Color.WHITE), 0.9, 0.30)
 	b.paint = func(p: Vector3, _i: int, _j: int) -> void:
 		b.fold = 0.16 + 0.62 * exp(-pow((p.y - 0.47) / 0.09, 2.0)) + 0.5 * smoothstep(0.36, 0.24, p.y) + 0.35 * smoothstep(0.78, 0.86, p.y)
-	sheet(b, leg, [0.985, 0.93, 0.88, 0.83, 0.78, 0.72, 0.66, 0.61, 0.575, 0.545, 0.52, 0.495, 0.47, 0.445, 0.42, 0.385, 0.35, 0.32, 0.295, 0.27, 0.248, 0.228, 0.212, 0.195], 20, [2, [0, 3, 6, 9, 11, 13, 16, 19, 21, 23]], [5, [0, 5, 11, 16, 20, 23]])
+	sheet(b, leg, [0.985, 0.93, 0.88, 0.83, 0.78, 0.72, 0.66, 0.61, 0.575, 0.545, 0.52, 0.495, 0.47, 0.445, 0.42, 0.385, 0.35, 0.32, 0.295, 0.27, 0.248, 0.228, 0.212, 0.195], 18, [2, [0, 3, 6, 9, 11, 13, 16, 19, 21, 23]], [3, [0, 5, 11, 16, 20, 23]])
 	# the pocket on the thigh: two pleats and a flap
 	b.mat(k["cloth"], k.get("trousers", Color.WHITE), 0.9, 0.22)
 	b.lods([2, 2], [])
@@ -384,29 +384,40 @@ static func sleeves(b, bd: Dictionary, k: Dictionary, band := true, extra := Cal
 	b.mat(k["cloth"], k.get("jacket", Color.WHITE), 0.9, 0.2)
 	b.paint = func(_p: Vector3, i: int, _j: int) -> void:
 		b.fold = 0.75 if i > 8 and i < 17 else (0.5 if i >= 19 else 0.22)
-	sheet(b, s, [-0.060, -0.054, -0.038, -0.012, 0.02, 0.055, 0.095, 0.14, 0.185, 0.22, 0.245, 0.268, 0.29, 0.312, 0.335, 0.358, 0.385, 0.42, 0.455, 0.482, 0.506, 0.530, 0.537, 0.556, 0.562], 18, [2, [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24]], [6, [0, 3, 7, 12, 16, 23]])
+	sheet(b, s, [-0.060, -0.054, -0.038, -0.012, 0.02, 0.055, 0.095, 0.14, 0.185, 0.22, 0.245, 0.268, 0.29, 0.312, 0.335, 0.358, 0.385, 0.42, 0.455, 0.482, 0.506, 0.530, 0.537, 0.556, 0.562], 16, [2, [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24]], [4, [0, 3, 7, 12, 16, 23]])
 	if band:
 		# our colour, wide and plain
 		b.mat(M.TEAM, Color.WHITE, 0.8, 0.1)
-		b.lods([2, 1], [6, 1])
+		b.lods([2, 1], [4, [0, 2, 4]])
 		s.folds = 0.35
-		var vs := [0.100, 0.1005, 0.104, 0.130, 0.156, 0.1595, 0.160]
-		var off := [-0.002, 0.0035, 0.0052, 0.0056, 0.0052, 0.0035, -0.002]
+		var vs := [0.100, 0.1015, 0.130, 0.1585, 0.160]
+		var off := [-0.002, 0.0048, 0.0056, 0.0048, -0.002]
 		var rows := []
 		for i in vs.size():
 			s.grow = off[i]
 			var r := PackedVector3Array()
-			for j in 18:
-				r.append(s.at(j / 18.0, vs[i]))
+			for j in 16:
+				r.append(s.at(j / 16.0, vs[i]))
 			rows.append(r)
 		s.grow = 0.0
 		b.skin = func(p: Vector3, i: int, j: int) -> void:
-			s.bones(b, p, j / 18.0, vs[i])
+			s.bones(b, p, j / 16.0, vs[i])
 		b.grid(rows, true)
 		b.skin = Callable()
 		s.folds = 1.0
 	if extra.is_valid():
 		extra.call(s)
+	# the cuff is closed inside: nobody looks up a sleeve
+	var end := PackedVector3Array()
+	for j in 16:
+		end.append(s.at(j / 16.0, 0.561))
+	var dot := PackedVector3Array()
+	dot.resize(16)
+	dot.fill(s.line(0.555)[0])
+	b.mat(M.CLOTH, Color(0.05, 0.05, 0.05), 1.0)
+	b.rigid(R.ELBOW_R)
+	b.lods([4, 1], [])
+	b.grid([end, dot], true, s.line(0.56)[1])
 	b.mirror(from, ix0, R.swaps())
 	return s
 
@@ -464,7 +475,7 @@ static func boots(b, col: Color, high := 0.30) -> void:
 			if up.z > 0.0:
 				up = -up
 			var w := 0.017
-			b.strap(PackedVector3Array([a + Vector3(-sx * w, 0, 0) - up * 0.003, a.lerp(d, 0.5) + up * 0.0022, d + Vector3(sx * w, 0, 0) - up * 0.003]), PackedVector3Array([up]), 0.0055, 0.0022)
+			b.strap(PackedVector3Array([a + Vector3(-sx * w, 0, 0) - up * 0.003, a.lerp(d, 0.5) + up * 0.0022, d + Vector3(sx * w, 0, 0) - up * 0.003]), PackedVector3Array([up]), 0.0060, 0.0024, true)
 	# the sole: a slab cut to the foot's outline, a heel, a lifted arch
 	b.mat(M.HARD, SOLE, 0.95)
 	b.lods([2, [0, 2, 4]], [4, [0, 2, 4]])
@@ -537,6 +548,10 @@ static func hands(b, k: Dictionary) -> void:
 static func _hand(b, ps: PackedFloat32Array, k: Dictionary, on: Transform3D) -> void:
 	var back: Color = k.get("glove", GLOVE)
 	var palm: Color = k.get("palm", PALM)
+	var plain: bool = k.get("bare", false)               # no guards or straps on them
+	var skin_ := plain and back.r > 0.3                    # bare hands
+	var top := M.SKIN if skin_ else (M.LEATHER if plain else M.CLOTH)
+	var low := M.SKIN if skin_ else M.LEATHER
 	b.xf = on
 	b.rigid(R.HAND_R)
 	# wrist and palm: rounds from the cuff to the knuckles
@@ -557,13 +572,13 @@ static func _hand(b, ps: PackedFloat32Array, k: Dictionary, on: Transform3D) -> 
 	b.mat(M.CLOTH, back, 0.85, 0.3)
 	b.paint = func(_p: Vector3, _i: int, j: int) -> void:
 		var under := sin(TAU * j / 14.0) < -0.15
-		b.kind = M.LEATHER if under else M.CLOTH
+		b.kind = low if under else top
 		b.col = palm if under else back
 		b.rough = 0.65 if under else 0.85
 	b.lods([2, [0, 1, 3, 5, 7]], [])
 	b.grid(rows, true)
 	# the ball of the thumb
-	b.mat(M.LEATHER, palm, 0.65, 0.3)
+	b.mat(low, palm, 0.65, 0.3)
 	b.lods([3, 2], [])
 	b.cord(PackedVector3Array([_on_bone(Vector3(-0.012, -0.010, -0.006)), _on_bone(Vector3(-0.022, -0.013, -0.028)), _on_bone(Vector3(-0.031, -0.010, -0.052))]), [0.0125, 0.0160, 0.0120], 9)
 	# the fingers
@@ -594,7 +609,8 @@ static func _hand(b, ps: PackedFloat32Array, k: Dictionary, on: Transform3D) -> 
 			else:
 				var before := (a - (pts[j - 1] as Vector3)).normalized()
 				ring.call(a + up * 0.0008, (dir + before).normalized(), (up + bs[j - 1].y).normalized(), r0 * 1.05, 0.95)
-			ring.call(a.lerp(d, 0.50), dir, up, lerpf(r0, r1, 0.5) * 1.0, 1.06)
+			if j < 2:
+				ring.call(a.lerp(d, 0.50), dir, up, lerpf(r0, r1, 0.5) * 1.0, 1.06)
 			if j == 2:
 				ring.call(d - dir * 0.001, dir, up, r1 * 0.95, 1.0)
 				ring.call(d + dir * r1 * 0.62, dir, up, r1 * 0.62, 0.9)
@@ -602,17 +618,20 @@ static func _hand(b, ps: PackedFloat32Array, k: Dictionary, on: Transform3D) -> 
 		b.mat(M.CLOTH, back, 0.85, 0.35)
 		b.paint = func(_p: Vector3, i: int, j: int) -> void:
 			var under := j > 4
-			b.kind = M.LEATHER if under or i > 5 else M.CLOTH
-			b.col = palm if under or i > 5 else back
+			b.kind = low if under or i > 4 else top
+			b.col = palm if under or i > 4 else back
 			b.rough = 0.62 if under else 0.85
 		if f < 4:
 			b.skin = func(_p: Vector3, i: int, _j: int) -> void:
 				b.two(R.HAND_R, R.GRIP_R, 0.35 if i == 0 else 1.0)
-		b.lods([2, [0, 2, 4, 6, 8]], [])
+		b.lods([2, [0, 2, 4, 6, 7]], [])
 		b.grid(rows, true)
 		b.skin = Callable()
 		b.rigid(R.HAND_R)
 	# the guard over the knuckles, the strap at the wrist
+	if plain:
+		b.xf = Transform3D.IDENTITY
+		return
 	b.mat(M.HARD, k.get("guard", RUBBER), 0.62)
 	b.lods([4, 3], [])
 	b.pad(Transform3D(Basis(Vector3(0, 0, 1), Vector3(0, -1, 0), Vector3(1, 0, 0)), _on_bone(Vector3(0.001, 0.0125, -0.082))), 0.070, 0.024, 0.0075, 0.009, 0.25)

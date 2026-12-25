@@ -450,7 +450,7 @@ func _kennel() -> void:
 		m.tri(c + Vector3(-w, h, -d), c + Vector3(w, h, -d), c + Vector3(0, h + 0.55 * s, -d), Vector3(0, 0, -1), wall)
 		tb(m, c, Basis(), -0.30 * s, 0.10, d - 0.02, 0.30 * s, 0.66 * s, d + 0.012, Kit.C(Kit.PLAIN, 0.025, 0.02, 0.02), 0)
 		m.tube(c + Vector3(0, 0.66 * s, d - 0.02), c + Vector3(0, 0.66 * s, d + 0.013), 0.30 * s, 0.30 * s, 14, Kit.C(Kit.PLAIN, 0.025, 0.02, 0.02), false, true)
-		tb(m, c, Basis(), -0.34 * s, 0.06, d + 0.0, 0.34 * s, 0.13, d + 0.5, STRAW_())
+		tb(m, c, Basis(), -0.34 * s, 0.06, d + 0.0, 0.34 * s, 0.13, d + 0.5, Rooms.STRAW)
 		for t: float in [-1.0, 1.0]:
 			var a := c + Vector3(0, h + 0.62 * s, -d - 0.12)
 			var b := c + Vector3(0, h + 0.62 * s, d + 0.22)
@@ -471,10 +471,6 @@ func _kennel() -> void:
 		var p := W(float(k[0]) - 1.5 + q * 1.5, float(k[1]) - 1.5, 9.0)
 		geo(k[0], k[1], true).tube(p, p + Vector3(0, 0.10, 0), 0.17, 0.20, 12, STEEL, false, false)
 		geo(k[0], k[1], true).tube(p, p + Vector3(0, 0.05, 0), 0.15, 0.15, 12, Kit.C(Kit.PLAIN, 0.34, 0.19, 0.10), false, true)
-
-
-func STRAW_() -> Color:
-	return Rooms.STRAW
 
 
 # ================================================================ the cable car

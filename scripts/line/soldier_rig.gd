@@ -54,7 +54,9 @@ static func rest_at(i: int) -> Vector3:
 static func hang(dir: Vector3, pole: Vector3) -> Basis:
 	var y := -dir.normalized()
 	var x := y.cross(pole)
-	x = x.normalized() if x.length_squared() > 1e-6 else Vector3.RIGHT
+	if x.length_squared() < 1e-4:
+		x = y.cross(Vector3.BACK if absf(y.z) < 0.8 else Vector3.UP)
+	x = x.normalized()
 	return Basis(x, y, x.cross(y))
 
 
@@ -67,7 +69,9 @@ static func reach(s: Vector3, h: Vector3, pole: Vector3, a: float, b: float) -> 
 	var w := (pole - u * pole.dot(u)).normalized()
 	var e := u * k + w * sqrt(maxf(a * a - k * k, 0.0))
 	var bend := PI - acos(clampf((a * a + b * b - d * d) / (2.0 * a * b), -1.0, 1.0))
-	return [hang(e, pole), bend]
+	var y := -e.normalized()
+	var x := w.cross(u).normalized()
+	return [Basis(x, y, x.cross(y)), bend]
 
 
 ## Where every bone is while the skin is made (skeleton space).

@@ -2,7 +2,9 @@ extends RefCounted
 ## The people of "Hold the Line", made in code: our squad with their own faces, and Scorn's masked army.
 ##   const Soldiers := preload("res://scripts/line/soldier_model.gd")
 ##   var man := Soldiers.build("assault", 1, "desert", seed)      # cls: assault heavy scout engineer; look: a cloth of
-##                                                                # models_mats.gd ("desert", "winter"...), "medic", "scorn"
+##                                                                # models_mats.gd ("desert", "winter"...), "medic",
+##                                                                # "medic:winter", "scorn", "scorn:face" (mask off), "scorn:armor",
+##                                                                # "marshal", "falconer", "colonel", "scorn_boss"
 ##   Soldiers.animate(man, {"speed": 4.2, "move": Vector2(0, 1), "weapon": "rifle"}, delta)
 ##   Soldiers.prepare([["assault", 1, "desert", 0], ...])         # make them beforehand, on other threads
 ## The old soldiers (models_soldier.gd) stay as they are for the vehicle battles; this has the same way in, the same node
@@ -27,7 +29,9 @@ const GD := preload("res://scripts/data/game_data.gd")
 const DETAIL := [0.0160, 0.0520]
 
 ## What they carry: [in the hands, slung or in a holster].
-const CARRY := {"assault": ["rifle", ""], "medic": ["smg", ""], "heavy": ["lmg", "at_rocket"], "scout": ["sniper", "smg"], "engineer": ["carbine", ""]}
+const CARRY := {"marshal": ["", ""], "scorn_boss": ["", ""], "falconer": ["", ""], "colonel": ["", ""], "assault": ["rifle", ""], "medic": ["smg", ""], "heavy": ["lmg", "at_rocket"], "scout": ["sniper", "smg"], "engineer": ["carbine", ""]}
+## The villains with faces, as on the wall map.
+const FACED := {"marshal": Head.MARSHAL, "scorn_boss": Head.BOSS, "falconer": Head.FALCONER, "colonel": Head.COLONEL}
 ## Shapes of people: w chest, sh shoulders, hip, limb, belly, bust.
 const SHAPES := {
 	"m": {"w": 1.0, "sh": 1.0, "hip": 1.0, "limb": 1.0}, "b": {"w": 1.06, "sh": 1.04, "hip": 1.02, "limb": 1.07, "belly": 0.006}, "s": {"w": 0.95, "sh": 0.96, "hip": 0.98, "limb": 0.95},
@@ -50,23 +54,26 @@ static var _lock := Mutex.new()
 static func _who(cls: String, team: int, look: String, seed_: int) -> Dictionary:
 	if not CARRY.has(cls):
 		cls = "assault"
-	var scorn := look == "scorn" or (team == 0 and not Mats.K.CAMOS.has(look))
+	if FACED.has(look):
+		var d: Dictionary = FACED[look]
+		return {"cls": "assault", "kit": look, "scorn": false, "cloth": "scorn", "shape": d["body"], "size": d["tall"], "face": -1, "key": look}
+	var scorn := look.begins_with("scorn") or (team == 0 and not Mats.K.CAMOS.has(look))
 	var medic := look.begins_with("medic")
 	var cloth := "scorn" if scorn else ("desert" if medic or not Mats.K.CAMOS.has(look) else look)
 	if medic and look.contains(":"):
 		cloth = look.get_slice(":", 1)
-	var o := {"cls": cls, "kit": "medic" if medic else cls, "scorn": scorn, "cloth": cloth}
+	var o := {"cls": cls, "kit": "medic" if medic else cls, "scorn": scorn, "cloth": cloth, "steel": look == "scorn:armor"}
 	if scorn:
 		var r: Array = RANKS[absi(seed_) % RANKS.size()]
 		o["shape"] = r[0]
 		o["size"] = r[1]
-		o["face"] = -1
+		o["face"] = absi(seed_) % Head.PEOPLE.size() if look == "scorn:face" else -1
 	else:
 		var f := (absi(seed_) * 3 + int(FACES[o["kit"]])) % Head.PEOPLE.size() if seed_ > 0 else int(FACES[o["kit"]])
 		o["face"] = f
 		o["shape"] = Head.PEOPLE[f]["body"]
 		o["size"] = Head.PEOPLE[f]["tall"]
-	o["key"] = "%s|%s|%d|%s" % [o["kit"], "scorn" if scorn else "", o["face"], o["shape"]]
+	o["key"] = "%s|%s|%d|%s%s" % [o["kit"], "scorn" if scorn else "", o["face"], o["shape"], "|steel" if o["steel"] else ""]
 	return o
 
 
@@ -129,7 +136,8 @@ static func build(cls: String, team: int, look: String, seed_ := 0) -> Node3D:
 	sk.scale = Vector3.ONE * size
 	var a := Move.bind(root, sk, gun, slung, w["kit"], team, seed_, made["pack"], size)
 	root.set_meta("take", _take)
-	root.set_meta("tris", (made["tris"] as Array)[0] + (gun_mesh(CARRY[w["kit"]][0]).get_meta("tris") as Array)[0])
+	root.set_meta("tie", _tie)
+	root.set_meta("tris", made["tris"])
 	_take(a, CARRY[w["kit"]][0])
 	Move.animate(a, {}, 0.016)
 	return root
@@ -137,6 +145,11 @@ static func build(cls: String, team: int, look: String, seed_ := 0) -> Node3D:
 
 ## Another gun in the hands; the other one of the pair goes on the back.
 static func _take(a: Move.Rig, id: String) -> void:
+	if id == "":
+		a.gun.visible = false
+		a.slung.visible = false
+		return
+	a.gun.visible = true
 	a.gun.mesh = gun_mesh(id)
 	Move.arm_with(a, id)
 	var pair: Array = CARRY[a.cls]
@@ -160,6 +173,38 @@ static func _take(a: Move.Rig, id: String) -> void:
 static func animate(model: Node3D, st: Dictionary, delta: float) -> void:
 	if model != null:
 		Move.animate(model.get_meta("rig"), st, delta)
+
+
+## The white strap round the wrists of somebody you've caught.
+static func _tie(a: Move.Rig) -> void:
+	if not _guns.has("tie"):
+		var b := M.Buf.new()
+		b.mat(M.HARD, Color(0.90, 0.90, 0.88), 0.45)
+		b.lods([2, 1], [])
+		var rows := []
+		for q: Array in [[0.0, -0.005], [0.0022, -0.004], [0.0022, 0.004], [0.0, 0.005]]:
+			var r := PackedVector3Array()
+			for j in 24:
+				var t := TAU * j / 24.0
+				var c := cos(t)
+				r.append(Vector3(signf(c) * 0.034 + c * (0.033 + float(q[0])), sin(t) * (0.031 + float(q[0])) - 0.004 * (1.0 - absf(c)), q[1]))
+			rows.append(r)
+		b.grid(rows, true)
+		b.pad(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.010, 0.0275, 0.0)), 0.012, 0.012, 0.007, 0.002)
+		b.cord(PackedVector3Array([Vector3(0.012, 0.034, 0.0), Vector3(0.030, 0.050, 0.004), Vector3(0.052, 0.058, 0.010)]), 0.0022, 4)
+		_guns["tie"] = b.finish("tie", DETAIL, 1.2)
+	a.gun.mesh = _guns["tie"]
+	a.gun.visible = true
+	a.slung.visible = false
+
+
+## The names models.gd uses, so a script can change over by changing its preload.
+static func build_soldier(cls: String, team: int, look: String, seed_ := 0) -> Node3D:
+	return build(cls, team, look, seed_)
+
+
+static func animate_soldier(model: Node3D, st: Dictionary, delta: float) -> void:
+	animate(model, st, delta)
 
 
 static func gun_mesh(id: String) -> ArrayMesh:
@@ -189,8 +234,19 @@ static func _person(w: Dictionary) -> Dictionary:
 	var b := M.Buf.new()
 	var bd: Dictionary = (SHAPES[w["shape"]] as Dictionary).duplicate()
 	var pack: float
-	if w["scorn"]:
-		pack = Gear.dress_scorn(b, w["cls"], bd)
+	match str(w["kit"]):
+		"marshal":
+			Gear.dress_marshal(b, bd)
+		"scorn_boss":
+			Gear.dress_boss(b, bd)
+		"falconer":
+			Gear.dress_falconer(b, bd)
+		"colonel":
+			Gear.dress_colonel(b, bd)
+	if FACED.has(w["kit"]):
+		pass
+	elif w["scorn"]:
+		pack = Gear.dress_scorn(b, w["cls"], bd, Head.PEOPLE[w["face"]] if int(w["face"]) >= 0 else {}, w["steel"])
 	else:
 		pack = Gear.dress(b, w["kit"], bd, Head.PEOPLE[w["face"]])
 	b.bake()
@@ -201,11 +257,25 @@ static func _person(w: Dictionary) -> Dictionary:
 	return made
 
 
+## Everybody who can turn up on Scorn's side, for prepare().
+static func scorns() -> Array:
+	var o := []
+	for c: String in ["assault", "heavy", "scout", "engineer"]:
+		for i in RANKS.size():
+			o.append([c, 0, "scorn", i])
+	for i in RANKS.size():
+		o.append(["heavy", 0, "scorn:armor", i])
+	return o
+
+
 ## Make these people before they're needed: a list of [cls, team, look, seed]. Works on all cores; blocks until done.
 static func prepare(list: Array) -> void:
 	for t: String in ["fold", "camo", "weave", "grit"]:
 		Mats.tex(t)
-	R.bind_pose()
+	for w: Array in CARRY.values():
+		for id: String in w:
+			if id != "":
+				gun_mesh(id)
 	var todo := {}
 	for q: Array in list:
 		var w := _who(q[0], q[1], q[2], q[3] if q.size() > 3 else 0)

@@ -3,8 +3,7 @@ extends CharacterBody3D
 ## reloads and bleeds by the same rules. The sizes are in CONTRACT.md.
 
 const G := preload("res://scripts/line/guns.gd")
-const Plates := preload("res://scripts/line/plates.gd")
-const Models := preload("res://scripts/battle/models.gd")
+const Models := preload("res://scripts/line/soldier_model.gd")
 const GD := preload("res://scripts/data/game_data.gd")
 
 const GRAVITY := 11.0
@@ -59,6 +58,8 @@ var _fall := 0.0
 var _surface := "stone"
 var _surf_t := 0.0
 var _dead_t := 0.0
+var tossed_t := -9.0                # when they last threw something, and last helped somebody up (for the body others see)
+var helped_t := -9.0
 var last_how := ""                 # what put him out of the fight
 var _anim_skip := 0
 var armor := 0.0                    # plates: they take most of a hit until they're used up
@@ -95,14 +96,20 @@ func setup(g: Node, id: int, tm: int, kit_name: String, sign_name: String) -> vo
 	_cs.shape = _cap
 	_cs.position.y = TALL * 0.5
 	add_child(_cs)
-	var m = Models.build_soldier(str(kit["body"]), team, "scorn" if team == 0 else "desert")
+	var m = Models.build_soldier(str(kit["body"]), team, looks(), uid if team == 0 else 0)          # (0: our story squad keeps its faces)
 	if m:
 		model = m
 		model.name = "Model"
 		add_child(model)
-		if kit.has("plates"):
-			Plates.put_on(model)
 		_layer(model)
+
+
+## What they wear: Scorn's grey (with steel plates or without), or our cloth for this place, with a heart for the medic.
+func looks() -> String:
+	if team == 0:
+		return "scorn:armor" if kit.has("plates") else "scorn"
+	var cloth := str(game.level_info.get("cloth", "desert"))
+	return "medic:" + cloth if kit_id == "medic" else cloth
 
 
 ## Soldier models sit on render layer 3, which the marks on the ground leave alone.
@@ -279,7 +286,7 @@ func _footsteps(dt: float, on: bool) -> void:
 	var s: Dictionary = game.ground_under(global_position)
 	_surface = str(s.get("surface", "stone"))
 	var key: String = {"stone": "step/concrete", "concrete": "step/concrete", "wood": "step/wood", "gravel": "step/gravel",
-		"sand": "step/grass", "grass": "step/grass", "metal": "step/stairs", "water": "step/mud"}.get(_surface, "step/concrete")
+		"sand": "step/grass", "snow": "step/snow", "ice": "step/snow", "mud": "step/mud", "grass": "step/grass", "metal": "step/stairs", "water": "step/mud"}.get(_surface, "step/concrete")
 	var db := (3.0 if sprinting else 0.0) - 9.0 * crouch
 	if is_player:
 		game.bank.play_flat(key, db - 3.0)
@@ -336,6 +343,7 @@ func _shoot(dt: float) -> void:
 				game.bank.play_flat("hit/metal", -14.0, 1.8)
 	var throwing: bool = ctl["grenade"]
 	if throwing and not _was_grenade and grenades > 0:
+		tossed_t = game.clock
 		game.throw_from(self)
 	_was_grenade = throwing
 
@@ -459,11 +467,18 @@ func _animate(dt: float) -> void:
 	_anim["aim_pitch"] = float(ctl["pitch"])
 	_anim["sprint"] = sprinting
 	_anim["crouch"] = crouch if active() else 0.0
-	_anim["downed"] = downed or not alive and not Settings.blood          # gentle: out of the fight = he sits down (and is gone a second later)
-	_anim["gentle"] = not Settings.blood
+	_anim["downed"] = downed
+	_anim["gentle"] = not Settings.blood          # out of the fight = he sits down (and is gone a second later)
 	_anim["flying"] = not alive and last_how == "gorilla" and not is_on_floor()
 	_anim["air"] = active() and not is_on_floor() and absf(velocity.y) > 2.0
 	_anim["firing"] = fired_t > 0.0
-	_anim["dead"] = not alive and Settings.blood
+	_anim["dead"] = not alive
+	_anim["seed"] = uid
+	_anim["aim"] = 1.0 if ctl["ads"] or fired_t > 0.0 or suppressed > 0.6 else 0.0
+	_anim["hurt"] = 1.0 if game.clock - last_hit_t < 0.12 else 0.0
+	_anim["help"] = game.clock - helped_t < 0.25
+	_anim["throw"] = clampf((game.clock - tossed_t) / 0.8, 0.01, 1.0) if game.clock - tossed_t < 0.8 else 0.0
+	var rl := float(gun()["reload"])
+	_anim["reload"] = clampf(1.0 - rl / maxf(0.01, float(gun()["g"]["reload"])), 0.01, 1.0) if rl > 0.0 else 0.0
 	_anim["weapon"] = str(gun()["g"]["third"])
 	Models.animate_soldier(model, _anim, dt * every)

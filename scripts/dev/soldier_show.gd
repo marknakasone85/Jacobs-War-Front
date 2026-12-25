@@ -1,9 +1,18 @@
 extends Node3D
+## The people of "Hold the Line" (scripts/line/soldier_model.gd): a check, and pictures.
+##   godot --headless --path . res://scenes/dev/soldier_show.tscn -- --check --profile=test
+##   open -g -j -n -W -a /Applications/Godot.app --args --path <repo> --resolution 1600x900 res://scenes/dev/soldier_show.tscn --
+##       --shots=<folder> --profile=test [--views=old_new,distance,detail,squad,scorns,faces,villains,walk,poses,acts,fly]
+## The pictures are drawn by the scene itself, so a hidden window will do, and it always closes itself.
+
 const Old := preload("res://scripts/battle/models.gd")
 const New := preload("res://scripts/line/soldier_model.gd")
 const Light := preload("res://scripts/line/town_light.gd")
+const KITS := ["assault", "medic", "heavy", "scout", "engineer"]
+
 var cam: Camera3D
 var men: Array[Node3D] = []
+
 
 func _arg(k: String, d := "") -> String:
 	for a in OS.get_cmdline_user_args():
@@ -11,31 +20,13 @@ func _arg(k: String, d := "") -> String:
 			return a.substr(k.length() + 3)
 	return d
 
-func put(cls: String, team: int, seed_: int, pos: Vector3, turn: float, st: Dictionary, secs := 1.2) -> Node3D:
-	var m := New.build(cls, team, str(st.get("look", "scorn" if team == 0 else "desert")), seed_)
-	m.position = pos
-	m.rotation.y = turn
-	add_child(m)
-	var n := int(secs * 60.0)
-	for i in n:
-		New.animate(m, st, 1.0 / 60.0)
-	men.append(m)
-	return m
-
-func clear() -> void:
-	for m in men:
-		m.free()
-	men.clear()
-
-func look(from: Vector3, to: Vector3, fov := 40.0) -> void:
-	cam.look_at_from_position(from, to)
-	cam.fov = fov
 
 func _ready() -> void:
 	if "--check" in OS.get_cmdline_user_args():
 		_check()
 		get_tree().quit()
 		return
+	get_tree().create_timer(170.0).timeout.connect(func() -> void: OS.kill(OS.get_process_id()))
 	var we := WorldEnvironment.new()
 	we.environment = Light.environment(1)
 	add_child(we)
@@ -45,7 +36,7 @@ func _ready() -> void:
 	add_child(sun)
 	var fl := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(60, 60)
+	pm.size = Vector2(120, 120)
 	fl.mesh = pm
 	var mt := StandardMaterial3D.new()
 	mt.albedo_color = Color(0.5, 0.47, 0.42)
@@ -54,52 +45,176 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	add_child(cam)
 	cam.current = true
-	for v in _arg("views", "stand").split(","):
+	for v in _arg("views", "old_new,distance,detail,squad,scorns,faces,villains,walk,poses,acts,fly").split(","):
 		await call("_v_" + v)
-	OS.kill(OS.get_process_id())
+		clear()
+	print("done")
+	await get_tree().create_timer(0.3).timeout
+	OS.kill(OS.get_process_id())          # (a hidden window sometimes hangs in the engine's own goodbye)
 
-func _v_stand() -> void:
-	clear()
-	put("assault", 1, 0, Vector3(-1.5, 0, 0), PI - 0.6, {})
-	put("heavy", 0, 0, Vector3(-0.3, 0, 0), PI + 0.9, {})
-	put("assault", 1, 1, Vector3(0.9, 0, 0), -PI * 0.5, {})
-	put("engineer", 0, 1, Vector3(2.0, 0, 0), 0.4, {"aim": 0.0})
-	look(Vector3(0.1, 1.35, 5.0), Vector3(0.1, 0.95, 0), 36)
-	await _shot("stand")
-	look(Vector3(-1.2, 1.55, 1.7), Vector3(-1.45, 1.35, 0), 42)
-	await _shot("stand2")
-	clear()
-	var c := ["assault", "medic", "heavy", "scout", "engineer"]
-	for i in 5:
-		put("assault" if c[i] == "medic" else c[i], 1, 0, Vector3(i * 1.0 - 2.0, 0, 0), PI - 0.35, {"look": "medic" if c[i] == "medic" else "desert", "weapon": New.CARRY[c[i]][0], "aim": 0.0})
-	look(Vector3(0, 1.3, 4.4), Vector3(0, 0.93, 0), 36)
-	await _shot("us")
+
+## Somebody new at pos, after secs of doing st.
+func put(cls: String, team: int, seed_: int, pos: Vector3, turn: float, st: Dictionary, secs := 1.2) -> Node3D:
+	var m := New.build("assault" if cls == "medic" else cls, team, str(st.get("look", "medic" if cls == "medic" else ("scorn" if team == 0 else "desert"))), seed_)
+	m.position = pos
+	m.rotation.y = turn
+	add_child(m)
+	for i in int(secs * 60.0):
+		New.animate(m, st, 1.0 / 60.0)
+	men.append(m)
+	return m
+
+
+func put_old(cls: String, team: int, pos: Vector3, turn: float, st: Dictionary) -> Node3D:
+	var m := Old.build_soldier("assault" if cls == "medic" else cls, team, "scorn" if team == 0 else "desert")
+	m.position = pos
+	m.rotation.y = turn
+	add_child(m)
+	for i in 70:
+		Old.animate_soldier(m, st, 1.0 / 60.0)
+	men.append(m)
+	return m
+
+
+func clear() -> void:
 	for m in men:
-		m.rotation.y += PI
-	await _shot("us_back")
+		m.free()
+	men.clear()
+
+
+func look(from: Vector3, to: Vector3, fov := 40.0) -> void:
+	cam.look_at_from_position(from, to)
+	cam.fov = fov
+
+
+func _shot(n: String) -> void:
+	for i in 4:
+		await get_tree().process_frame
+		RenderingServer.force_draw(false)
+	get_viewport().get_texture().get_image().save_png(_arg("shots", "/tmp") + "/" + n + ".png")
+
+
+# ================================================================= the pictures
+func _v_old_new() -> void:
+	for i in 4:
+		var c: String = ["assault", "heavy", "scout", "engineer"][i]
+		put_old(c, 1, Vector3(i * 2.0 - 3.5, 0, 0), PI - 0.4, {})
+		put(c, 1, 0, Vector3(i * 2.0 - 2.6, 0, 0), PI - 0.4, {"weapon": New.CARRY[c][0], "aim": 0.0 if i % 2 == 1 else 1.0})
+	look(Vector3(0, 1.45, 7.2), Vector3(0, 0.95, 0), 33)
+	await _shot("old_new_us")
 	clear()
 	for i in 4:
-		put(["assault", "heavy", "scout", "engineer"][i], 0, i, Vector3(i * 1.0 - 1.5, 0, 0), PI + 0.25, {"weapon": ["rifle", "lmg", "sniper", "smg"][i], "aim": 0.0})
-	await _shot("them")
+		var c: String = ["assault", "heavy", "scout", "engineer"][i]
+		put_old(c, 0, Vector3(i * 2.0 - 3.5, 0, 0), PI - 0.4, {})
+		put(c, 0, i, Vector3(i * 2.0 - 2.6, 0, 0), PI - 0.4, {"weapon": New.CARRY[c][0], "aim": 0.0 if i % 2 == 1 else 1.0})
+	await _shot("old_new_them")
+	clear()
+	put_old("assault", 1, Vector3(-0.42, 0, 0), PI - 0.35, {})
+	put("assault", 1, 0, Vector3(0.42, 0, 0), PI - 0.35, {"aim": 0.0})
+	look(Vector3(0, 1.62, 1.65), Vector3(0, 1.45, 0), 45)
+	await _shot("old_new_close")
+	clear()
+	put_old("assault", 0, Vector3(-0.42, 0, 0), PI - 0.35, {})
+	put("assault", 0, 0, Vector3(0.42, 0, 0), PI - 0.35, {"aim": 0.0})
+	await _shot("old_new_close_them")
+
+
+## As in the game: its field of view, from 1.5, 5 and 20 metres.
+func _v_distance() -> void:
+	for d: float in [1.5, 5.0, 20.0]:
+		put_old("assault", 1, Vector3(-1.05, 0, -d), PI - 0.4, {})
+		put("assault", 1, 0, Vector3(-0.35, 0, -d), PI - 0.4, {})
+		put_old("assault", 0, Vector3(0.35, 0, -d), PI + 0.4, {})
+		put("assault", 0, 0, Vector3(1.05, 0, -d), PI + 0.4, {})
+		look(Vector3(0, 1.62, 0), Vector3(0, 1.30 if d < 3.0 else 1.1, -d), 75 if d < 3.0 else (45 if d < 10.0 else 16))
+		await _shot("dist_%d" % int(d * 10))
+		clear()
+
+
+## The three levels of detail, all drawn as big as each other.
+func _v_detail() -> void:
+	for k in 3:
+		for q in 3:
+			var m := put(["assault", "engineer", "assault"][q], 1 if q < 2 else 0, 0, Vector3(k * 1.0 - 1.0 + q * 3.4 - 3.4, 0, 0), PI - 0.45, {"weapon": "rifle" if q != 1 else "carbine"})
+			for g in m.get_node("Skeleton").get_children():
+				if g is GeometryInstance3D:
+					(g as GeometryInstance3D).lod_bias = [100.0, 1.0, 0.0001][k]
+					if k == 1:                      # the middle one: worth exactly between the two limits
+						(g as GeometryInstance3D).lod_bias = 0.55
+	look(Vector3(0, 1.4, 8.4), Vector3(0, 0.95, 0), 34)
+	await _shot("detail")
+	look(Vector3(-3.4, 1.5, 3.0), Vector3(-3.4, 1.15, 0), 50)
+	await _shot("detail_close")
+	look(Vector3(3.6, 1.5, 3.0), Vector3(3.6, 1.15, 0), 50)
+	await _shot("detail_close2")
+
+
+func _v_squad() -> void:
+	for i in 5:
+		put(KITS[i], 1, 0, Vector3(i * 1.0 - 2.0, 0, 0), PI - 0.35, {"weapon": New.CARRY[KITS[i]][0], "aim": 0.0})
+	look(Vector3(0, 1.3, 4.4), Vector3(0, 0.93, 0), 36)
+	await _shot("squad")
 	for m in men:
 		m.rotation.y += PI
-	await _shot("them_back")
+	await _shot("squad_back")
 	clear()
-
-func _v_close() -> void:
-	var c := ["assault", "medic", "heavy", "scout", "engineer"]
 	for i in 5:
-		put("assault" if c[i] == "medic" else c[i], 1, 0, Vector3(i * 1.0 - 2.0, 0, 0), PI, {"look": "medic" if c[i] == "medic" else "desert", "weapon": New.CARRY[c[i]][0], "aim": 0.0})
+		put(KITS[i], 1, 3, Vector3(i * 1.0 - 2.0, 0, 0), PI - 0.35, {"look": ["winter", "medic:winter", "winter", "woodland", "jungle"][i], "weapon": New.CARRY[KITS[i]][0]})
+	await _shot("squad_cloths")
+	clear()
+	for i in 5:
+		put(KITS[i], 1, 0, Vector3(i * 1.0 - 2.0, 0, 0), PI - 0.35 + PI, {"weapon": New.CARRY[KITS[i]][0], "aim": 0.0})
+	for m in men:
+		m.rotation.y -= PI - 0.3
 	for i in 5:
 		look(Vector3(i - 2.25, 1.62, 1.35), Vector3(i - 2.0, 1.42, 0), 40)
-		await _shot("close_%d" % i)
+		await _shot("close_" + KITS[i])
+
+
+func _v_scorns() -> void:
+	for i in 4:
+		put(["assault", "heavy", "scout", "engineer"][i], 0, i, Vector3(i * 1.0 - 1.5, 0, 0), PI + 0.25, {"weapon": ["rifle", "lmg", "sniper", "smg"][i], "aim": 0.0})
+	look(Vector3(0, 1.3, 4.0), Vector3(0, 0.93, 0), 36)
+	await _shot("scorns")
+	for m in men:
+		m.rotation.y += PI
+	await _shot("scorns_back")
+	clear()
+	for i in 2:
+		put("heavy", 0, i, Vector3(i * 1.1 - 0.55, 0, 0), PI + 0.3 - i * 2.6, {"look": "scorn:armor", "weapon": "rifle", "aim": 0.0})
+	look(Vector3(0, 1.4, 3.0), Vector3(0, 1.0, 0), 40)
+	await _shot("scorn_plates")
 	clear()
 	for i in 4:
-		put(["assault", "heavy", "scout", "engineer"][i], 0, i, Vector3(i * 1.0 - 1.5, 0, 0), PI + 0.35, {"weapon": ["rifle", "lmg", "sniper", "smg"][i], "aim": 0.0})
+		put(["assault", "heavy", "scout", "engineer"][i], 0, i, Vector3(i * 1.0 - 1.5, 0, 0), PI + 0.25 + PI, {"weapon": ["rifle", "lmg", "sniper", "smg"][i], "aim": 0.0})
+	for m in men:
+		m.rotation.y -= PI - 0.1
 	for i in 4:
 		look(Vector3(i - 1.75, 1.62, 1.35), Vector3(i - 1.5, 1.42, 0), 40)
 		await _shot("closes_%d" % i)
 	clear()
+	for i in 14:
+		put(["assault", "assault", "engineer", "assault", "heavy", "scout", "assault"][i % 7], 0, i, Vector3((i % 7) * 1.1 - 3.3 + (i / 7) * 0.5, 0, -(i / 7) * 2.2), PI + 0.2 * sin(i * 2.0), {"aim": float(i % 3 > 0), "speed": 4.2 if i % 4 == 1 else 0.0, "crouch": 1.0 if i % 5 == 3 else 0.0}, 1.0 + i * 0.13)
+	look(Vector3(-1.0, 1.7, 6.0), Vector3(0, 0.9, -1.0), 48)
+	await _shot("scorn_crowd")
+
+
+func _v_faces() -> void:
+	for who in 8:
+		var kit: String = ["assault", "engineer", "scout", "heavy"][who % 4]
+		for q in range(1, 40):                     # any seed that gives this face
+			if New._who(kit, 1, "desert", q)["face"] == who:
+				put(kit, 1, q, Vector3((who % 4) * 0.80 - 1.2, 0, -(who / 4) * 3.0), PI - 0.30, {"aim": 0.0})
+				break
+	look(Vector3(0, 1.62, 1.75), Vector3(0, 1.55, 0), 42)
+	await _shot("faces_a")
+	look(Vector3(0, 1.62, -1.25), Vector3(0, 1.55, -3), 42)
+	await _shot("faces_b")
+	look(Vector3(-1.32, 1.62, 0.75), Vector3(-1.2, 1.61, 0), 26)
+	await _shot("face_1")
+	look(Vector3(-0.54, 1.58, 0.75), Vector3(-0.40, 1.57, 0), 26)
+	await _shot("face_2")
+
 
 func _v_villains() -> void:
 	put("assault", 0, 0, Vector3(-0.9, 0, 0), PI - 0.3, {"look": "marshal"})
@@ -116,63 +231,70 @@ func _v_villains() -> void:
 	look(Vector3(0.7, 1.35, 1.1), Vector3(0.9, 1.05, 0), 42)
 	await _shot("tie")
 	clear()
+	put("assault", 0, 0, Vector3(-0.9, 0, 0), PI - 0.3, {"look": "falconer"})
+	put("assault", 0, 0, Vector3(0.0, 0, 0), PI + 0.3, {"look": "colonel"})
+	put("assault", 0, 3, Vector3(0.9, 0, 0), PI - 0.2, {"look": "scorn:face", "captive": true})
+	put("assault", 0, 6, Vector3(1.8, 0, 0), PI - 0.2, {"look": "scorn:face"})
+	look(Vector3(0.45, 1.35, 3.4), Vector3(0.45, 1.05, 0), 40)
+	await _shot("villains2")
+
+
+func _v_fly() -> void:
 	for i in 6:
 		put("assault", 0, i, Vector3(-3.4 + i * 1.35, 0, 0), PI - 0.7, {"flying": true}, 0.2 + i * 0.3)
 	look(Vector3(0, 1.3, 6.4), Vector3(0, 0.95, 0), 42)
 	await _shot("fly")
-	clear()
 
+
+## Six moments of a step, side by side.
 func _v_walk() -> void:
-	for i in 6:
-		put("assault", 1, i, Vector3(-3.0 + i * 1.2, 0, 0), -PI * 0.5, {"speed": 4.2, "move": Vector2(0, 1)}, 2.0 + i * 0.7 / 6.0)
-	look(Vector3(0, 1.1, 7.5), Vector3(0, 0.9, 0), 34)
-	await _shot("run")
-	clear()
-	for i in 6:
-		put("assault", 0, i, Vector3(-3.0 + i * 1.2, 0, 0), -PI * 0.5, {"speed": 1.4, "move": Vector2(0, 1), "aim": 0.0}, 2.0 + i * 1.05 / 6.0)
-	await _shot("walk")
-	clear()
-	for i in 6:
-		put("scout", 1, i, Vector3(-3.0 + i * 1.2, 0, 0), -PI * 0.5, {"speed": 6.2, "move": Vector2(0, 1), "sprint": true}, 2.0 + i * 0.56 / 6.0)
-	await _shot("sprint")
-	clear()
-	for i in 6:
-		put("assault", 1, i, Vector3(-3.0 + i * 1.2, 0, 0), -PI * 0.5, {"speed": 2.0 if i > 1 else 0.0, "move": Vector2(0, 1), "crouch": 1.0 if i != 1 else 0.5}, 2.0 + i * 0.7 / 6.0)
-	await _shot("crouch")
-	clear()
+	var rows := [["walk", "assault", 0, {"speed": 1.4, "aim": 0.0}, 1.05], ["run", "assault", 1, {"speed": 4.2}, 0.70], ["sprint", "scout", 1, {"speed": 6.2, "sprint": true}, 0.565],
+		["back", "medic", 1, {"speed": 3.3, "move": Vector2(0, -1)}, 0.79], ["side", "engineer", 0, {"speed": 4.0, "move": Vector2(1, 0)}, 0.72], ["creep", "assault", 1, {"speed": 2.0, "crouch": 1.0}, 0.73]]
+	for r: Array in rows:
+		for i in 7:
+			var m := put(r[1], r[2], 0, Vector3(-3.6 + i * 1.2, 0, 0), -PI * 0.5 if r[0] != "side" else PI, r[3], 0.0)
+			(m.get_meta("rig")).ph = 0.0
+			for k in 120:
+				New.animate(m, r[3], 1.0 / 60.0)
+			(m.get_meta("rig")).ph = i / 7.0
+			New.animate(m, r[3], 0.0001)
+		look(Vector3(0, 1.1, 7.8), Vector3(0, 0.9, 0), 34)
+		await _shot("step_" + str(r[0]))
+		clear()
+
 
 func _v_poses() -> void:
 	var a := [{"dead": true, "seed": 0}, {"dead": true, "seed": 1}, {"dead": true, "seed": 2}, {"dead": true, "seed": 3}, {"dead": true, "seed": 4}, {"downed": true}, {"downed": true, "gentle": true}, {"dead": true, "gentle": true}]
 	for i in 8:
 		put("assault", 1 if i % 2 == 0 else 0, i, Vector3((i % 4) * 2.2 - 3.3, 0, -(i / 4) * 2.4), PI - 0.6, a[i], 3.0)
 	look(Vector3(0, 2.6, 6.0), Vector3(0, 0.3, -1.0), 50)
-	await _shot("lie")
-	look(Vector3(-2.0, 2.0, 3.0), Vector3(-2.2, 0.2, 0.0), 50)
-	await _shot("lie_a")
-	look(Vector3(2.4, 2.0, 3.0), Vector3(2.2, 0.2, 0.0), 50)
-	await _shot("lie_b")
-	look(Vector3(-2.0, 1.6, 0.8), Vector3(-2.2, 0.4, -2.4), 50)
-	await _shot("lie_c")
-	look(Vector3(2.4, 1.6, 0.8), Vector3(2.2, 0.4, -2.4), 50)
-	await _shot("lie_d")
+	await _shot("lying")
 	clear()
-	for i in 6:
-		put("assault", 1, i, Vector3(-3.4 + i * 1.35, 0, 0), PI - 0.7, {"reload": 0.15 + i * 0.15}, 0.4)
-	for i in 6:
-		put("assault", 1, i, Vector3(-3.4 + i * 1.35, 0, -1.8), PI - 0.7, {"throw": 0.15 + i * 0.13}, 0.4)
-	look(Vector3(0, 1.9, 6.4), Vector3(0, 0.8, -0.6), 42)
-	await _shot("act")
+	# on the way down
+	for i in 7:
+		put("assault", 0, i, Vector3(-3.6 + i * 1.2, 0, 0), PI - 0.7, {"dead": true, "seed": 1}, 0.05 + i * 0.13)
+		put("assault", 1, i, Vector3(-3.6 + i * 1.2, 0, -2.4), PI - 0.7, {"dead": true, "seed": 0}, 0.05 + i * 0.13)
+	look(Vector3(0, 1.9, 6.8), Vector3(0, 0.5, -1.0), 44)
+	await _shot("falling")
 	clear()
-	for i in 6:
-		put("assault", 1, i, Vector3(-3.4 + i * 1.35, 0, 0), PI - 0.7, [{"help": true, "crouch": 1.0}, {"aim_pitch": 0.8}, {"aim_pitch": -0.8}, {"air": true}, {"speed": 4.2, "move": Vector2(1, 0)}, {"speed": 3.4, "move": Vector2(0, -1)}][i], 1.4)
-	await _shot("act2")
-	clear()
+	put("medic", 1, 0, Vector3(0.0, 0, 0.0), PI * 0.5, {"help": true, "crouch": 1.0}, 2.0)
+	put("assault", 1, 0, Vector3(-0.75, 0, 0.1), PI + 0.4, {"downed": true}, 3.0)
+	look(Vector3(-0.6, 1.4, 2.8), Vector3(-0.3, 0.55, 0), 42)
+	await _shot("helping")
 
-func _shot(n: String) -> void:
-	for i in 4:
-		await get_tree().process_frame
-		RenderingServer.force_draw(false)
-	get_viewport().get_texture().get_image().save_png(_arg("shots") + "/" + n + ".png")
+
+func _v_acts() -> void:
+	for i in 7:
+		put("assault", 1, 0, Vector3(-3.6 + i * 1.2, 0, 0), PI - 0.7, {"reload": 0.08 + i * 0.14}, 0.4)
+		put("assault", 1, 0, Vector3(-3.6 + i * 1.2, 0, -2.0), PI - 0.7, {"throw": 0.10 + i * 0.13}, 0.4)
+	look(Vector3(0, 1.9, 6.8), Vector3(0, 0.8, -0.8), 42)
+	await _shot("acts")
+	clear()
+	var a := [{"aim_pitch": 0.8}, {"aim_pitch": -0.8}, {"air": true}, {"weapon": "at_rocket"}, {"weapon": "pistol"}, {"weapon": "lmg", "crouch": 1.0}, {"hurt": 1.0}]
+	for i in 7:
+		put("heavy" if i in [3, 5] else "assault", 1, 0, Vector3(-3.6 + i * 1.2, 0, 0), PI - 0.7, a[i], 1.4 if i < 6 else 0.12)
+	look(Vector3(0, 1.7, 6.8), Vector3(0, 0.9, 0), 38)
+	await _shot("acts2")
 
 
 # ================================================================= the check
@@ -237,6 +359,10 @@ func _check() -> void:
 		all.append(["assault", 1, "medic", s])
 	all.append(["assault", 0, "marshal", 0])
 	all.append(["assault", 0, "scorn_boss", 0])
+	all.append(["assault", 0, "falconer", 0])
+	all.append(["assault", 0, "colonel", 0])
+	all.append(["assault", 0, "scorn:face", 4])
+	all.append(["heavy", 0, "scorn:armor", 0])
 	var t0 := Time.get_ticks_msec()
 	New.prepare(all)
 	print("made %d different people in %d ms (all cores)" % [New._meshes.size(), Time.get_ticks_msec() - t0])
@@ -275,7 +401,7 @@ func _check() -> void:
 	for g: String in Guns.INFO:
 		var t: Array = New.gun_mesh(g).get_meta("tris")
 		print("     gun %-10s %5d %5d %4d triangles" % [g, t[0], t[1], t[2]])
-	for k: String in ["assault||0|m", "medic||1|f", "heavy||7|m", "scout||2|b", "engineer||5|b", "assault|scorn|-1|m", "heavy|scorn|-1|m", "scout|scorn|-1|m", "engineer|scorn|-1|m", "marshal", "scorn_boss"]:
+	for k: String in ["assault||0|m", "medic||1|f", "heavy||7|m", "scout||2|b", "engineer||5|b", "assault|scorn|-1|m", "heavy|scorn|-1|m", "scout|scorn|-1|m", "engineer|scorn|-1|m", "heavy|scorn|-1|m|steel", "marshal", "scorn_boss"]:
 		print("     %-22s %5d %5d %4d triangles" % [k, seen[k][0], seen[k][1], seen[k][2]])
 	_say(most[0] < 22500 and most[1] < 5600 and most[2] < 1500, "triangles: near %d-%d, middle %d-%d, far %d-%d" % [least[0], most[0], least[1], most[1], least[2], most[2]])
 	# 2: muzzles at the end of the barrel, hands on the gun, in every pose that has a gun in the hands
@@ -348,6 +474,18 @@ func _check() -> void:
 					n += 1
 				was[k] = ball if ball.y < 0.034 else Vector3.INF
 		_say(lo > -0.025 and hi < (0.02 if v < 2.5 else 0.135), "%-8s lowest point %.1f .. %.1f cm; %d of %d standing-foot steps slide" % [sn, lo * 100.0, hi * 100.0, slides, n])
+		m.free()
+	# the eyes: where the game thinks they are (fighter.gd EYE 1.62, EYE_LOW 1.05; hits over 1.48 / 0.92 count as the head)
+	for sn: String in ["stand", "run", "crouch", "creep", "sprint"]:
+		var m := New.build("assault", 1, "desert", 0)
+		add_child(m)
+		for i in 80:
+			New.animate(m, states[sn], 1.0 / 60.0)
+		var hd := (m.get_node("Skeleton") as Skeleton3D).transform * (m.get_node("Skeleton") as Skeleton3D).get_bone_global_pose(R.NECK)
+		var eye := (hd * Vector3(0, 0.133, -0.08)).y
+		var chin := (hd * Vector3(0, 0.01, -0.07)).y
+		var low: bool = sn == "crouch" or sn == "creep"
+		_say(absf(eye - (1.05 if low else 1.62)) < 0.14 and chin > (0.90 if low else 1.42), "%-8s eyes at %.2f m, chin at %.2f m" % [sn, eye, chin])
 		m.free()
 	# 4: sitting and lying: on the ground, not in it; hands where they should be
 	for q: Array in [["out 0", {"dead": true, "seed": 0}], ["out 1", {"dead": true, "seed": 1}], ["out 2", {"dead": true, "seed": 2}], ["out 3", {"dead": true, "seed": 3}], ["out 4", {"dead": true, "seed": 4}], ["wounded", {"downed": true}], ["dizzy", {"downed": true, "gentle": true}], ["sits out", {"dead": true, "gentle": true}]]:
