@@ -15,6 +15,9 @@ extends RefCounted
 ## pound (stands, both fists high overhead, slams the ground at w), throw (grabs a boulder at 0.3w, raises it behind
 ## its head, throws at w = "release"), leap (crouch during w, tucked pounce while st.air, knuckle landing),
 ## roar (stands, beats its chest until w ("beat" events), then roars with arms wide).
+## Hold the Line's hunt (scripts/line/beast_ape.gd) adds in st: ears (0..1 both hands over its ears, the scar in the open), sit (0..1 on
+## its bottom, hands in its lap), shake (0..1 shaking what it holds there), sleepy (0..1 its chin on its chest), lid (1 = eyes shut).
+## A storm ape, not a gorilla from the forest: slate-blue fur, a white mane, tusks.
 
 const M := preload("res://scripts/battle/models_monster.gd")
 
@@ -38,6 +41,8 @@ const APE_BONES := [
 	["LegR", 1, Vector3(2.3, -0.5, 0.2)],
 	["KneeR", 16, Vector3(0, -4.0, 0)],
 	["FootR", 17, Vector3(0, -3.6, 0)],
+	["LidL", 5, Vector3(-0.72, 0.84, -2.42)],
+	["LidR", 5, Vector3(0.72, 0.84, -2.42)],
 ]
 ## Torso rings: y, half-width, front depth, back depth, centre z, chest muscles.
 const APE_TORSO := [
@@ -54,8 +59,9 @@ const APE_TORSO := [
 	[19.3, 2.9, 1.9, 3.0, 0.6, 0.0],
 	[20.2, 2.0, 1.5, 2.1, 0.0, 0.0],
 ]
-const APE_FUR := Color(0.2, 0.19, 0.19)
-const APE_SILVER := Color(0.4, 0.4, 0.42)
+const APE_FUR := Color(0.24, 0.31, 0.42)
+const APE_SILVER := Color(0.55, 0.60, 0.68)
+const APE_MANE := Color(0.74, 0.77, 0.82)
 const APE_SKIN := Color(0.19, 0.16, 0.15)
 const SCAR_CORE := Color(1.0, 0.88, 0.5)
 const SCAR_EDGE := Color(1.0, 0.3, 0.05)
@@ -108,6 +114,15 @@ static func _nrm(y: float, th: float) -> Vector3:
 	if n.dot(p - Vector3(0, y, float(r[4]))) < 0.0:
 		n = -n
 	return n
+
+
+## A lock of hair: it leaves the skin along `a` and falls over towards `z`.
+static func _lock(b: M.SB, p: Vector3, a: Vector3, z: Vector3, ln: float, r: float) -> void:
+	a = a.normalized()
+	z = z.normalized()
+	var q := p + a * ln * 0.34
+	M.tube(b, PackedVector3Array([p - a * 0.35, q, q + (a * 0.35 + z).normalized() * ln * 0.38, q + z * ln * 0.80]),
+		PackedVector3Array([Vector3(r, r * 0.8, r * 0.8), Vector3(r * 0.95, r * 0.7, r * 0.7), Vector3(r * 0.62, r * 0.45, r * 0.45), Vector3(0.05, 0.04, 0.04)]), Vector3.FORWARD, 6, 2)
 
 
 static func build_tree() -> Node3D:
@@ -263,12 +278,29 @@ static func build_tree() -> Node3D:
 	b.use("fur")
 	b.col = APE_FUR
 	M.blob(b, H + Vector3(0, 1.0, 0.35), Vector3(2.05, 2.05, 2.3), Basis.IDENTITY, 22, 12)
-	# a shaggy swept-back crest
-	b.col = APE_FUR.lerp(APE_SILVER, 0.2)
-	for i in 6:
-		for sx: float in [-0.35, 0.35]:
-			var p := H + Vector3(sx, 2.7 - i * 0.1, -0.4 + i * 0.6)
-			M.cone(b, p, p + Vector3(sx * 0.6, 0.6 - i * 0.05, 1.6 + i * 0.12), 0.38, 5)
+	# a shaggy swept-back crest, white like the mane
+	for i in 7:
+		for k in 3:
+			var sx := (float(k) - 1.0) * (0.55 + 0.04 * i)
+			var hv := M.h3(Vector3(i, k, 11.0))
+			b.col = APE_MANE.lerp(APE_SILVER, 0.35 + 0.65 * hv)
+			var p := H + Vector3(sx + 0.15 * (hv - 0.5), 2.55 - i * 0.10 - absf(sx) * 0.45, -1.15 + i * 0.56 + 0.2 * hv)
+			_lock(b, p, Vector3(sx * 0.35, 1.0, 0.35), Vector3(sx * 0.5, 0.25, 1.0), 2.3 + 0.9 * hv, 0.42)
+	# the mane: long white locks round the neck, down to the shoulders
+	b.rigid(bi["Neck"])
+	var NK: Vector3 = g["Neck"]
+	for ring_ in 3:
+		for i in 19:
+			var hv := M.h3(Vector3(i, ring_, 3.0))
+			var th := TAU * (i + 0.5 * (ring_ % 2) + 0.6 * (hv - 0.5)) / 19.0
+			var front := maxf(0.0, -cos(th))          # (shorter in front: the scar has to be seen)
+			if front > 0.6 and ring_ > 1:
+				continue
+			var o := Vector3(sin(th), 0, cos(th))
+			b.col = APE_MANE.lerp(APE_SILVER, hv).lerp(APE_FUR, 0.18 * ring_)
+			var p := NK + Vector3(o.x * (2.15 + ring_ * 0.75), 1.5 - ring_ * 0.85, o.z * (1.9 + ring_ * 0.75) + 0.6)
+			_lock(b, p, o + Vector3(0, 0.55, 0), o * 0.35 + Vector3(0.5 * (hv - 0.5), -1.0, 0.0), (3.6 - 1.9 * front) * (0.8 + 0.4 * hv), 0.62)
+	b.rigid(bi["Head"])
 	b.col = APE_FUR
 	for sx: float in [-1.0, 1.0]:
 		M.blob(b, H + Vector3(sx * 1.75, 0.25, -0.1), Vector3(0.95, 1.45, 1.4), Basis(Vector3.FORWARD, sx * 0.2), 14, 8)
@@ -299,6 +331,12 @@ static func build_tree() -> Node3D:
 		b.raw(Color(0.02, 0.02, 0.02), 0.1)
 		M.blob(b, H + Vector3(sx * 0.72, 0.84, -2.66), Vector3(0.15, 0.15, 0.1), Basis.IDENTITY, 8, 4)
 		b.raw(Color(0.78, 0.48, 0.12), 0.15, 0.0, 0.12)
+	# eyelids: up under the brow until it's sleepy
+	b.use("skin")
+	b.raw(APE_SKIN.lightened(0.04), 0.6)
+	for side: String in ["L", "R"]:
+		b.rigid(bi["Lid" + side])
+		M.blob(b, g["Lid" + side], Vector3(0.42, 0.40, 0.42), Basis.IDENTITY, 12, 7)
 	# jaw: chin, beard, the inside of the mouth, the lower fangs
 	b.rigid(bi["Jaw"])
 	b.use("skin")
@@ -315,6 +353,7 @@ static func build_tree() -> Node3D:
 	b.raw(Color(0.88, 0.84, 0.72), 0.35)
 	for sx: float in [-1.0, 1.0]:
 		M.cone(b, J + Vector3(sx * 0.62, -0.3, -1.5), J + Vector3(sx * 0.6, 0.35, -1.55), 0.16, 7)
+		M.horn(b, PackedVector3Array([J + Vector3(sx * 0.98, -0.35, -1.25), J + Vector3(sx * 1.35, 0.35, -1.85), J + Vector3(sx * 1.45, 1.35, -1.95), J + Vector3(sx * 1.25, 2.1, -1.65)]), 0.30, 0.04, 8)          # tusks
 	# ---- hands: big knuckle fists
 	for side: String in ["L", "R"]:
 		var sx := -1.0 if side == "L" else 1.0
@@ -537,8 +576,37 @@ static func pose(a: Dictionary, c: Dictionary, dt: float, ev: Array) -> void:
 			ev.append("step")
 	else:
 		a["fell"] = false
+	var more: Dictionary = c["st"]
+	if more.has("lid"):
+		P = _hunted(P, more, float(c["clock"]))
 	a["flare"] = float(P.get("flare", 0.0))
 	a["heat"] = 0.0
 	M.body(a, P, a["body"])
 	M.jaw(a, "Jaw", float(P["jaw"]))
+	var lid := clampf(float(more.get("lid", 0.0)), 0.0, 1.0)
+	var rest: Array[Vector3] = a["rest"]
+	for nm: String in ["LidL", "LidR"]:
+		var lb: int = a["bi"][nm]
+		M.pose_bone(a, lb, rest[lb] + Vector3(0, 0.42, 0.34) * (1.0 - lid), Quaternion.IDENTITY)
 	M.limbs(a, P)
+
+
+## What only the hunt asks for.
+static func _hunted(P: Dictionary, st: Dictionary, clock: float) -> Dictionary:
+	var ears := float(st.get("ears", 0.0))
+	if ears > 0.0:
+		var sh := sin(clock * 8.0)
+		P = M.mix(P, M.over(_stand(), {"hips": Vector3(0.35 * sin(clock * 2.1), 8.3 + 0.15 * sh, 0.7), "hipsr": Vector3(0.10, 0.10 * sin(clock * 2.1), 0.05 * sin(clock * 2.1)), "spine": Vector3(0.08, 0, 0),
+			"chest": Vector3(0.12, 0.06 * sh, 0), "neck": Vector3(0.12, 0, 0), "head": Vector3(-0.05, 0.12 * sh, 0.16 * sin(clock * 5.3)), "jaw": 0.55 + 0.12 * sh,
+			"hl": Vector3(-4.3, 18.6, -1.9), "hr": Vector3(4.3, 18.6, -1.9), "pl": Vector3(-1, -0.45, -0.1), "pr": Vector3(1, -0.45, -0.1), "flare": 1.0}), ears)
+	var sit := float(st.get("sit", 0.0))
+	if sit > 0.0:
+		var up := sin(clock * 1.1)
+		var sleepy := float(st.get("sleepy", 0.0))
+		var shake := float(st.get("shake", 0.0)) * sin(clock * 17.0)
+		var S := M.over(_stand(), {"hips": Vector3(0, 2.75, 1.2), "hipsr": Vector3(-0.10 - 0.08 * sleepy, 0, 0), "spine": Vector3(-0.12, 0, 0), "chest": Vector3(-0.10 + 0.03 * up - 0.10 * sleepy, 0, 0),
+			"neck": Vector3(0.05 - 0.30 * sleepy, 0, 0), "head": Vector3(-0.12 - 0.42 * sleepy + 0.03 * up, 0.0, 0.14 * sleepy), "jaw": 0.05 + 0.10 * sleepy * (0.5 + 0.5 * up),
+			"hl": Vector3(-3.5, 6.2 + 0.5 * shake, -6.4).lerp(Vector3(-2.6, 5.4, -4.6), sleepy), "hr": Vector3(3.5, 6.2 + 0.5 * shake, -6.4).lerp(Vector3(2.6, 5.0, -4.8), sleepy), "pl": Vector3(-1, -0.2, 0.5), "pr": Vector3(1, -0.2, 0.5),
+			"fl": Vector3(-4.0, 0.95, -5.4), "fr": Vector3(4.0, 0.95, -5.4), "kl": Vector3(-0.6, 1, -0.2), "kr": Vector3(0.6, 1, -0.2), "ftl": 0.5, "ftr": 0.5, "flare": 0.0})
+		P = M.mix(P, S, sit)
+	return P

@@ -204,6 +204,31 @@ uniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);
 varying vec3 rp;
 varying vec4 cm;
 %NOISE%
+// cracked hide: x = how far from the nearest crack, y = a number of its own for every cell
+vec2 cells(vec3 p) {
+	vec3 ip = floor(p);
+	vec3 fp = fract(p);
+	float f1 = 9.0;
+	float f2 = 9.0;
+	float id = 0.0;
+	for (int z = -1; z <= 1; z++) {
+		for (int y = -1; y <= 1; y++) {
+			for (int x = -1; x <= 1; x++) {
+				vec3 g = vec3(float(x), float(y), float(z));
+				vec3 r = g + vec3(hash13(ip + g), hash13(ip + g + 19.19), hash13(ip + g + 47.7)) * 0.8 + 0.1 - fp;
+				float d = dot(r, r);
+				if (d < f1) {
+					f2 = f1;
+					f1 = d;
+					id = hash13(ip + g + 3.3);
+				} else if (d < f2) {
+					f2 = d;
+				}
+			}
+		}
+	}
+	return vec2(sqrt(f2) - sqrt(f1), id);
+}
 void vertex() {
 	rp = %REST%;
 	cm = CUSTOM0;
@@ -370,6 +395,25 @@ const STYLES := {
 	bk = 0.03;
 	rough = 0.85;
 	SPECULAR = 0.3;
+	if (px < 0.3) {          // cracked like dry mud, with sand in the cracks; close up: pits and scratches
+		vec2 ce = cells(rp * vec3(1.25, 0.85, 1.25) + bl * 1.3);
+		float gap = 1.0 - smoothstep(0.02, 0.13, ce.x);
+		float in_ = fine * (1.0 - 0.6 * cm.g);
+		base *= mix(1.0, 0.74 + 0.5 * ce.y, in_);
+		base = mix(base, base * 0.30, gap * in_ * 0.85);
+		h = mix(h, smoothstep(0.0, 0.4, ce.x) * 0.8 + bl * 0.2, in_);
+		bk = mix(bk, 0.045, in_);
+		if (px < 0.07) {
+			float near = 1.0 - smoothstep(0.02, 0.07, px);
+			vec2 c2 = cells(rp * 5.5 + ce.y * 9.0);
+			float pit = smoothstep(0.0, 0.32, c2.x);
+			float scratch = smoothstep(0.66, 0.9, vnoise(rp * vec3(26.0, 2.6, 26.0) + 5.0));
+			h = mix(h, h * 0.7 + pit * 0.2 + grain * 0.1 - scratch * 0.12, near);
+			base *= mix(1.0, 0.70 + 0.38 * pit, near);
+			base = mix(base, base * 1.55 + 0.015, scratch * near * 0.5);
+			bk = mix(bk, 0.055, near);
+		}
+	}
 """,
 	# fuzzy moth body
 	"fuzz": """

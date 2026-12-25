@@ -10,7 +10,7 @@ extends RefCounted
 ## it goes on; rest = how long it needs afterwards; cd = not again for so long; dmg (a second, for time > 0; before the difficulty's
 ## share), push (m/s). kind = the shape on the ground: circle (r, ahead), fan (r, half), ring (r, hole), lane (r, wide), lob (n, r).
 ## walls = [reach, power] of what it does to houses. from = not before this phase. say = what your team shouts.
-## toy = the little one on the shelf in the team room (trophies.gd).
+## toy = the little one on the shelf in the team room (trophies.gd); up: some of it is under the ground here (m).
 
 const ROWS := [
 	{"n": 1, "id": "lizard", "name": "Scorchjaw", "title": "the fire lizard", "level": "harbour", "where": "The harbour. Something is asleep in the square, and it snores smoke.",
@@ -29,9 +29,52 @@ const ROWS := [
 				"say": ["Foot! Get out from under him!", "He's going to stamp! Move!", "Big foot! BIG FOOT!"]},
 			"fireball": {"kind": "lob", "near": 20.0, "far": 95.0, "face": 0.6, "wind": 1.2, "rest": 1.1, "cd": 6.5, "dmg": 170.0, "push": 4.0, "r": 5.0, "n": [1, 2, 3], "w": 2.0, "walls": [4.0, 330.0],
 				"say": ["He's spitting fire! Keep moving!", "Incoming! Get out of the red!", "Fireball! Move, move!"]}}},
-	{"n": 2, "id": "ape", "name": "Thunderback", "title": "the giant ape", "level": "rooftops", "where": "The roofs of the old city. He has a tram."},
-	{"n": 3, "id": "golem", "name": "Old Granite", "title": "the rock giant", "level": "avalanche", "where": "Avalanche Station. Mind which rock you hide behind."},
-	{"n": 4, "id": "worm", "name": "The Burrower", "title": "the sand worm", "level": "canyon", "where": "Canyon Road. Walk softly."},
+	{"n": 2, "id": "ape", "name": "Thunderback", "title": "the giant ape", "level": "rooftops", "where": "The roofs of the old city. Somebody up there is drumming, and a tram is missing.",
+		"counts": "Bells you rang", "trick": "He hates bells. Shoot one, or hold E beside it.", "clock": "The old city. 17:45.",
+		"end": "THUNDERBACK IS ASLEEP", "story": "He snores so loudly that the trams stop out of politeness.\nThe helmet is his now. Nobody has asked for it back.",
+		"model": "ape", "scale": 0.42, "wide": 2.1, "hp": 15500.0, "walk": 4.0, "run": 6.4, "turn": 2.2, "stand": 9.0,
+		"skin": 0.06, "hard": 0.30, "weak": 1.0, "throat": 1.0, "bang": 0.55, "roar": "roar_ape",
+		"weak_name": "the scar on his chest", "stun": 7.0, "faces": true,
+		"toy": {"scale": 0.021, "turn": 200.0, "st": {"sit": 1.0, "sleepy": 1.0, "lid": 1.0, "ember": 0.5}},
+		"attacks": {
+			"throw": {"kind": "lob", "near": 9.0, "far": 85.0, "wind": 1.5, "rest": 0.9, "cd": 4.5, "dmg": 125.0, "push": 5.0, "r": 4.4, "n": [1, 2, 3], "walls": [3.5, 300.0],
+				"say": ["He's throwing a chimney! Move!", "Incoming! That's half a roof!", "Heads up! Get out of the red!"]},
+			"leap": {"kind": "circle", "near": 0.0, "far": 46.0, "wind": 0.6, "rest": 0.8, "cd": 8.0, "dmg": 150.0, "push": 8.0, "r": 5.8, "walls": [4.5, 380.0],
+				"say": ["He's jumping! He's coming down on you!", "Look up! LOOK UP!", "He's in the air! Get out from under him!"]},
+			"pound": {"kind": "circle", "near": 0.0, "far": 11.0, "ahead": 3.6, "wind": 1.25, "rest": 1.1, "cd": 5.0, "dmg": 155.0, "push": 7.0, "r": 5.5, "walls": [4.0, 380.0],
+				"say": ["Both fists! JUMP!", "Here comes the ground! Jump!", "Jump over it! JUMP!"]},
+			"swat": {"kind": "fan", "near": 0.0, "far": 11.0, "wind": 0.95, "rest": 0.7, "cd": 2.5, "dmg": 105.0, "push": 10.0, "r": 9.5, "half": 0.95,
+				"say": ["Watch his hand!", "Duck! Get back!"]}}},
+	{"n": 3, "id": "golem", "name": "Old Granite", "title": "the rock giant", "level": "avalanche", "where": "Avalanche Station. There's one rock too many. Mind which one you hide behind.",
+		"counts": "Baths in the ice", "trick": "He's heavy, and the ice isn't. Get him onto a pond, then blow it up.", "clock": "The Swiss Alps. 15:10.",
+		"end": "OLD GRANITE IS JUST ROCKS", "story": "The station has the best rock garden in the Alps now.\nA marmot has moved in on the top floor.",
+		"model": "golem", "scale": 0.46, "wide": 2.6, "hp": 20500.0, "walk": 3.0, "run": 4.4, "turn": 0.9, "stand": 5.5,
+		"skin": 0.01, "hard": 0.35, "weak": 1.0, "throat": 1.0, "bang": 0.45, "roar": "roar_golem",
+		"weak_name": "the crystal in his chest", "stun": 8.0, "faces": true,
+		"toy": {"scale": 0.0165, "turn": 205.0, "st": {"ember": 0.7}},
+		"attacks": {
+			"slam": {"kind": "circle", "near": 0.0, "far": 12.0, "face": 0.8, "ahead": 5.0, "wind": 1.75, "rest": 1.0, "cd": 4.5, "dmg": 150.0, "push": 8.0, "r": 6.0, "w": 2.0, "walls": [6.0, 520.0],
+				"say": ["Fists! Get back!", "He's going to flatten something! Not me!", "Get out from under those fists!"]},
+			"quake": {"kind": "circle", "near": 0.0, "far": 30.0, "wind": 1.9, "rest": 1.2, "cd": 10.0, "dmg": 130.0, "push": 6.0, "r": 5.0, "reach": 27.0, "w": 2.2,
+				"say": ["His foot's going up! Get ready to JUMP!", "Quake! JUMP when it gets to you!", "Foot! JUMP! JUMP!"]},
+			"throw": {"kind": "lob", "near": 13.0, "far": 90.0, "face": 0.7, "wind": 1.7, "rest": 0.9, "cd": 5.0, "dmg": 180.0, "push": 6.0, "r": 5.0, "n": [1, 1, 2], "w": 2.0, "walls": [4.5, 420.0],
+				"say": ["Rock! ROCK!", "Boulder in the air! Move!", "He's throwing bits of mountain!"]},
+			"roll": {"kind": "lane", "near": 9.0, "far": 36.0, "face": 0.3, "from": 2, "wind": 1.7, "rest": 0.9, "cd": 8.0, "dmg": 150.0, "push": 9.0, "r": 38.0, "wide": 4.6, "w": 2.0,
+				"say": ["He's bowling! Out of the lane!", "It's rolling this way! Sideways! SIDEWAYS!", "Get out of the lane!"]}}},
+	{"n": 4, "id": "worm", "name": "The Burrower", "title": "the sand worm", "level": "canyon", "where": "Canyon Road. Three trucks drove in and none came out. Walk softly.",
+		"counts": "Packs it swallowed", "trick": "It hunts by ear. Leave it a bomb pack: it swallows it, then press B.", "clock": "Jordan. 16:20.",
+		"end": "THE BURROWER HAS GONE HOME", "story": "Every now and then the desert burps.\nThe camels have stopped being surprised.",
+		"model": "worm", "scale": 0.44, "wide": 1.9, "hp": 20500.0, "walk": 5.0, "run": 6.6, "turn": 2.4, "stand": 9.0,
+		"skin": 0.05, "hard": 0.30, "weak": 1.0, "throat": 1.0, "bang": 0.5, "roar": "roar_worm",
+		"weak_name": "its glowing mouth", "stun": 8.0, "faces": true,
+		"toy": {"scale": 0.0095, "up": 0.285, "turn": 200.0, "st": {"rise": 1.0, "sulk": 1.0, "ember": 0.5}},
+		"attacks": {
+			"burst": {"kind": "none", "near": 999.0, "far": 0.0, "wind": 2.0, "rest": 0.0, "cd": 0.0, "dmg": 170.0, "r": 5.4,
+				"say": ["It's right under you! MOVE!", "The ground! Get off it!", "It's coming up! Run!"]},
+			"slam": {"kind": "lane", "near": 0.0, "far": 17.0, "face": 0.5, "wind": 1.35, "rest": 1.5, "cd": 3.5, "dmg": 175.0, "push": 8.0, "r": 17.0, "wide": 5.0, "w": 2.2,
+				"say": ["It's falling this way! Sideways!", "Timber! Get out of the lane!", "It's coming down! Left or right, just go!"]},
+			"spit": {"kind": "lob", "near": 9.0, "far": 60.0, "face": 0.8, "wind": 1.3, "rest": 0.9, "cd": 4.0, "dmg": 140.0, "push": 5.0, "r": 4.2, "n": [2, 3, 4], "w": 1.8, "walls": [3.5, 260.0],
+				"say": ["It's spitting rocks! Move!", "Incoming! It's got terrible manners!", "Rocks! Get out of the red!"]}}},
 	{"n": 5, "id": "snake", "name": "Riverlong", "title": "the giant anaconda", "level": "jungle", "where": "The village on the river. That's not a log."},
 	{"n": 6, "id": "moth", "name": "Duskwing", "title": "the giant moth", "level": "lightsout", "where": "The dark laboratory. It comes to the light."},
 	{"n": 7, "id": "crane", "name": "The Stacker", "title": "the crane that won't stop working", "level": "port", "where": "The container port. Please stand clear."},
@@ -39,7 +82,8 @@ const ROWS := [
 ]
 ## How much it can take, how fast it is again, how much each of your team's shots counts next to yours. patience: after so many seconds
 ## in one phase every hit counts for more and more (up to three times), so nobody is stuck in it for ever.
-const HARD := {"easy": {"hp": 0.75, "rest": 1.35, "team": 0.30, "wind": 1.25, "hold": 7.5, "patience": 80.0}, "normal": {"hp": 1.0, "rest": 1.0, "team": 0.26, "wind": 1.0, "hold": 6.0, "patience": 115.0}, "hard": {"hp": 1.45, "rest": 0.72, "team": 0.24, "wind": 0.85, "hold": 4.6, "patience": 170.0}}
+## blow: the share of a blow that counts (on Hard whoever is well survives one, not two).
+const HARD := {"easy": {"hp": 0.75, "rest": 1.35, "team": 0.30, "wind": 1.25, "hold": 7.5, "patience": 80.0}, "normal": {"hp": 1.0, "rest": 1.0, "team": 0.26, "wind": 1.0, "hold": 6.0, "patience": 115.0}, "hard": {"hp": 1.45, "rest": 0.72, "team": 0.24, "wind": 0.85, "hold": 4.6, "patience": 150.0, "blow": 0.75}}
 
 
 static func row(n: int) -> Dictionary:

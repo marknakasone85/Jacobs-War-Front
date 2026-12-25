@@ -28,7 +28,7 @@ static func put_up(world: Node3D) -> Array:
 			continue
 		var toy: Dictionary = r["toy"]
 		world.add_child(m)
-		m.position = LEFT + Vector3(GAP * i, -0.03, 0.0)
+		m.position = LEFT + Vector3(GAP * i, -0.03 + float(toy.get("up", 0.0)), 0.0)
 		m.scale = Vector3.ONE * float(toy["scale"])
 		m.rotation.y = deg_to_rad(float(toy["turn"]))
 		var steel := StandardMaterial3D.new()

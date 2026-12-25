@@ -34,6 +34,12 @@ func _place() -> void:
 		_ammo_box(at(c[0], c[1]))
 	beast = _own_beast()
 	beast.put(at(BED[0], BED[1]), 0.0)
+	if level.get("breakables") != null:              # he lay down on a café
+		level.breakables.quiet = true
+		for h in beast._hits:
+			var p: Vector3 = (h["node"] as Node3D).global_position
+			level.breakables.trample(Vector3(p.x, level.ground_at(p.x, p.z) + 0.5, p.z), float(h["r"]) + 0.6)
+		level.breakables.quiet = false
 	beast.ask("lid", 1.0, 0.01)
 	beast.ask("lie", 1.0, 0.01)
 	beast.ask("curl", 1.0, 0.01)
@@ -564,23 +570,7 @@ func _goodbye() -> void:
 	beast.global_position = Vector3(s.x, beast.DEEP, s.z)
 	beast.yaw = 0.0
 	var line_up := func() -> void:
-		var i := 0
-		for u in [game.me] + game.squad():
-			if u.downed:
-				u.get_up(1.0)
-			u.global_position = level.near(at(x - 4.4 + i * 2.2, 53.4 + (i % 2) * 0.7)) + Vector3(0, 0.1, 0)
-			u.velocity = Vector3.ZERO
-			u.suppressed = 0.0
-			u.slot = 0
-			for k in ["crouch", "ads", "fire", "sprint"]:
-				u.ctl[k] = false
-			u.ctl["slot"] = 0
-			u.ctl["yaw"] = PI
-			u.ctl["pitch"] = 0.06
-			u.rotation.y = PI
-			i += 1
-		if game.me.model:
-			game.me.model.visible = true
+		_stand_round(at(x, 53.4), Vector3(1, 0, 0), at(x, 40))
 	var q := at(x, 53.4)
 	play_film([
 		{"secs": 4.6, "from": q + Vector3(3.6, 1.5, -3.0), "to": q + Vector3(2.6, 1.6, -2.2), "at": func() -> Vector3: return beast.eye() + Vector3(0, 0.4, 0), "fov": 58.0, "run": func() -> void:

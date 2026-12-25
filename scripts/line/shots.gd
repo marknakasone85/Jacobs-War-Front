@@ -188,9 +188,9 @@ func _bullet(who: Node, s: Dictionary, from: Vector3, dir: Vector3, tip: Vector3
 			if "pierced" in body:              # the 5.7 mm goes through armour
 				body.pierced = float(g.get("pierce", 0.0))
 			body.take_hit(float(g["dmg"]) * G.falloff(g, d), from, int(who.uid), p, "bullet")
-			if body.kit_id == "beast":          # monsters don't bleed, in no version
+			if body.kit_id in ["beast", "thing"]:          # monsters don't bleed, in no version (thing: a bell)
 				if game.fx:
-					game.fx.impact(p, hit["normal"], "rock", 0.35)
+					game.fx.impact(p, hit["normal"], "rock" if body.kit_id == "beast" else "metal", 0.35)
 				break
 			bleed_at(p, dir, 1.0)
 			break

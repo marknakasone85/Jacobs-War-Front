@@ -15,6 +15,7 @@ extends CharacterBody3D
 signal phase_over(n: int)
 signal beaten
 signal hit_landed(kind: String)
+signal marched                    # it has got where march() sent it
 
 const Monsters := preload("res://scripts/battle/models_monster.gd")
 const Beasts := preload("res://scripts/line/beasts.gd")
@@ -124,6 +125,7 @@ var _houses: Array = []
 var _team_hits := 0.0             # for the test's line: what everybody did
 var damage := {"me": 0.0, "team": 0.0, "bang": 0.0, "trick": 0.0}
 var seen_acts := {}
+var felled := {}
 
 
 func setup(g: Node, r: Dictionary) -> void:
@@ -144,12 +146,16 @@ func setup(g: Node, r: Dictionary) -> void:
 	_mouth = model.find_child("Mouth", true, false) as Node3D
 	_cam = model.find_child("CamTarget", true, false) as Node3D
 	ways = Ways.new()
-	ways.make(g, float(r["wide"]))
+	_make_ways()
 	for p in g.level.places:
 		if str(p["kind"]) == "building":
 			var b: AABB = p["box"]
 			_houses.append(Rect2(b.position.x, b.position.z, b.size.x, b.size.z))
 	game.calls._called[uid] = INF          # the hunt says who's here, not "one tango, by the bakery"
+
+
+func _make_ways() -> void:
+	ways.make(game, float(row["wide"]))
 
 
 func _make_model() -> void:
@@ -220,6 +226,14 @@ func chest() -> Vector3:
 
 ## Where to shoot when it's stunned.
 func throat() -> Vector3:
+	return eye()
+
+
+## The middle of one of its parts ("Head").
+func _hit_at(part: String) -> Vector3:
+	for h in _hits:
+		if h["part"] == part:
+			return (h["node"] as Node3D).global_position
 	return eye()
 
 
@@ -433,9 +447,23 @@ func _own_hit(_h: Dictionary, _dmg: float, _shooter: int, _at: Vector3, _how: St
 	return false
 
 
-## Mood "own": it does what only it can.
+## Mood "own": it does what only it can. Here: it marches off somewhere, whatever happens, and `marched` says when it's there.
+var _marching := false
+
+
+func march(p: Vector3) -> void:
+	_stop_act()
+	mood = "own"
+	_marching = true
+	fast = true
+	goal = ways.near(p)
+	_path = PackedVector3Array()
+
+
 func _own(_dt: float) -> void:
-	pass
+	if _marching and action == "" and goal == Vector3.INF and arrived:
+		_marching = false
+		marched.emit()
 
 
 ## In a fight, before it chooses an attack: true = it's busy with something of its own.
@@ -465,6 +493,16 @@ func _step_down() -> void:
 	pass
 
 
+## It has come round again.
+func _stun_over() -> void:
+	_begin_roar()
+
+
+## Something the model reports: "beat" (a fist on its chest), "roar", "land" ...
+func _event(_e: String) -> void:
+	pass
+
+
 # ---------------------------------------------------------------- every step
 func _physics_process(dt: float) -> void:
 	open_t = maxf(0.0, open_t - dt)
@@ -475,26 +513,36 @@ func _physics_process(dt: float) -> void:
 		_cds[k] = float(_cds[k]) - dt
 	if game.playing and mood in ["fight", "stun"]:
 		phase_t += dt
-	if game.playing or mood in ["film", "sleep", "own"]:
+	if not _hop.is_empty():
+		_hopping(dt)
+	elif game.playing or mood in ["film", "sleep", "own"]:
 		match mood:
 			"stun":
 				stun_t -= dt
+				if bool(row.get("faces", false)):          # the trick worked, so what you want to shoot is on your side
+					var me: Vector3 = game.me.global_position - global_position
+					_turn_to(atan2(-me.x, -me.z), dt, 1.5)
 				if stun_t <= 0.0:
 					ask("stun", 0.0, 0.9)
 					ask("lid", 0.1)
 					mood = "fight"
 					_wait = 1.4
-					_begin_roar()
+					_stun_over()
 			"fight":
 				_fight(dt)
 			"own":
 				_own(dt)
 		if action != "":
 			_acting(dt)
-	_walk(dt)
+	if _hop.is_empty():
+		_walk(dt)
 	_pose_now(dt)
 	_shove(dt)
 	_fly(dt)
+	_tread(dt)
+	if _rumble_t > 0.0:
+		_rumble_t -= dt
+		Sfx.loop3d("beast_rumble", "burrow_rumble", global_position + Vector3(0, 1, 0), _rumble_db)
 
 
 func _fight(dt: float) -> void:
@@ -719,16 +767,138 @@ func smash(p: Vector3, r: float, power: float) -> void:
 
 
 ## It got somebody: `p` = where the blow landed. Behind a wall most of it goes by.
-func hurt(u: Node, dmg: float, p: Vector3, push: float) -> void:
+func hurt(u: Node, dmg: float, p: Vector3, push: float, what := "") -> void:
+	var up: bool = not u.downed
+	dmg *= float(hard.get("blow", 1.0))
 	var share := 1.0
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.6, 0), u.chest(), 1)
 	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 		share = 0.2
 	u.take_hit(dmg * share, p, uid, u.chest(), "beast")
+	if up and u.downed:                     # (for the tests: what puts people on the floor)
+		what = what if what != "" else action
+		felled[what] = int(felled.get(what, 0)) + 1
 	if push > 0.0 and share > 0.5 and u.riding == null and is_instance_valid(u) and u.alive:
 		var away: Vector3 = u.global_position - p
 		away.y = 0.0
 		u.velocity = away.normalized() * push + Vector3(0, minf(5.5, push * 0.55), 0)
+
+
+# ---- a leap: from where it is to `to`, `high` metres over the straight line. Where it comes down is red as long as it's in the air.
+var _hop := {}
+
+
+func leap(to: Vector3, secs: float, high: float, a := {}, then := Callable(), d := {}) -> void:          # d: it was red there already
+	_stop_act()
+	goal = Vector3.INF
+	_path = PackedVector3Array()
+	if a.has("r") and d.is_empty():
+		d = {"kind": "circle", "pos": to, "r": float(a["r"]), "t": secs, "all": secs, "stay": 0.0, "what": "leap"}
+		game.mission.dangers.append(d)
+	_hop = {"from": global_position, "to": to, "t": 0.0, "secs": secs, "high": high, "a": a, "d": d, "then": then}
+
+
+func hopping() -> bool:
+	return not _hop.is_empty()
+
+
+func _hopping(dt: float) -> void:
+	_hop["t"] = float(_hop["t"]) + dt / float(_hop["secs"])
+	var k := minf(1.0, float(_hop["t"]))
+	var a: Vector3 = _hop["from"]
+	var b: Vector3 = _hop["to"]
+	var d := b - a
+	if Vector2(d.x, d.z).length() > 1.0:
+		yaw = rotate_toward(yaw, atan2(-d.x, -d.z), dt * 4.0)
+	rotation = Vector3(0, yaw, 0)
+	_tilt = 0.0
+	global_position = a.lerp(b, k) + Vector3(0, 4.0 * k * (1.0 - k) * float(_hop["high"]), 0)
+	velocity = d / float(_hop["secs"])
+	if k < 1.0:
+		return
+	var h := _hop
+	_hop = {}
+	velocity = Vector3.ZERO
+	game.mission.dangers.erase(h["d"])
+	_landed_on(b, h["a"])
+	if (h["then"] as Callable).is_valid():
+		(h["then"] as Callable).call()
+
+
+## Down it comes.
+func _landed_on(p: Vector3, a: Dictionary) -> void:
+	Sfx.play3d("monster_slam", p, 2.0)
+	game.shake(p, 9.0)
+	if game.fx and game.near_camera(p, 90.0):
+		dust(p, float(a.get("r", 4.0)), 16)
+	if a.has("walls"):
+		smash(p, float(a["walls"][0]), float(a["walls"][1]))
+	if a.has("dmg"):
+		for u in game.mission.inside_all({"kind": "circle", "pos": p, "r": float(a["r"])}):
+			hurt(u, float(a["dmg"]), p, float(a.get("push", 0.0)), "leap")
+
+
+# ---- under its feet: tables, stalls, planters, low walls (breakables.gd)
+var _tread_t := 0.0
+
+
+func _tread(dt: float) -> void:
+	_tread_t -= dt
+	if _tread_t > 0.0 or mood in ["gone", "sleep"] or not _hop.is_empty() or not treads():
+		return
+	_tread_t = 0.12
+	var b = game.level.get("breakables")
+	if b == null:
+		return
+	for h in _hits:                      # whatever is low down on it and moves
+		var t: Transform3D = (h["node"] as Node3D).global_transform
+		var low := t.origin.y - absf(t.basis.y.normalized().y) * float(h["h"]) - float(h["r"])
+		var g: float = game.level.ground_at(t.origin.x, t.origin.z)
+		if low < g + 1.3 and float(h["v"]) > 0.5:
+			var end := t.origin - t.basis.y.normalized() * float(h["h"]) * signf(t.basis.y.y)
+			b.trample(Vector3(end.x, g + 0.6, end.z), float(h["r"]) * 0.9, null)
+
+
+## How fast it dares to walk here (1 = as always).
+func pace() -> float:
+	return 1.0
+
+
+func treads() -> bool:
+	return true
+
+
+## A stone the size of a car, for throwing.
+static func rock_node(r: float, c: Color) -> Node3D:
+	var b := Monsters.SB.new()
+	b.use("rock")
+	b.paint(1.0, 0.9)
+	r /= 0.46                               # (made as big as the giant is made, so the grain of the stone is the same)
+	Monsters.rock(b, Vector3.ZERO, Vector3(r * 2.0, r * 1.8, r * 1.9), Basis(Vector3(0.3, 1, 0.2).normalized(), randf() * TAU), randi() % 900, 3, 0.5, 0.15, 0.0, 0.0, c)
+	var m := MeshInstance3D.new()
+	m.mesh = b.commit("stone")
+	Monsters.dress_mesh(m, "golem", false)
+	m.scale = Vector3.ONE * 0.46
+	var n := Node3D.new()
+	n.add_child(m)
+	return n
+
+
+## Its highest point.
+static func top_of(n: Node3D) -> Vector3:
+	var m := n.get_child(0) as MeshInstance3D
+	var best := n.global_position
+	for v: Vector3 in m.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var w := m.global_transform * v
+		if w.y > best.y:
+			best = w
+	return best
+
+
+# ---- a wave in the ground: it runs outwards from `p`. Jump over it!
+func wave(p: Vector3, r: float, secs: float, dmg: float, push: float, what := "wave") -> void:
+	p.y = game.level.ground_at(p.x, p.z)
+	game.mission.dangers.append({"kind": "wave", "pos": p, "r": 2.0, "to": r, "speed": (r - 2.0) / secs, "t": 0.0, "stay": secs, "dmg": dmg, "push": push, "who": self, "what": what, "hit": {}})
 
 
 # ---- things it throws or spits: they fly in an arc to a red circle
@@ -759,7 +929,7 @@ func _fly(dt: float) -> void:
 func _lob_lands(p: Vector3, a: Dictionary) -> void:
 	for u in game.mission.inside_all({"kind": "circle", "pos": p, "r": float(a["r"])}):
 		var d: float = Vector2(u.global_position.x - p.x, u.global_position.z - p.z).length() / float(a["r"])
-		hurt(u, float(a["dmg"]) * (1.0 - 0.6 * d * d), p, float(a.get("push", 0.0)))
+		hurt(u, float(a["dmg"]) * (1.0 - 0.6 * d * d), p, float(a.get("push", 0.0)), "thrown")
 	if a.has("walls"):
 		var w: Array = a["walls"]
 		smash(p, float(w[0]), float(w[1]))
@@ -848,7 +1018,7 @@ func _walk(dt: float) -> void:
 				var y := atan2(-to.x, -to.z)
 				_turn_to(y, dt, 1.25)
 				var off := absf(angle_difference(yaw, y))
-				want = (float(row["run"]) if fast else float(row["walk"])) * clampf(1.4 - off * 1.6, 0.0, 1.0)
+				want = (float(row["run"]) if fast else float(row["walk"])) * clampf(1.4 - off * 1.6, 0.0, 1.0) * pace()
 		if goal != Vector3.INF:
 			_watch_stuck(dt)
 	else:
@@ -876,6 +1046,16 @@ func _watch_stuck(dt: float) -> void:
 			global_position = global_position.move_toward(p, 2.0)
 		game.stuck_count += 1
 		print("BEAST stuck at %s going to %s" % [str(game.plan_of(global_position)), str(game.plan_of(goal))])
+
+
+## The ground growls for a while (a sound that goes on: ask as often as you like).
+func rumble(secs: float, db := 2.0) -> void:
+	_rumble_t = secs
+	_rumble_db = db
+
+
+var _rumble_t := 0.0
+var _rumble_db := 0.0
 
 
 ## Its feet follow the ground, and it leans up and down a slope.
@@ -968,6 +1148,8 @@ func _pose_now(dt: float) -> void:
 	for e in Monsters.animate(model, _anim, dt):
 		if e == "step":
 			_foot()
+		else:
+			_event(e)
 	for h in _hits:
 		var n: Node3D = h["node"]
 		var t := n.global_transform
@@ -1037,10 +1219,12 @@ func _shove(dt: float) -> void:
 			hard_hit = maxf(hard_hit, float(h["v"]))
 		if out == Vector3.ZERO:
 			continue
-		u.move_and_collide(out.limit_length(maxf(0.12, 9.0 * dt)))
+		var into: KinematicCollision3D = u.move_and_collide(out.limit_length(maxf(0.12, 9.0 * dt)))
+		if into:                           # the edge of a stone, a slope, a wall: along it
+			u.move_and_collide(into.get_remainder().slide(into.get_normal()))
 		if hard_hit > 3.0 and u.team == 1 and mood in ["fight", "own"] and game.clock > float(_kicked.get(u.uid, -9.0)):      # a leg on the move: that hurts a bit
 			_kicked[u.uid] = game.clock + 1.6
-			u.take_hit(45.0, global_position, uid, u.chest(), "beast")
+			hurt(u, 45.0, global_position, 0.0, "kick")
 			u.velocity += out.normalized() * 6.0 + Vector3(0, 2.0, 0)
 
 

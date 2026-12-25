@@ -14,7 +14,9 @@ extends RefCounted
 ##   sink (metres down), wa / ya (idle undulation: pitch / sway), jit (head shake).
 ## Actions (t = seconds since start, w = wind): slam (rears back to 0.7 w, crashes its head down ~30 m ahead at w =
 ## "hit", lies there a moment, rises again), spit (rears up with the mouth opening, thrusts forward at w = "release"),
-## roar (rears up and back, mouth wide, shakes). rise 0..1 sinks the body into the hole (hidden at 0); dead: jerks
+## gulp (snaps shut on something at w and swallows it), roar (rears up and back, mouth wide, shakes).
+## Hold the Line's hunt (scripts/line/beast_worm.gd) adds in st: hang (0..1 knocked silly: its head on the ground, its mouth open towards
+## you), sulk (0..1 a drooping lip). rise 0..1 sinks the body into the hole (hidden at 0); dead: jerks
 ## up, crashes forward ("step"), then sinks over ~3 s.
 
 const M := preload("res://scripts/battle/models_monster.gd")
@@ -31,11 +33,11 @@ const RING_LEN := 1.5
 const DET_Y0 := -24.0           # the detailed (ringed) part of the body starts here
 const SINK_ALL := 48.0
 
-const SAND := Color(0.73, 0.54, 0.31)
-const SAND_LT := Color(0.84, 0.68, 0.43)
-const BELLY := Color(0.88, 0.75, 0.52)
-const GROOVE := Color(0.4, 0.26, 0.15)
-const RUST := Color(0.74, 0.4, 0.2)
+const SAND := Color(0.63, 0.50, 0.35)
+const SAND_LT := Color(0.76, 0.65, 0.48)
+const BELLY := Color(0.82, 0.72, 0.56)
+const GROOVE := Color(0.27, 0.18, 0.12)
+const RUST := Color(0.52, 0.31, 0.20)
 const IVORY := Color(0.94, 0.89, 0.76)
 const THROAT := Color(1.0, 0.5, 0.1)
 
@@ -195,16 +197,19 @@ static func build_tree() -> Node3D:
 	b.use("plate")
 	b.paint(1.0, 0.85)
 	b.rigid(HEAD)
-	for i in 10:
-		var ph := TAU * (float(i) + 0.5) / 10.0
+	for i in 15:                       # blades of all lengths, like a thistle
+		var ph := TAU * (float(i) + 0.5) / 15.0
 		var rd := Vector3(cos(ph), 0.0, sin(ph))
-		var dirv := (rd * 0.55 + Vector3(0, -0.84, 0)).normalized()
-		var base := H + rd * 4.55 + Vector3(0, -2.2, 0)
-		b.col = SAND.lerp(RUST, 0.25 + 0.2 * float(i % 2))
-		b.m1 = 0.5
-		_flat(b, base + dirv * 2.9, dirv, rd.cross(Vector3.UP), Vector3(1.3, 0.33, 3.2), 8, 5)
-		b.col = SAND_LT
-		_flat(b, base + dirv * 0.8 + rd * 0.15, dirv, rd.cross(Vector3.UP), Vector3(1.05, 0.36, 1.2), 6, 4)
+		var hv := M.h3(Vector3(float(i), 2.0, 7.0))
+		var out := 0.42 + 0.30 * hv + 0.12 * float(i % 2)
+		var dirv := (rd * out + Vector3(0, -0.84, 0)).normalized()
+		var base := H + rd * 4.5 + Vector3(0, -1.7 - 0.9 * float(i % 2), 0)
+		var ln := 4.2 + 2.6 * hv
+		b.col = SAND.lerp(RUST, 0.35 + 0.5 * M.h3(Vector3(float(i), 5.0, 1.0)))
+		b.m1 = 0.3
+		var bend := rd * 0.10 * ln
+		M.tube(b, PackedVector3Array([base - dirv * 0.5, base + dirv * ln * 0.35 + bend * 0.2, base + dirv * ln * 0.72 + bend * 0.7, base + dirv * ln + bend * 1.6]),
+			PackedVector3Array([Vector3(0.95, 0.34, 0.34), Vector3(1.2, 0.36, 0.30), Vector3(0.78, 0.24, 0.20), Vector3(0.07, 0.05, 0.05)]), rd, 9, 3, 2.4)
 	b.m1 = 0.0
 	# the lip bones: petals (plates flaring out of the rim) and the teeth
 	for i in NLIP:
@@ -218,7 +223,9 @@ static func build_tree() -> Node3D:
 		b.m1 = 0.6
 		var rim := H + Vector3(0, RIM_Y, 0) + rd * RIM_R
 		var wdir := (rd * 0.42 + Vector3.UP * 0.9).normalized()
-		_flat(b, rim + wdir * 1.35 + rd * 0.35, wdir, tg, Vector3(0.8, 0.3, 1.5), 8, 5)
+		var r0 := rim + rd * 0.35 - wdir * 0.3
+		M.tube(b, PackedVector3Array([r0, r0 + wdir * 1.1 + rd * 0.12, r0 + wdir * 2.1 + rd * 0.1, r0 + wdir * 3.0 - rd * 0.35]),
+			PackedVector3Array([Vector3(1.0, 0.34, 0.34), Vector3(1.05, 0.34, 0.30), Vector3(0.62, 0.24, 0.20), Vector3(0.06, 0.05, 0.05)]), rd, 9, 3, 2.4)
 		b.m1 = 0.0
 		b.use("horn")
 		b.raw(IVORY, 0.38)
@@ -267,6 +274,11 @@ static func _action(_a: Dictionary, c: Dictionary, P0: Dictionary) -> Dictionary
 			var crash := M.over(P0, {"adv": 14.0, "u0": 0.0, "lc": 26.0, "th": 2.2, "lean": 0.0, "hx": 0.0, "open": 0.35, "heat": 0.6, "flare": 0.5, "wa": 0.0, "ya": 0.0})
 			var bounce := M.over(crash, {"adv": 13.2, "th": 2.1, "hx": 0.05})
 			return M.keys([[0.0, P0], [0.7 * w, rear], [w, crash, 1], [w + 0.18, bounce, 2], [w + 0.4, crash], [maxf(L - 0.9, w + 0.5), crash], [L, P0]], t)
+		"gulp":
+			var wide := M.over(P0, {"adv": 4.0, "u0": 14.0, "lc": 12.0, "th": 0.5, "lean": 0.0, "hx": 0.0, "open": 1.1, "heat": 0.9, "flare": 0.6, "wa": 0.0, "ya": 0.0})
+			var snap := M.over(wide, {"open": 0.0, "heat": 0.1, "flare": 0.0, "adv": 2.0, "hx": -0.15})
+			var down := M.over(snap, {"th": 0.9, "hx": 0.25, "adv": 0.0})
+			return M.keys([[0.0, wide], [w * 0.8, wide], [w, snap, 1], [w + 0.5, down], [w + 0.9, snap], [L, P0]], t)
 		"spit":
 			var rear := M.over(P0, {"lean": -0.22, "u0": 8.0, "lc": 18.0, "th": 0.85, "hx": -0.1, "open": 0.7, "heat": 0.6, "flare": 0.3, "wa": 0.0, "ya": 0.0})
 			var peak := M.over(rear, {"th": 0.75, "open": 0.9, "heat": 1.0, "flare": 0.6, "lean": -0.28})
@@ -305,6 +317,14 @@ static func pose(a: Dictionary, c: Dictionary, _dt: float, ev: Array) -> void:
 	var P := _idle(c)
 	if float(c["aw"]) > 0.0:
 		P = M.mix(P, _action(a, c, P), float(c["aw"]))
+	var more: Dictionary = c["st"]
+	var hang := float(more.get("hang", 0.0))
+	if hang > 0.0:
+		var ck: float = c["clock"]
+		P = M.mix(P, M.over(P, {"adv": 9.5 + 0.4 * sin(ck * 1.9), "u0": 1.0, "lc": 24.0, "th": 2.15, "lean": 0.0, "hx": -0.62 + 0.05 * sin(ck * 1.9), "open": 1.0, "heat": 1.0, "flare": 1.0, "wa": 0.0, "ya": 0.05, "jit": 0.0}), hang)
+	var sulk := float(more.get("sulk", 0.0))
+	if sulk > 0.0:
+		P = M.mix(P, M.over(P, {"u0": 6.0, "lc": 18.0, "th": 1.95, "hx": 0.25, "open": 0.05, "heat": 0.0, "flare": 0.0}), sulk)
 	var dead: bool = c["dead"]
 	if dead:
 		P = _dead(c, P)

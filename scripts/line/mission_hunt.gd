@@ -15,6 +15,7 @@ const RED := Color(1.0, 0.3, 0.22)
 const INK := Color(0.94, 0.95, 0.92)
 const FAR := 4.4                   # up and down: a danger on the ground doesn't reach into the second floor
 
+var tricks := 0                   # how often its trick has worked (row "counts": what the last screen calls that)
 var quick := true
 var won := false
 var row := {}
@@ -92,6 +93,8 @@ func inside(d: Dictionary, p: Vector3, more := 0.0) -> bool:
 			if o.length() > r:
 				return false
 			return o.length() < 2.0 + more or absf(Vector2(f.x, f.z).angle_to(o)) < float(d["half"]) + more / maxf(2.0, o.length())
+		"wave":
+			return absf(o.length() - float(d["r"])) < 0.9 + more
 		"lane":
 			var f2: Vector3 = d["dir"]
 			var a := o.dot(Vector2(f2.x, f2.z))
@@ -106,7 +109,7 @@ func inside_all(d: Dictionary) -> Array:
 ## The danger somebody at `p` is in now, {} = none.
 func danger_at(p: Vector3, more := 0.6) -> Dictionary:
 	for d in dangers:
-		if inside(d, p, more):
+		if str(d["kind"]) != "wave" and inside(d, p, more):          # (a wave: you jump over it, you don't run from it)
 			return d
 	return {}
 
@@ -161,8 +164,42 @@ func burn(p: Vector3, secs: float) -> void:
 		game.fx.wreck_fire(p, 0.75, secs)
 
 
+## Rings that run outwards through the ground: whoever has both feet on it when one goes by gets it. Your team jumps too, mostly.
+func _ripple(d: Dictionary, dt: float) -> void:
+	var c: Vector3 = d["pos"]
+	d["r"] = float(d["r"]) + float(d["speed"]) * dt
+	var r := float(d["r"])
+	if game.fx and randf() < dt * 40.0 and game.near_camera(c, 80.0):
+		var a := randf() * TAU
+		var q := c + Vector3(cos(a), 0, sin(a)) * r
+		q.y = level.ground_at(q.x, q.z) + 0.2
+		game.fx._puff(q, Vector3(cos(a) * 2.0, 1.6, sin(a) * 2.0), Color(0.75, 0.72, 0.68, 0.5), 0.5, 1.8, 0.9, 0.3, 2.0, 0.0, 2.0)
+	for u in [game.me] + game.squad():
+		if not u.active() or u.riding or (d["hit"] as Dictionary).has(u.uid) or absf(u.global_position.y - c.y) > FAR:
+			continue
+		var o: float = Vector2(u.global_position.x - c.x, u.global_position.z - c.z).length() - r
+		if o > 0.0 and o < float(d["speed"]) * 0.28 and (u != game.me or game.auto) and not (d["hit"] as Dictionary).has(-u.uid):
+			d["hit"][-u.uid] = true            # (asked once)
+			if randf() < (0.8 if u == game.me else 0.7) and u.is_on_floor():
+				u.crouch = 0.0
+				u.ctl["crouch"] = false
+				u.ctl["jump"] = true          # (its brain takes the key away again at its next thought)
+		if absf(o) < 0.7:
+			d["hit"][u.uid] = true
+			if u.is_on_floor() or u.global_position.y - level.ground_at(u.global_position.x, u.global_position.z) < 0.12:
+				if is_instance_valid(d["who"]):
+					d["who"].hurt(u, float(d["dmg"]), c, float(d["push"]), "wave")
+			elif u == game.me:
+				game.hud.note("Jumped it!")
+	if r >= float(d["to"]):
+		dangers.erase(d)
+
+
 func _dangers(dt: float) -> void:
 	for d in dangers.duplicate():
+		if str(d["kind"]) == "wave":
+			_ripple(d, dt)
+			continue
 		d["t"] = float(d["t"]) - dt
 		if float(d["t"]) + float(d.get("stay", 0.0)) < -1.5:          # whoever made it forgot it
 			dangers.erase(d)
@@ -201,6 +238,29 @@ func filming() -> bool:
 
 func film() -> bool:
 	return filming() or super.film()
+
+
+## For a film: all five of you in a row at `p` along `side`, looking at `look`, guns down.
+func _stand_round(p: Vector3, side: Vector3, look: Vector3) -> void:
+	var i := 0
+	for u in [game.me] + game.squad():
+		if u.downed:
+			u.get_up(1.0)
+		u.global_position = _by(p + side * (i - 2) * 2.1 + (p - look).normalized() * Vector3(1, 0, 1) * 0.7 * (i % 2)) + Vector3(0, 0.1, 0)
+		u.velocity = Vector3.ZERO
+		u.suppressed = 0.0
+		u.slot = 0
+		for k in ["crouch", "ads", "fire", "sprint"]:
+			u.ctl[k] = false
+		u.ctl["move"] = Vector2.ZERO
+		u.ctl["slot"] = 0
+		var d: Vector3 = look - u.global_position
+		u.ctl["yaw"] = atan2(-d.x, -d.z)
+		u.ctl["pitch"] = clampf(atan2(d.y - 1.6, Vector2(d.x, d.z).length()), -0.3, 0.45)
+		u.rotation.y = u.ctl["yaw"]
+		i += 1
+	if game.me.model:
+		game.me.model.visible = true
 
 
 func _next_shot() -> void:
@@ -267,7 +327,7 @@ func _unhandled_input(e: InputEvent) -> void:
 # ---------------------------------------------------------------- every step
 func _physics_process(dt: float) -> void:
 	if Settings.has_arg("hunt-stop") and step >= int(Settings.arg("hunt-stop")):          # tests: one phase only
-		print("HUNT stopped at step %d t=%.0f %s %s attacks %s" % [step, game.clock - _start_t, str(game.stats), str(beast.damage), str(beast.seen_acts)])
+		print("HUNT stopped at step %d t=%.0f %s %s attacks %s felled %s" % [step, game.clock - _start_t, str(game.stats), str(beast.damage), str(beast.seen_acts), str(beast.felled)])
 		done = true
 		set_physics_process(false)
 		Settings.quit_game()
@@ -280,8 +340,8 @@ func _physics_process(dt: float) -> void:
 		if _say_t <= 0.0:
 			_say_t = 5.0
 			var q: Vector2 = game.plan_of(beast.global_position)
-			print("BEAST t=%.0f step=%d %s %s%s hp=%.0f/%.0f phase %d at (%.0f, %.0f) %.0f m away, reds %d, open %.1f | %s" % [game.clock, step, beast.mood, beast.action, beast.state_line(), beast.hp, beast.max_hp, beast.phase, q.x, q.y,
-				beast.global_position.distance_to(game.me.global_position), dangers.size(), beast.open_t, str(beast.damage)])
+			print("BEAST t=%.0f step=%d %s %s%s hp=%.0f/%.0f phase %d at (%.0f, %.0f) %.0f m away, reds %d, open %.1f | %s felled %s" % [game.clock, step, beast.mood, beast.action, beast.state_line(), beast.hp, beast.max_hp, beast.phase, q.x, q.y,
+				beast.global_position.distance_to(game.me.global_position), dangers.size(), beast.open_t, str(beast.damage), str(beast.felled)])
 	if filming():
 		return
 	super._physics_process(dt)
@@ -363,7 +423,7 @@ func _finish() -> void:
 	tasks = []
 	progress = -1.0
 	aim = Vector3.INF
-	print("HUNT %s WON t=%.0f %s %s attacks %s" % [row["id"], game.clock - _start_t, str(game.stats), str(beast.damage) if is_instance_valid(beast) else "", str(beast.seen_acts) if is_instance_valid(beast) else ""])
+	print("HUNT %s WON t=%.0f %s %s attacks %s felled %s" % [row["id"], game.clock - _start_t, str(game.stats), str(beast.damage) if is_instance_valid(beast) else "", str(beast.seen_acts) if is_instance_valid(beast) else "", str(beast.felled) if is_instance_valid(beast) else ""])
 	print("MISSION DONE t=%.0f %s" % [game.clock, str(game.stats)])
 	Sfx.music_sting("victory")
 	info["end"] = str(row["end"])
@@ -380,8 +440,11 @@ func _finish() -> void:
 ## What the last screen says about it.
 func numbers(acc: float) -> Array:
 	var t := int(game.clock - _start_t)
-	return [["Time", "%d:%02d" % [t / 60, t % 60]], ["How hard", str(game.difficulty).capitalize()], ["Hits where it counts", str(game.stats["heads"])], ["Shots that hit", "%d%%" % int(acc)], ["Bangs", str(game.stats["drums"])],
+	var out := [["Time", "%d:%02d" % [t / 60, t % 60]], ["How hard", str(game.difficulty).capitalize()], ["Hits where it counts", str(game.stats["heads"])], ["Shots that hit", "%d%%" % int(acc)], ["Bangs", str(game.stats["drums"])],
 		["People you picked up", str(game.stats["revives"])], ["Times you went down", str(game.stats["downs"])]]
+	if row.has("counts"):
+		out[4] = [str(row["counts"]), str(tricks)]
+	return out
 
 
 func _pay_day() -> Array:
@@ -393,7 +456,7 @@ func _pay_day() -> Array:
 		all[id] = game.difficulty
 	Profile.data["line_hunts"] = all
 	var out: Array = [["%s beaten%s" % [row["name"], " for the first time" if first else ""], 350 if first else 160]]
-	for q in [["Hits where it counts", mini(int(game.stats["heads"]), 150), 1], ["Bangs", int(game.stats["drums"]), 25], ["People you picked up", int(game.stats["revives"]), 25]]:
+	for q in [["Hits where it counts", mini(int(game.stats["heads"]), 150), 1], [str(row.get("counts", "Bangs")), tricks if row.has("counts") else int(game.stats["drums"]), 25], ["People you picked up", int(game.stats["revives"]), 25]]:
 		if int(q[1]) > 0:
 			out.append([str(q[0]), int(q[1]) * int(q[2])])
 	var sum := 0
@@ -424,8 +487,8 @@ func paint_film(hud: Node, sz: Vector2) -> void:
 	var s: Dictionary = _film[_film_i]
 	if s.has("name"):
 		var a := smoothstep(0.1, 0.6, _film_t) * (1.0 - smoothstep(float(s["secs"]) - 0.4, float(s["secs"]), _film_t))
-		hud._txt(Vector2(sz.x * 0.5, sz.y * 0.78), str(row["name"]).to_upper(), 66, Color(GOLD, a), HORIZONTAL_ALIGNMENT_CENTER)
-		hud._txt(Vector2(sz.x * 0.5, sz.y * 0.78 + 40), str(row["title"]), 26, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
+		hud._txt(Vector2(sz.x * 0.5, sz.y * 0.68), str(row["name"]).to_upper(), 66, Color(GOLD, a), HORIZONTAL_ALIGNMENT_CENTER)
+		hud._txt(Vector2(sz.x * 0.5, sz.y * 0.68 + 40), str(row["title"]), 26, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
 	elif s.has("text"):
 		var a2 := smoothstep(0.1, 0.5, _film_t)
 		hud._txt(Vector2(sz.x * 0.5, sz.y - bar * 0.36), str(s["text"]), 24, Color(INK, a2), HORIZONTAL_ALIGNMENT_CENTER)          # (the radio is over it)
@@ -497,6 +560,7 @@ func _paint_dangers(hud: Node, sz: Vector2) -> void:
 	var draw: Control = hud.draw
 	var cam: Camera3D = game.cam
 	var mine := false
+	var jump := false
 	for d in dangers:
 		var pts := _outline(d)
 		var lands := float(d["t"]) <= 0.0
@@ -519,8 +583,15 @@ func _paint_dangers(hud: Node, sz: Vector2) -> void:
 					in_.append(cam.unproject_position(q))
 			if in_.size() > 1:
 				draw.draw_polyline(in_, Color(RED, 0.5), 2.5, true)
-		mine = mine or inside(d, game.me.global_position, 0.4)
-	if mine and game.me.active():
+		if str(d["kind"]) == "wave":
+			var gap: float = Vector2(game.me.global_position.x - d["pos"].x, game.me.global_position.z - d["pos"].z).length() - float(d["r"])
+			jump = jump or gap > -0.5 and gap < float(d["speed"]) * 0.75
+		else:
+			mine = mine or inside(d, game.me.global_position, 0.4)
+	if jump and game.me.active():
+		hud.map.shrink()
+		hud._txt(Vector2(sz.x * 0.5, sz.y * 0.43), "JUMP!", 60, Color(GOLD, 0.75 + 0.25 * sin(game.clock * 18.0)), HORIZONTAL_ALIGNMENT_CENTER)
+	elif mine and game.me.active():
 		hud.map.shrink()
 		hud._txt(Vector2(sz.x * 0.5, sz.y * 0.43), "DODGE!", 54, Color(RED, 0.72 + 0.28 * sin(game.clock * 16.0)), HORIZONTAL_ALIGNMENT_CENTER)
 

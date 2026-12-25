@@ -3,6 +3,7 @@ extends RefCounted
 ## walking map (place_base.gd); this is for what doesn't fit through a door.
 ##   make(game, wide)        how far its middle stays away from walls (m)
 ##   path(from, to)          corner points on the ground; empty: no way          near(p)     the closest spot it can stand on
+##   shut(p, r)              something big stands here now: it goes round it
 ##   stands(p)               can it stand here?                                    print_map()  for tests
 
 const CELL := 2.0
@@ -16,7 +17,8 @@ var _half := Vector2.ZERO          # half the plan, in metres
 var _y := PackedFloat32Array()
 
 
-func make(game: Node, wide: float) -> void:
+## `only`: what else a square has to be (a worm wants sand): called with its middle on the ground, false = shut.
+func make(game: Node, wide: float, only := Callable()) -> void:
 	level = game.level
 	var s: Array = game.level_plan.get("size", [260, 232])
 	_half = Vector2(float(s[0]), float(s[1])) * 0.5
@@ -52,12 +54,24 @@ func make(game: Node, wide: float) -> void:
 			if not shut:
 				q.transform = Transform3D(Basis(), Vector3(p.x, y + STEP + wide, p.z))
 				shut = not space.intersect_shape(q, 1).is_empty()
+			if not shut and only.is_valid():
+				shut = not bool(only.call(Vector3(p.x, y, p.z)))
 			_grid.set_point_solid(Vector2i(i, k), shut)
 	for i in range(1, _size.x):          # steps and walls too high for it
 		for k in range(1, _size.y):
 			var y := _y[i + k * _size.x]
 			if absf(y - _y[i - 1 + k * _size.x]) > RISE * 1.6 or absf(y - _y[i + (k - 1) * _size.x]) > RISE * 1.6:
 				_grid.set_point_solid(Vector2i(i, k), true)
+
+
+func shut(p: Vector3, r: float) -> void:
+	var c := _cell(p)
+	var n := int(ceilf(r / CELL)) + 1
+	for i in range(-n, n + 1):
+		for k in range(-n, n + 1):
+			var o := c + Vector2i(i, k)
+			if _grid.is_in_boundsv(o) and Vector2(_spot(o).x - p.x, _spot(o).z - p.z).length() < r:
+				_grid.set_point_solid(o, true)
 
 
 func _spot(c: Vector2i) -> Vector3:

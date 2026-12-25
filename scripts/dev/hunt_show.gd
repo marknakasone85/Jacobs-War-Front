@@ -52,7 +52,16 @@ func _perf() -> void:
 	b.target = g.me
 	b.open_t = 1e9
 	b.ways.near(b.global_position)
-	me_at(127, 137, b.global_position + Vector3(0, 5, 0))
+	if m.row["id"] == "worm":
+		b._switch(true)
+		b.rise = 1.0
+	elif m.row["id"] == "ape":
+		b.high = false
+		b.put(m.at(86, 92.5), -PI * 0.5)
+	var q: Vector2 = g.plan_of(b.global_position + b.look() * 16.0)
+	if m.row["id"] == "lizard":
+		q = Vector2(127, 137)
+	me_at(q.x, q.y, b.global_position + Vector3(0, 5, 0))
 	await film(1.0)
 	var ms := [[], []]
 	var draws := [0, 0]
@@ -268,4 +277,258 @@ func _lizard() -> void:
 		await film(q[1])
 		await pic(q[0])
 	await film(4.5)
+	await pic("s_end")
+
+
+# ---------------------------------------------------------------- 2 Thunderback
+func _ape() -> void:
+	await film(1.6)
+	await pic("a_city")
+	m._film_all = 9.0
+	m.skip_film()
+	me_at(79, 97, m.at(70, 92))
+	m._told["wheel"] = true
+	m._send_wheel()
+	await film(2.6)
+	await pic("b_wheel")
+	me_at(64.5, 83, b.global_position + Vector3(0, 3, 0))
+	await film(0.5)
+	face(b.global_position + Vector3(0, 3, 0))
+	await film(0.3)
+	await pic("c_throne")
+	m._meet_him()
+	for q in [["d_meet1", 1.6], ["e_meet2", 2.9], ["f_meet3", 1.9], ["g_meet4", 1.9]]:
+		await film(q[1])
+		await pic(q[0])
+	m._film_all = 9.0
+	m.skip_film()
+	await film(0.3)
+	still()
+	b.sit_on(m.roof(86.5, 100.6), PI)
+	me_at(84, 89, b.global_position + Vector3(0, 5, 0))
+	b.target = g.me
+	b.begin("throw")
+	await film(1.35)
+	face(b.eye())
+	await pic("h_throw")
+	await film(0.9)
+	await pic("i_coming")
+	still()
+	b._lobs.clear()
+	m.dangers.clear()
+	m.bells[2].strike()
+	b.mood = "fight"
+	b.deaf_t = 0.0
+	b.hear(m.bells[2])
+	m._rung(m.bells[2])
+	m.bells[2].ring(8.0)
+	m.now("HE CAN'T STAND IT! SHOOT THE SCAR ON HIS CHEST!", 8.0, true)
+	await film(1.4)
+	face(b.global_position + Vector3(0, 5, 0))
+	await film(0.4)
+	await pic("j_ears")
+	me_at(86.5, 91.5, m.bells[2].where())
+	await film(0.5)
+	face(m.bells[2].where())
+	await film(0.3)
+	await pic("k_bell")
+	still()
+	b.ask("ears", 0.0, 0.1)
+	b.high = false
+	b.put(m.at(76, 92.5), -PI * 0.5)
+	me_at(88, 92.8, b.eye())
+	man(0, 86, 95, b.eye())
+	await film(0.8)
+	b.begin("pound", g.me.global_position)
+	await film(1.2)
+	face(b.eye())
+	await pic("l_pound")
+	await film(0.75)
+	face(b.global_position)
+	await pic("m_wave")
+	await film(1.0)
+	still()
+	b.roar()
+	b.open_up(5.0)
+	m.on_chest()
+	await film(1.7)
+	face(b.weak_point())
+	await film(0.2)
+	await pic("n_chest")
+	b.mood = "own"
+	m._begin(5)
+	for q in [["r_home1", 2.8], ["r_home2", 3.8], ["r_home3", 5.0]]:
+		await film(q[1])
+		await pic(q[0])
+	await film(3.0)
+	await pic("s_end")
+
+
+# ---------------------------------------------------------------- 3 Old Granite
+func _golem() -> void:
+	await film(2.6)
+	await pic("a_station")
+	m._film_all = 9.0
+	m.skip_film()
+	m._told["tracks"] = true
+	me_at(92, 47.5, m.at(76, 47))
+	await film(0.8)
+	face(m.at(76, 46.5))
+	await film(0.3)
+	await pic("b_tracks")
+	me_at(72, 47.5, b.global_position + Vector3(0, 2, 0))
+	man(0, 67, 47, b.global_position)
+	m._told["stop"] = true
+	await film(0.8)
+	face(b.global_position + Vector3(0, 2, 0))
+	await film(0.3)
+	await pic("c_rock")
+	m._meet_him()
+	for q in [["d_eyes", 1.9], ["e_up1", 1.9], ["f_up2", 1.7], ["g_name", 3.0]]:
+		await film(q[1])
+		await pic(q[0])
+	m._film_all = 9.0
+	m.skip_film()
+	await film(0.3)
+	still()
+	b.put(m.at(72, 45), PI * 0.9)
+	me_at(74, 33, b.eye())
+	man(0, 77, 35, b.eye())
+	await film(0.5)
+	b.begin("quake")
+	await film(1.9)
+	face(b.weak_point())
+	await pic("h_foot")
+	await film(1.35)
+	face(b.global_position)
+	await pic("i_wave")
+	await film(1.6)
+	still()
+	b.open_t = 0.0
+	b.put(m.at(66.5, 31.5), PI)
+	me_at(67.5, 20.8, b.eye())
+	man(0, 63, 21.4, b.eye())
+	m.ponds[0].crack(0.9)
+	m.on_the_ice(m.ponds[0])
+	await film(0.5)
+	m.ponds[0].crack(0.9)
+	face(b.global_position + Vector3(0, 4.0, 0))
+	await film(0.4)
+	await pic("j_ice")
+	b.mood = "fight"
+	b.calm_t = 0.0
+	b.ice_goes()
+	await film(0.5)
+	await pic("k_breaks")
+	await film(1.8)
+	me_at(67.5, 20.8, b.weak_point())
+	await film(0.5)
+	face(b.weak_point())
+	await film(0.3)
+	await pic("l_stuck")
+	b.stun_t = 0.0
+	b.in_pond = null
+	b._sink = 0.0
+	still()
+	b.ask("stuck", 0.0, 0.1)
+	b.put(m.at(76, 49.5), -PI * 0.5)
+	me_at(106, 49.6, b.eye())
+	await film(0.6)
+	b.phase = 2
+	b.begin("roll")
+	await film(1.5)
+	face(b.global_position + Vector3(0, 3, 0))
+	await pic("m_lane")
+	await film(1.1)
+	await pic("n_rolling")
+	await film(1.6)
+	m._begin(5)
+	for q in [["r_end1", 1.5], ["r_end2", 1.3], ["r_end3", 2.6], ["r_end4", 3.6]]:
+		await film(q[1])
+		await pic(q[0])
+	await film(4.0)
+	await pic("s_end")
+
+
+# ---------------------------------------------------------------- 4 the Burrower
+func _worm() -> void:
+	await film(2.6)
+	await pic("a_valley")
+	m._film_all = 9.0
+	m.skip_film()
+	me_at(259.0, 11.5, m.at(262, 20))
+	await film(1.2)
+	face(m.at(262, 20))
+	await film(0.3)
+	await pic("b_half")
+	m._meet_it()
+	for q in [["c_truck", 2.4], ["d_burst", 1.6], ["e_eaten", 1.0], ["f_name", 3.2]]:
+		await film(q[1])
+		await pic(q[0])
+	m._film_all = 9.0
+	m.skip_film()
+	await film(1.5)
+	# under the sand, and a pack for it
+	b.mood = "fight"
+	b.rise = 0.0
+	b._switch(false)
+	b._go_under()
+	b.calm_t = 0.0
+	b.put(b.ways.near(m.at(247, 42)), 0.0)
+	me_at(251.5, 20.5, m.at(249, 33))
+	man(0, 252.6, 21.4, m.at(250, 33))
+	g.shots.plant(g.me, m.at(253.5, 26.5), Vector3.UP)
+	await film(0.75)
+	face(b.global_position)
+	await pic("g_ripple")
+	for i in 90:
+		if b.doing == "burst":
+			break
+		await film(0.1)
+	face(b.global_position)
+	await film(0.7)
+	await pic("h_red")
+	for i in 90:
+		if b.belly:
+			break
+		await film(0.05)
+	me_at(258, 15, b.eye())
+	await film(0.8)
+	face(b.eye())
+	await film(0.2)
+	await pic("i_gulp")
+	b.boom(true)
+	await film(0.4)
+	await pic("j_boom")
+	await film(1.6)
+	face(b.weak_point())
+	await film(0.3)
+	await pic("k_silly")
+	still()
+	b.ask("hang", 0.0, 0.1)
+	b.stun_t = 0.0
+	b.doing = "up"
+	b.rise = 1.0
+	b._switch(true)
+	b.put(b.ways.near(m.at(250, 38)), 0.0)
+	me_at(254, 24.5, b.eye())
+	await film(0.8)
+	b._stop_act()
+	b.mood = "own"
+	b.yaw = atan2(-(g.me.global_position - b.global_position).x, -(g.me.global_position - b.global_position).z)
+	b.begin("slam")
+	await film(1.2)
+	face(b.eye())
+	await pic("l_rears")
+	me_at(260.5, 27.0, b.global_position)
+	await film(0.35)
+	face(b.global_position + (m.at(254, 24.5) - b.global_position) * 0.5)
+	await film(0.3)
+	await pic("m_slam")
+	b.mood = "own"
+	m._begin(5)
+	for q in [["r_burp", 2.4], ["r_sulk", 3.0], ["r_dive", 2.0], ["r_ripple", 3.2]]:
+		await film(q[1])
+		await pic(q[0])
+	await film(5.0)
 	await pic("s_end")

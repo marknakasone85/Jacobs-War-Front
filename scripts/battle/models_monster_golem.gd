@@ -16,6 +16,8 @@ extends RefCounted
 ##   quake  shifts its weight to the right leg and lifts the left foot to hip height (a very slow, obvious wind-up),
 ##          arms out for balance, stamps at w ("hit")
 ##   roar   gathers itself, then arms wide and head back; the jaw opens, the mouth and the crystal flare
+## Hold the Line's hunt (scripts/line/beast_golem.gd) adds in st: ball (0..1 rolled up: a big rock with snow on it, nothing else),
+## stuck (0..1 in the ice up to its waist, its arms on the edge). ember = 0: its eyes and its heart are out.
 ## Dead: shakes, kneels, falls forward onto its face over ~2.4 s ("step" when it lands), the crystal goes dark.
 
 const M := preload("res://scripts/battle/models_monster.gd")
@@ -430,6 +432,19 @@ static func pose(a: Dictionary, c: Dictionary, dt: float, ev: Array) -> void:
 		P["flare"] = 0.0
 	else:
 		a["fell"] = false
+	var more: Dictionary = c["st"]
+	var ball := float(more.get("ball", 0.0))
+	if ball > 0.0:
+		P = M.mix(P, M.over(_stand(), {"hips": Vector3(0, 5.6, 1.6), "hipsr": Vector3(-0.72, 0, 0), "spine": Vector3(-0.42, 0, 0), "chest": Vector3(-0.38, 0, 0), "neck": Vector3(-0.55, 0, 0), "head": Vector3(-0.45, 0, 0), "jaw": 0.0,
+			"hl": Vector3(-5.6, 4.4, -6.4), "hr": Vector3(5.6, 4.4, -6.4), "pl": Vector3(-1, 0.5, 0.6), "pr": Vector3(1, 0.5, 0.6), "hal": Vector3(0.9, 0, 0.6), "har": Vector3(0.9, 0, -0.6),
+			"fl": Vector3(-4.6, 0.9, -1.6), "fr": Vector3(4.6, 0.9, -1.6), "kl": Vector3(-0.7, 0.6, -1), "kr": Vector3(0.7, 0.6, -1), "flare": 0.0}), ball)
+	var stuck := float(more.get("stuck", 0.0))
+	if stuck > 0.0:
+		var ck: float = c["clock"]
+		var heave := sin(ck * 2.3)
+		P = M.mix(P, M.over(_stand(), {"hips": Vector3(0.3 * sin(ck * 1.7), 11.2 + 0.35 * heave, 0.8), "hipsr": Vector3(0.12, 0.06 * sin(ck * 1.7), 0), "spine": Vector3(0.06, 0, 0), "chest": Vector3(0.10 + 0.05 * heave, 0, 0),
+			"neck": Vector3(0.05, 0, 0), "head": Vector3(-0.08, 0.16 * sin(ck * 1.3), 0), "jaw": 0.25 + 0.15 * heave,
+			"hl": Vector3(-13.2, 15.6 - 0.8 * heave, -4.0), "hr": Vector3(13.2, 15.6 + 0.8 * heave, -4.0), "pl": Vector3(-0.6, 1, 0.3), "pr": Vector3(0.6, 1, 0.3), "flare": 0.9}), stuck)
 	a["flare"] = float(P.get("flare", 0.0))
 	a["heat"] = clampf(float(P["jaw"]) * 1.6, 0.0, 1.0) if c["act"] == "roar" and not c["dead"] else 0.0
 	M.body(a, P, a["body"])
