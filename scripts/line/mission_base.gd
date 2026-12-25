@@ -33,6 +33,7 @@ var strikes: Array = []           # shells on their way: {pos, r, t, all}
 var crates: Array = []            # green ammo boxes
 var gates: Array = []             # shut gates for the map: [[x0, y0], [x1, y1]] in the plan
 var animal: Node3D                # the level's helper
+var _sweep_t := 4.0
 var auto_runs := false             # the test player runs for it and doesn't stop to shoot
 var animal_name := ""
 var animal_kind := ""
@@ -734,12 +735,33 @@ func _physics_process(dt: float) -> void:
 	_walk_animal(dt)
 	_slide(dt)
 	_ghosts()
+	_sweep(dt)
 	if not _coming.is_empty() and game.foes().size() < ALIVE:
 		var w: Array = _coming.pop_front()
 		_one(w[0], w[1], w[2])
 	if game.me.downed and game.me.bleed <= 0.0:
 		give_up()
 	_run(dt, game.me.global_position)
+
+
+## Whoever you left behind, far away and out of sight, goes home: they'd only stand there, and every one of them keeps a new one
+## from coming (never more than ALIVE at once).
+func _sweep(dt: float) -> void:
+	_sweep_t -= dt
+	if _sweep_t > 0.0:
+		return
+	_sweep_t = 4.0
+	var me: Vector3 = game.me.global_position
+	for u in game.foes():
+		if u.brain == null or u in _mine or u.global_position.distance_to(me) < 55.0:
+			continue
+		if game.squad().any(func(f): return f.global_position.distance_to(u.global_position) < 40.0):
+			continue
+		if game.cam.is_position_in_frustum(u.chest()) and game.can_see(game.me, u):
+			continue
+		game.fighters.erase(u)
+		u.brain._leave_cover()
+		u.queue_free()
 
 
 ## "4 enemies left" in the panel, for steps where that's what counts.

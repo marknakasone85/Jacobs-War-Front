@@ -1250,6 +1250,12 @@ func _print_probe() -> void:
 		str(me.global_position.snapped(Vector3.ONE * 0.1)) if me else "-", me.hp if me else 0.0, "DOWN" if me and me.downed else "", me.place if me else "",
 		", ".join(squad().map(func(s): return "%s %d%s" % [s.kit_id, int(s.hp), "!" if s.downed else ""])), foes().size(), str(tac), stats["kills"], stats["downs"],
 		stuck_count, Engine.get_frames_per_second()])
+	if Settings.has_arg("probe-foes"):         # where all of them are, and how fast they get on
+		var where := {}
+		for u in foes():
+			var k := "%s %s" % [level.place_name(u.global_position), str((plan_of(u.global_position) / 4.0).round() * 4.0)]
+			where[k] = str(where.get(k, "")) + " %s%s" % [u.brain.tactic if u.brain else "-", "" if u.speed > 0.4 else "(stands)"]
+		print("LINE foes ", where)
 	var few := foes()
 	if few.size() <= 2:                       # the last ones: where are they, and why are they still there?
 		for u in few:
