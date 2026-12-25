@@ -118,6 +118,12 @@ func _reserve() -> void:                                   # spots the mission n
 		for q in int(a.distance_to(b) / 2.0):
 			var c := a.lerp(b, q * 2.0 / a.distance_to(b))
 			take(c.x, c.y, 1.2)
+	for r: Array in (plan.get("trucks", {}) as Dictionary).values():      # one side of the street stays free for the troop trucks
+		var a := Vector2(r[0][0], r[0][1])
+		var b := Vector2(r[1][0], r[1][1])
+		for q in int(a.distance_to(b) / 1.5) + 4:
+			var c := a + (b - a).normalized() * (q * 1.5 - 1.0)
+			take(c.x, c.y, 1.35)
 	for p: Array in plan["sandbags"]:
 		take(p[0], p[1], 2.0)
 

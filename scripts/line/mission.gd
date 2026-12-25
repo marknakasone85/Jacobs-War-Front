@@ -7,6 +7,8 @@ const G := preload("res://scripts/line/guns.gd")
 const Animals := preload("res://scripts/battle/models_animal.gd")
 const HQ := "Home Plate"
 const Car := preload("res://scripts/line/car.gd")
+const Truck := preload("res://scripts/line/truck.gd")
+const ALIVE := 30                 # never more of them at once than this: the rest wait their turn just out of town
 
 const RIDE := 21.0                # seconds the boat ride takes
 
@@ -20,6 +22,7 @@ var aim := Vector3.INF            # where the marker points
 var progress := -1.0              # 0..1 for a bar, -1 = none
 var progress_text := ""
 var counter := ""                 # "4 enemies left"
+var tasks: Array = []             # a list to tick off, on the screen as long as there is one: [text, done, note]
 var done := false
 var strikes: Array = []           # shells on their way: {pos, r, t, all}
 
@@ -52,6 +55,8 @@ var _intro := {}
 var _last_n := -1
 var _later: Array = []             # [seconds, place]: bangs still to come
 var crates: Array = []            # green ammo boxes
+var _coming: Array = []           # soldiers waiting for room: [kit, from, to]
+var _ghost := {}                  # where a bomb pack goes: a gold one blinks there
 
 
 func setup(g: Node) -> void:
@@ -289,16 +294,46 @@ func _some(n: int) -> int:
 func _come(n: int, from: Vector3, to: Vector3, kits: Array, spread := 3.5) -> void:
 	n = _some(n)
 	for i in n:
-		var p := from + Vector3(randf_range(-spread, spread), 0, randf_range(-spread, spread))
-		p.y = level.ground_at(p.x, p.z) + 0.05
-		var f := _put(str(kits[i % kits.size()]), "wave", p, to - from)
-		f.brain.goal = to
-		f.brain.alert(to)
+		if game.foes().size() >= ALIVE:
+			_coming.append([str(kits[i % kits.size()]), from, to])
+			continue
+		_one(str(kits[i % kits.size()]), from, to, spread)
+
+
+func _one(kit: String, from: Vector3, to: Vector3, spread := 3.5) -> void:
+	var p := from + Vector3(randf_range(-spread, spread), 0, randf_range(-spread, spread))
+	p.y = level.ground_at(p.x, p.z) + 0.05
+	var f := _put(kit, "wave", p, to - from)
+	f.brain.goal = to
+	f.brain.alert(to)
+
+
+## A truck full of soldiers comes down one of the plan's truck roads; they jump off the back and go for `to`.
+func _truck(road: String, n: int, to: Vector3, kits := ["e_rifle", "e_storm", "e_rifle"]) -> Node:
+	var way := PackedVector3Array()
+	for p in plan["trucks"][road]:
+		way.append(at(float(p[0]), float(p[1])))
+	var c := Truck.new()
+	game.add_child(c)
+	c.setup(game, game.next_uid(), way)
+	c.cargo = _some(n)
+	c.goal = to
+	c.kits = kits
+	c.unloaded.connect(func(p: Vector3, kit: String) -> void: _one(kit, p, c.goal, 0.3))
+	c.start()
+	game.fighters.append(c)
+	game.hulls.append(c)
+	_mine.append(c)
+	game.hud.tip("truck", "A truck full of soldiers! Stop it before they jump out: rockets, grenades (G), or lots of bullets.", 8.0)
+	return c
 
 
 func _left() -> int:
 	_mine = _mine.filter(func(u): return is_instance_valid(u) and u.alive and not u.is_queued_for_deletion())
-	return _mine.size()
+	var n := _coming.size()
+	for u in _mine:
+		n += int(u.cargo) if u.kit_id == "e_truck" else 1
+	return n
 
 
 func on_dead(_u: Node) -> void:
@@ -309,17 +344,19 @@ func on_dead(_u: Node) -> void:
 func _begin(n: int) -> void:
 	step = n
 	_t = 0.0
+	_coming = []
 	_mine = []                       # whoever you slipped past is still there, but doesn't count any more
 	_replace_lost()
 	for u in game.squad():
 		if u.brain:
-			u.brain.holding = Vector3.INF
+			u.brain.recall()
 	for u in [game.me] + game.squad():
 		refill(u, false)
 	_phase = 0
 	progress = -1.0
 	progress_text = ""
 	counter = ""
+	tasks = []
 	game.playing = true
 	print("STEP %d t=%.0f" % [n, game.clock])
 	match n:
@@ -333,12 +370,14 @@ func _begin(n: int) -> void:
 			say("sniper", "Two guards, by the boats, %s. They haven't seen us." % game.calls.far_word(at(35, 54)), "b1", at(35, 54), 0.2)
 			game.hud.tip("move", "W A S D walks, the mouse looks round. Shift runs, C crouches.", 9.0)
 			game.hud.tip("sight", "Press Q (or right click) to look down the sights. Press it again to stop.", 9.0)
+			game.hud.tip("knife", "V is your knife. Crouch (C), sneak up behind a guard, and nobody hears a thing.", 9.0)
+			game.hud.tip("map", "M makes the map big, M again makes it small. H shows every button.", 9.0)
 		2:
 			_check = at(48, 56)
 			title = "Clear the fish market"
 			hint = "Stay behind things. Red drums blow up when you shoot them."
 			aim = _centre("Fish Market")
-			for p in [[66, 57], [74, 55], [84, 57], [95, 55]]:
+			for p in [[66, 57], [74, 55], [84, 57], [95, 55], [101, 57], [79, 60]]:
 				_put("e_rifle", "guard", at(p[0], p[1]), Vector3(-1, 0, 0))
 			_posts("Fish Market", 2, at(56, 54), ["e_storm"])
 			_posts("Ice House", 1, at(56, 54), ["e_rifle"])
@@ -346,7 +385,7 @@ func _begin(n: int) -> void:
 			_put("e_rocket", "guard", at(88, 60), Vector3(-1, 0, 0))
 			say("engineer", "See the red drums? They don't like bullets.", "f1", at(78, 63.5))
 			game.hud.tip("cover", "Crouch behind a wall and nobody can hit you. Come up, shoot, go down again.", 9.0)
-			game.hud.tip("grenade", "F throws a grenade. Red DODGE! marks are theirs: run!", 8.0)
+			game.hud.tip("grenade", "G throws a grenade. Red DODGE! marks are theirs: run!", 8.0)
 		3:
 			_check = at(70, 60)
 			title = "Get to the square"
@@ -356,13 +395,15 @@ func _begin(n: int) -> void:
 			_posts("Bakery", 2, at(66, 84), ["e_rifle", "e_storm"])
 			_posts("Grocer", 2, at(80, 84), ["e_rifle"])
 			_posts("Barber", 1, at(92, 90), ["e_storm"])
-			_posts("School", 3, at(100, 90), ["e_rifle", "e_rifle", "e_sniper"])
+			_posts("School", 4, at(100, 90), ["e_rifle", "e_armor", "e_sniper", "e_rifle"])
 			_posts("Taverna", 2, at(105, 62), ["e_rifle", "e_storm"])
-			for p in [[70, 110], [84, 110], [100, 110], [112, 117], [122, 121], [138, 119]]:
+			for p in [[70, 110], [84, 110], [100, 110], [112, 117], [122, 121], [138, 119], [74, 84], [98, 84], [119, 113], [127, 124]]:
 				_put(["e_rifle", "e_storm"][randi() % 2], "guard", at(p[0], p[1]), Vector3(0, 0, 1))
 			say("sniper", "Machine gun, Hotel Aegean, top floor! Get off Main Street!", "l1", _centre("Hotel Aegean") + Vector3(0, 9, 0), 0.9)
 			say("engineer", "Bakery has a back door. Nobody guards a bakery.", "l2", _centre("Bakery"))
+			game.hud.tip("finds", "Look in the houses: ammo, grenades and armour plates are yours when you walk over them.", 9.0)
 			game.hud.tip("squad", "T talks to your squad: help me, hold this spot, attack with me.", 8.0)
+			game.hud.tip("order", "X sends your fire team: look at a window or a wall, then 1 Alpha, 2 Bravo, 3 everybody.", 10.0)
 		4:
 			_check = at(120, 114)
 			title = "Take the square"
@@ -379,7 +420,7 @@ func _begin(n: int) -> void:
 			title = "Find the donkey at the stables"
 			hint = "A fisherman's donkey, Barnaby, knows the old steps to the fort's back gate."
 			aim = at(38, 167)
-			for p in [[46, 170], [62, 170], [30, 172]]:
+			for p in [[46, 170], [62, 170], [30, 172], [40, 160], [52, 150]]:
 				_put("e_rifle", "guard", at(p[0], p[1]), Vector3(0, 0, 1))
 			_posts("Tall House", 2, at(50, 150), ["e_sniper", "e_rifle"], "roof")
 			_posts("Stables", 1, at(50, 146), ["e_storm"])
@@ -389,10 +430,10 @@ func _begin(n: int) -> void:
 			_check = at(60, 204)
 			title = "Take the fort"
 			hint = "In any order: the radar, the guns, or straight for the headquarters."
-			for p in [[92, 192], [103, 194], [98, 206], [112, 197], [122, 192], [136, 192]]:
-				_put(["e_rifle", "e_storm"][randi() % 2], "guard", at(p[0], p[1]), Vector3(-1, 0, 0.4))
+			for p in [[92, 192], [103, 194], [98, 206], [112, 197], [122, 192], [136, 192], [118, 206], [128, 200], [140, 198], [150, 194], [106, 208]]:
+				_put(["e_rifle", "e_storm", "e_rifle", "e_armor"][randi() % 4], "guard", at(p[0], p[1]), Vector3(-1, 0, 0.4))
 			_posts("Headquarters", 6, at(110, 200), ["e_rifle", "e_mg", "e_sniper", "e_rifle", "e_storm", "e_rocket"])
-			_posts("Barracks", 3, at(150, 195), ["e_rifle", "e_storm"])
+			_posts("Barracks", 5, at(150, 195), ["e_rifle", "e_storm"])
 			_put("e_mg", "guard", at(131, 188), Vector3(-1, 0, 0))
 			for p in [[216, 200], [226, 200], [222, 210]]:
 				_put("e_rifle", "guard", at(p[0], p[1]), Vector3(-1, 0, 1))
@@ -403,9 +444,11 @@ func _begin(n: int) -> void:
 			hint = "Hold E at the safe. Your squad keeps them off you."
 			aim = _safe()
 			_check = _centre("Headquarters") + Vector3(0, 0.2, 0)
-			game.uses.append({"id": "safe", "pos": _safe(), "r": 2.4, "text": "Hold E: crack the safe", "secs": 10.0})
+			tasks = [["Crack the safe", false, "hold E there for ten seconds"], ["Get the file to the boats", false, ""]]
+			game.uses.append({"id": "safe", "pos": _safe(), "r": 2.4, "text": "Hold E: crack the safe", "secs": 10.0, "mark": "Safe", "job": "hold E there"})
 			say("engineer", "There's the safe. Ten seconds. Keep them off me. Keep them off you, I mean.", "s1", _safe())
 	_last_n = -1
+	game.hud.banner(title, hint)
 
 
 func _skip_to(n: int) -> void:
@@ -430,6 +473,9 @@ func _physics_process(dt: float) -> void:
 	_t += dt
 	_strike(dt)
 	_walk_donkey(dt)
+	if not _coming.is_empty() and game.foes().size() < ALIVE:
+		var w: Array = _coming.pop_front()
+		_one(w[0], w[1], w[2])
 	if game.me.downed and game.me.bleed <= 0.0:
 		give_up()
 	var n := _left()
@@ -438,7 +484,7 @@ func _physics_process(dt: float) -> void:
 		1:
 			if _phase == 0 and (_mine.any(func(u): return u.brain.awake) or n < 2 or _t > 40.0):
 				_phase = 1
-				_come(4, _centre("Boat Shed"), at(24, 50), ["e_rifle", "e_storm"], 2.5)
+				_come(7, _centre("Boat Shed"), at(24, 50), ["e_rifle", "e_storm"], 2.5)
 				say("heavy", "Well, now they've seen us!", "b2", _centre("Boat Shed"), 0.8)
 			elif _phase == 1:
 				aim = _nearest_foe(at(36, 56))
@@ -447,7 +493,11 @@ func _physics_process(dt: float) -> void:
 					_begin(2)
 		2:
 			aim = _nearest_foe(_centre("Fish Market"))
-			if n <= 1:
+			if _phase == 0 and (n <= 4 or _t > 45.0):
+				_phase = 1
+				_truck("quay", 7, at(86, 57))
+				say("heavy", "Truck on the quay! Hit it before they get out!", "f3", at(170, 57), 0.9)
+			elif _phase == 1 and n <= 1:
 				say("sniper", "Market's clear.", "f2")
 				_begin(3)
 		3:
@@ -475,7 +525,7 @@ func _nearest_foe(fallback: Vector3) -> Vector3:
 	var best := fallback
 	var bd := 1e9
 	for u in _mine:
-		if is_instance_valid(u) and u.alive:
+		if is_instance_valid(u) and u.alive and not (u.kit_id == "e_truck" and u.cargo == 0):
 			var d: float = u.global_position.distance_to(game.me.global_position)
 			if d < bd:
 				bd = d
@@ -497,6 +547,7 @@ func _square(dt: float, me: Vector3) -> void:
 			if _hold >= 5.0:
 				_phase = 1
 				_t = 0.0
+				game.hud.banner("The square is yours!", "Now hold it. They come from the north, the east and the west.")
 				_check = at(124, 118)
 				title = "Hold the square"
 				hint = "Get behind the sandbags. They come from the north, the east, and over the roofs in the west."
@@ -536,6 +587,10 @@ func _square(dt: float, me: Vector3) -> void:
 				if _wave < 3:
 					_wave += 1
 					_t = 0.0
+					game.hud.banner("Wave %d is beaten!" % (_wave - 1), "Reload. A crate with ammo and armour is coming down by parachute.")
+					var spot: Vector3 = level.near(at(125.0 + _wave * 3.0, 121.0)) if level.has_method("near") else at(131, 121)
+					game.finds.drop(spot)
+					game.calls.say(HQ, "Supply drop on its way down to you. Ammo, grenades, plates.", 3, "drop%d" % _wave, 30.0, spot)
 					_phase = 3
 					say("heavy", ["", "", "That's one lot. Reload!", "One more. Here comes the big one."][_wave], "q_w%d" % _wave)
 				else:
@@ -602,19 +657,21 @@ func _send_wave() -> void:
 	var kits := ["e_rifle", "e_storm", "e_rifle", "e_rifle"]
 	match _wave:
 		1:
-			_come(6, at(131, 176), c, kits)
-			_come(4, at(226, 146), c, kits)
+			_come(9, at(131, 176), c, kits)
+			_truck("east", 8, c)
 			say("sniper", "Here they come! North, down Main Street!", "w1", at(131, 165), 0.9)
 		2:
 			_come(6, at(226, 146), c, kits)
 			_come(6, at(40, 138), c, ["e_storm", "e_rifle", "e_storm"])
+			_truck("west", 9, c, ["e_storm", "e_rifle", "e_armor", "e_mg"])
 			_posts("Red House", 1, c, ["e_sniper"], "roof")
 			say("heavy", "They're coming from the west! Clock tower side!", "w2", at(98, 128), 0.9)
 		3:
-			_come(6, at(131, 176), c, ["e_rifle", "e_mg", "e_storm"])
-			_come(4, at(226, 146), c, ["e_rocket", "e_rifle"])
-			_come(4, at(40, 138), c, ["e_storm"])
-			_car()
+			_come(9, at(131, 176), c, ["e_armor", "e_rifle", "e_mg", "e_storm"])
+			_truck("east", 9, c, ["e_rocket", "e_rifle", "e_storm"])
+			_come(6, at(40, 138), c, ["e_storm"])
+			if not game.hulls.any(func(h): return is_instance_valid(h) and h.kit_id == "e_car"):      # one is enough, also when you have to take the square twice
+				_car()
 			say("sniper", "All of them, all sides! And there's an armoured car on Fort Road!", "w3", at(160, 170), 1.0)
 			say("engineer", "Bullets won't touch it. Rockets, grenades, or lure it past a red drum!", "w3b", at(131, 160), 0.8)
 
@@ -643,16 +700,18 @@ func _donkey_step(me: Vector3) -> void:
 			if me.distance_to(_donkey.global_position) < 9.0:
 				_phase = 1
 				title = "Send Barnaby up the steps"
-				hint = "Press G. He carries two charges to the gate and comes back."
+				hint = "Press F. He carries two charges to the gate and comes back."
+				game.hud.banner(title, hint)
 				counter = ""
 				say("engineer", "I'm trusting a donkey with my best explosives. Write that down.", "d2", _donkey.global_position)
-				game.hud.tip("animal", "Press G to send Barnaby. Nobody shoots a donkey.", 9.0)
+				game.hud.tip("animal", "Press F to send Barnaby. Nobody shoots a donkey.", 9.0)
 		2:
 			counter = "Barnaby is on his way" if _donkey_state == "going" else "Wait until he's clear"
 			if _donkey_state == "clear":
 				_phase = 3
 				title = "Blow the gate"
 				hint = "Barnaby is safe. Press B."
+				game.hud.banner(title, hint)
 				counter = ""
 				aim = at(80, 206)
 				say("engineer", "Barnaby's clear! Light it up!", "d3", at(80, 206), 0.9)
@@ -716,8 +775,33 @@ func blow_gate() -> bool:
 
 # ---- 6: the fort
 func _task_uses() -> void:
-	game.uses.append({"id": "radar", "pos": _radar(), "r": 3.4, "text": "Hold E: put a bomb pack on the radar", "secs": 2.5})
-	game.uses.append({"id": "guns", "pos": _battery(), "r": 4.0, "text": "Hold E: put a bomb pack in the gun battery", "secs": 2.5})
+	game.uses.append({"id": "radar", "pos": _radar(), "r": 3.4, "text": "Hold E: put a bomb pack on the radar", "secs": 2.5, "mark": "Radar", "job": "blow it up: hold E there"})
+	game.uses.append({"id": "guns", "pos": _battery(), "r": 4.0, "text": "Hold E: put a bomb pack in the gun battery", "secs": 2.5, "mark": "Guns", "job": "blow them up: hold E there"})
+
+
+## A see-through gold bomb pack blinks where the real one goes, as long as the job is there to do.
+func _ghosts() -> void:
+	for id in ["radar", "guns"]:
+		var job: Array = game.uses.filter(func(u): return u["id"] == id)
+		if job.is_empty():
+			if _ghost.has(id):
+				_ghost[id].queue_free()
+				_ghost.erase(id)
+			continue
+		if not _ghost.has(id):
+			var m := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.46, 0.2, 0.34)
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			bm.material = mat
+			m.mesh = bm
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			game.add_child(m)
+			m.global_position = job[0]["pos"] + Vector3(0, 0.12, 0)
+			_ghost[id] = m
+		((_ghost[id].mesh as BoxMesh).material as StandardMaterial3D).albedo_color = Color(1.0, 0.82, 0.38, 0.45 + 0.35 * sin(game.clock * 5.0))
 
 
 func _radar() -> Vector3:
@@ -760,7 +844,7 @@ func _ammo_box(p: Vector3) -> void:
 	n.global_position = p
 	n.rotation.y = randf() * TAU
 	crates.append(p)
-	game.uses.append({"id": "ammo", "pos": p + Vector3(0, 0.5, 0), "r": 2.0, "text": "Hold E: fill up on ammo and grenades", "secs": 0.8})
+	game.uses.append({"id": "ammo", "pos": p + Vector3(0, 0.5, 0), "r": 2.0, "text": "Hold E: ammo, grenades and armour", "secs": 0.8})
 
 
 func refill(u: Node, full := true) -> void:
@@ -769,6 +853,7 @@ func refill(u: Node, full := true) -> void:
 		var most := int(g["mag"]) * int(g["spare"])
 		s["spare"] = most if full else mini(most, int(s["spare"]) + int(g["mag"]) * 2)
 	if full:
+		u.armor = u.max_armor
 		u.grenades = maxi(u.grenades, int(u.kit.get("grenades", 0)))
 		u.satchels = maxi(u.satchels, int(u.kit.get("satchels", 0)))
 
@@ -778,7 +863,7 @@ func on_use(u: Dictionary) -> void:
 		"ammo":
 			refill(game.me)
 			game.bank.play_flat("reload/rifle_b", 2.0)
-			game.hud.note("Pockets full")
+			game.hud.note("Pockets full, new armour plates")
 		"radar", "guns":
 			game.uses.erase(u)
 			var pack: Dictionary = game.shots.plant(game.me, u["pos"], Vector3.UP)
@@ -797,9 +882,12 @@ func on_use(u: Dictionary) -> void:
 			_check = at(58, 205)
 			title = "Get the file to the boats"
 			hint = "Down through the town, back to the beach. Don't stop to fight."
+			tasks = [["Crack the safe", true, ""], ["Get the file to the boats", false, "follow the dots on the map"]]
+			game.hud.banner("You have the file!", "Now get it down to the boats.")
 			aim = at(22, 47)
 			_come(8, at(150, 188), _safe(), ["e_storm", "e_rifle"])
 			_come(4, at(131, 160), at(131, 150), ["e_rifle"])
+			_truck("baker", 8, at(56, 109))
 
 
 func on_blast(p: Vector3, r: float, who: Node) -> void:
@@ -813,6 +901,7 @@ func on_blast(p: Vector3, r: float, who: Node) -> void:
 		if game.fx:
 			game.fx.wreck_fire(_radar(), 2.0, 60.0)
 		say("hq", "Their radar's dark. They're shooting blind.", "o2", _radar())
+		game.hud.banner("The radar is gone!", "Next: the guns, or the headquarters." if _guns_up.has(true) else "Next: into the headquarters.")
 	# a pack among the shells takes the whole battery with it, one gun after the other
 	var all_three: bool = p.distance_to(_battery()) < 5.0 and r > 7.5
 	for i in 3:
@@ -828,14 +917,18 @@ func on_blast(p: Vector3, r: float, who: Node) -> void:
 	if not _guns_up.has(true) and not _said.has("o3"):
 		game.uses = game.uses.filter(func(u): return u["id"] != "guns")
 		say("hq", "The guns are gone! That's what we came for. Now the man who gave the orders.", "o3")
+		game.hud.banner("The guns are gone!", "Next: into the headquarters, the big house with three floors.")
 
 
 func _fort_step(dt: float, me: Vector3) -> void:
-	var rows := []
-	rows.append(("[x] " if not _radar_up else "[ ] ") + "Radar")
-	rows.append(("[x] " if not _guns_up.has(true) else "[ ] ") + "Guns")
-	rows.append("[ ] Headquarters")
-	counter = "   ".join(rows)
+	_ghosts()
+	var guns: bool = _guns_up.has(true)
+	tasks = [["Blow up the guns", not guns, "hold E at the gold bomb pack, get back, press B"], ["Blow up the radar", not _radar_up, "on the hill in the east; with it gone they shell you blind" if guns else "a bonus now: the guns are gone"],
+		["Get into the headquarters", false, "the big house with three floors; the safe is inside"]]
+	if not guns:
+		tasks.append(tasks.pop_at(1))              # the radar is only a bonus now: the headquarters comes first
+		title = "Take the headquarters"
+		hint = "The guns are gone. Go in and find the safe."
 	var hq := _centre("Headquarters")
 	aim = hq + Vector3(0, 1.5, 0)
 	if _guns_up.has(true) and me.distance_to(_battery()) < me.distance_to(hq):
@@ -874,10 +967,11 @@ func _strike(dt: float) -> void:
 
 # ---- 7: the safe, and out
 func _safe_step(_dt: float, me: Vector3) -> void:
+	_ghosts()
 	if _phase == 0:
 		if game.use_t > 1.0:
 			_phase = 1
-			_come(6, at(136, 190), _safe(), ["e_storm", "e_rifle", "e_storm"])
+			_come(9, at(136, 190), _safe(), ["e_storm", "e_rifle", "e_storm", "e_armor"])
 			say("heavy", "They're coming up the stairs!", "s6", Vector3.INF, 1.0)
 	elif _phase == 2:
 		counter = "%d m to the boats" % int(me.distance_to(aim))
@@ -898,6 +992,9 @@ func _finish() -> void:
 	if Profile.has_method("save"):
 		Profile.save()
 	game.hud.show_end()
+	if game.auto and Settings.has_arg("probe"):          # a test: no need to go on
+		await get_tree().create_timer(2.0).timeout
+		Settings.quit_game()
 
 
 # ---------------------------------------------------------------- checkpoints
@@ -914,7 +1011,7 @@ func give_up() -> void:
 		u.velocity = Vector3.ZERO
 		if u.brain:
 			u.brain.helping = null
-			u.brain.holding = Vector3.INF
+			u.brain.recall()
 			u.brain._leave_cover()
 		i += 1
 	_replace_lost()

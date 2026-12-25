@@ -52,6 +52,7 @@ var _err := Vector2.ZERO
 var _yaw := 0.0                   # where the turret points in the world
 var _pitch := 0.0
 var _engine: AudioStreamPlayer3D
+var _glow: OmniLight3D            # the fire's light, once it's a wreck
 
 
 func setup(g: Node, id: int, road: PackedVector3Array) -> void:
@@ -64,7 +65,7 @@ func setup(g: Node, id: int, road: PackedVector3Array) -> void:
 	_gun = {"id": "mg", "g": G.GUNS["mg"], "ammo": 999, "spare": 0, "cool": 0.0, "reload": 0.0, "heat": 0.0}
 	collision_layer = 4
 	collision_mask = 0
-	for spec in [[Vector3(2.8, 1.5, 7.4), Vector3(0, 1.45, 0)], [Vector3(1.4, 0.7, 1.6), Vector3(0, 2.6, 0.4)]]:
+	for spec in _boxes():
 		var cs := CollisionShape3D.new()
 		var b := BoxShape3D.new()
 		b.size = spec[0]
@@ -82,12 +83,28 @@ func setup(g: Node, id: int, road: PackedVector3Array) -> void:
 	ws.position.y = 1.2
 	wall.add_child(ws)
 	add_child(wall)
-	model = Models.build_vehicle("apc", 0, "black")
-	model.name = "Model"
-	add_child(model)
+	_make_model()
 	_turret = model.get_node_or_null("Turret")
 	_barrel = model.get_node_or_null("Turret/Gun")
 	_muzzle = model.find_child("Muzzle1*", true, false)
+
+
+func _make_model() -> void:
+	model = Models.build_vehicle("apc", 0, "black")
+	model.name = "Model"
+	add_child(model)
+
+
+func _boxes() -> Array:
+	return [[Vector3(2.8, 1.5, 7.4), Vector3(0, 1.45, 0)], [Vector3(1.4, 0.7, 1.6), Vector3(0, 2.6, 0.4)]]
+
+
+func _bullet_share() -> float:
+	return 0.03
+
+
+func _burn_out() -> void:
+	Models.set_wrecked(model)
 
 
 func start() -> void:
@@ -123,6 +140,11 @@ func muzzle() -> Node3D:
 
 func active() -> bool:
 	return alive
+
+
+func _process(_dt: float) -> void:
+	if _glow:
+		_glow.light_energy = 1.1 + sin(game.clock * 11.0) * 0.25 + sin(game.clock * 23.0 + 1.0) * 0.2
 
 
 func _physics_process(dt: float) -> void:
@@ -215,11 +237,11 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 	if not alive:
 		return
 	if how == "bullet":
-		dmg *= 0.03
+		dmg *= _bullet_share()
 		if game.fx and randf() < 0.5:
 			game.fx.impact(at, (from - at).normalized(), "metal", 0.25)
-		if shooter == (game.me.uid if game.me else -1):
-			game.hud.tip("car", "Bullets bounce off it. Use grenades (F), rockets, bomb packs, or a red drum.", 8.0)
+		if shooter == (game.me.uid if game.me else -1) and kit_id == "e_car":
+			game.hud.tip("car", "Bullets bounce off it. Use grenades (G), rockets, bomb packs, or a red drum.", 8.0)
 	last_hit_t = game.clock
 	last_hit_from = from
 	last_shooter = shooter
@@ -233,7 +255,7 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 func _blow_up(how: String) -> void:
 	alive = false
 	speed = 0.0
-	Models.set_wrecked(model)
+	_burn_out()
 	if _engine:
 		_engine.stop()
 	collision_layer = HULL              # a wreck stops bullets and you
@@ -242,4 +264,11 @@ func _blow_up(how: String) -> void:
 	game.fighters.erase(self)            # it stays where it is, as cover
 	if game.fx:
 		game.fx.explosion(global_position + Vector3(0, 1.2, 0), Vector3.UP, 7.0, "vehicle")
+		game.fx.wreck_fire(global_position + Vector3(0, 1.3, 0), 1.5, 3600.0)          # it burns until the mission ends
+	game.bank.loop_on("fire/crackle", self, 4.0)
+	_glow = OmniLight3D.new()
+	_glow.light_color = Color(1.0, 0.5, 0.16)
+	_glow.omni_range = 11.0
+	_glow.position = Vector3(0, 2.6, 0)
+	add_child(_glow)
 	game.shots.explode.call_deferred(global_position + Vector3(0, 1.0, 0), 160.0, 6.5, game.by_uid(last_shooter), 1, true)

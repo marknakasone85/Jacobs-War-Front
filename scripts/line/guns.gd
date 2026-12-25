@@ -29,19 +29,25 @@ const GUNS := {
 }
 const GRENADE := {"dmg": 190.0, "blast": 6.5, "fuse": 3.2, "speed": 17.0}
 const SATCHEL := {"dmg": 600.0, "blast": 9.0}
+## From behind, or somebody who hasn't noticed you: one stab. In a fight it takes two.
+const KNIFE := {"dmg": 70.0, "reach": 2.3, "every": 0.75, "hit_at": 0.17}
 const DRUM := {"dmg": 240.0, "blast": 6.5}
+
+## Armour takes this share of a bullet or a blast until it's used up. It doesn't grow back: green boxes have more.
+const SOAK := {"bullet": 0.7, "blast": 0.45}
+const SOAK_PLATES := {"bullet": 0.9, "blast": 0.5}        # the armoured soldier: aim for the head
 
 ## Who carries what. `body` = the soldier model's class (scripts/data/game_data.gd CLASSES).
 const KIT := {
-	"rifleman": {"name": "Rifleman", "guns": ["rifle", "pistol"], "grenades": 4, "hp": 100.0, "speed": 1.0, "body": "assault",
+	"rifleman": {"name": "Rifleman", "guns": ["rifle", "pistol"], "armor": 60.0, "grenades": 4, "hp": 100.0, "speed": 1.0, "body": "assault",
 		"desc": "The all-rounder. Assault rifle, pistol, four grenades."},
-	"heavy": {"name": "Heavy Gunner", "guns": ["mg", "launcher"], "grenades": 2, "hp": 135.0, "speed": 0.88, "body": "heavy",
+	"heavy": {"name": "Heavy Gunner", "guns": ["mg", "launcher"], "armor": 120.0, "grenades": 2, "hp": 135.0, "speed": 0.88, "body": "heavy",
 		"desc": "Slow and tough. Machine gun, rocket launcher."},
-	"sniper": {"name": "Sniper", "guns": ["sniper", "smg"], "grenades": 2, "hp": 85.0, "speed": 1.06, "body": "scout",
+	"sniper": {"name": "Sniper", "guns": ["sniper", "smg"], "armor": 30.0, "grenades": 2, "hp": 85.0, "speed": 1.06, "body": "scout",
 		"desc": "Quick and quiet. Sniper rifle, submachine gun for close up."},
-	"engineer": {"name": "Engineer", "guns": ["shotgun", "pistol"], "grenades": 3, "hp": 100.0, "speed": 1.0, "body": "engineer", "satchels": 3,
+	"engineer": {"name": "Engineer", "guns": ["shotgun", "pistol"], "armor": 70.0, "grenades": 3, "hp": 100.0, "speed": 1.0, "body": "engineer", "satchels": 3,
 		"desc": "Opens doors that aren't there. Shotgun, pistol, bomb packs."},
-	"medic": {"name": "Medic", "guns": ["smg", "pistol"], "grenades": 2, "hp": 100.0, "speed": 1.04, "body": "assault",
+	"medic": {"name": "Medic", "guns": ["smg", "pistol"], "armor": 50.0, "grenades": 2, "hp": 100.0, "speed": 1.04, "body": "assault",
 		"desc": "Gets people back up twice as fast. Submachine gun, pistol."},
 	# Scorn's army
 	"e_rifle": {"name": "Rifleman", "guns": ["rifle"], "grenades": 1, "hp": 80.0, "speed": 0.95, "body": "assault"},
@@ -49,6 +55,8 @@ const KIT := {
 	"e_sniper": {"name": "Sniper", "guns": ["sniper"], "grenades": 0, "hp": 65.0, "speed": 0.95, "body": "scout"},
 	"e_rocket": {"name": "Rocket soldier", "guns": ["launcher", "smg"], "grenades": 0, "hp": 85.0, "speed": 0.9, "body": "heavy"},
 	"e_car": {"name": "Armoured car", "guns": ["mg"], "hp": 620.0, "speed": 1.0, "body": "heavy"},
+	"e_truck": {"name": "Troop truck", "guns": [], "hp": 270.0, "speed": 1.0, "body": "heavy"},
+	"e_armor": {"name": "Armoured soldier", "guns": ["rifle"], "grenades": 1, "hp": 100.0, "armor": 260.0, "plates": true, "speed": 0.78, "body": "heavy"},
 	"e_storm": {"name": "Raider", "guns": ["smg"], "grenades": 2, "hp": 85.0, "speed": 1.08, "body": "engineer"},
 }
 

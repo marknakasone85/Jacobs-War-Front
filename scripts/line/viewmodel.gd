@@ -17,6 +17,7 @@ const RAISE := 0.34
 ## throw_grenade(): the hand lets go this long after the call; the gun is back up after THROW.
 const RELEASE := 0.26
 const THROW := 0.95
+const STAB := 0.62
 const SHELLS := 14
 
 signal grenade_released
@@ -84,6 +85,7 @@ var _act_n := 0
 var _wait_cycle := -1.0
 var _loaded := true                 # launcher: is there a rocket in it?
 var _grenade: Node3D
+var _blade: Node3D
 var _shell_mesh := {}
 var _shells: Array[MeshInstance3D] = []
 var _shell_v: Array[Vector3] = []
@@ -115,6 +117,9 @@ func setup(look_: String) -> void:
 	_grenade = _build_grenade()
 	_grenade.visible = false
 	_all.add_child(_grenade)
+	_blade = _build_knife()
+	_blade.visible = false
+	_all.add_child(_blade)
 	_shells.clear()
 	_shell_v.clear()
 	_shell_w.clear()
@@ -206,6 +211,17 @@ func throw_grenade() -> void:
 	_wait_cycle = -1.0
 
 
+## The knife: up and across with the left hand (it lands 0.17 s after the call).
+func stab() -> void:
+	if gun.is_empty():
+		return
+	_act = "stab"
+	_act_t = 0.0
+	_act_len = STAB
+	_act_n = 0
+	_wait_cycle = -1.0
+
+
 func muzzle() -> Node3D:
 	return _muz
 
@@ -269,7 +285,7 @@ func update(dt: float, st: Dictionary) -> void:
 	dt = clampf(dt, 0.0, 0.05)
 	_clock += dt
 	var speed := absf(float(st.get("speed", 0.0)))
-	var busy_hands := _act == "reload" or _act == "throw"
+	var busy_hands := _act == "reload" or _act == "throw" or _act == "stab"
 	var want := clampf(float(st.get("aim", 0.0)), 0.0, 1.0)
 	if _next != "" or _up < 0.6 or busy_hands:
 		want = 0.0
@@ -307,6 +323,7 @@ func update(dt: float, st: Dictionary) -> void:
 		_act = ""
 		_locked = 0.0
 		_grenade.visible = false
+		_blade.visible = false
 		_reset_parts()
 
 
@@ -453,6 +470,8 @@ func _moves() -> Dictionary:
 					_reload_mag(m, u)
 		"throw":
 			_throw(m)
+		"stab":
+			_stab(m)
 		"cycle":
 			if id == "sniper":
 				_work_bolt(m, u)
@@ -631,6 +650,15 @@ func _throw(m: Dictionary) -> void:
 		_grenade.visible = t > 0.03
 
 
+func _stab(m: Dictionary) -> void:
+	var t := _act_t
+	var gv := _key([[0.0, Vector3.ZERO, Vector3.ZERO], [0.10, Vector3(0.070, -0.070, 0.05), Vector3(-0.22, -0.20, -0.40)], [0.34, Vector3(0.075, -0.080, 0.05), Vector3(-0.26, -0.22, -0.44)], [0.60, Vector3.ZERO, Vector3.ZERO]], t)
+	m["gun"] = _tr(gv[1], gv[2])
+	m["left"] = [[0.0, "fore"], [0.08, "knife_back"], [0.17, "knife_in"], [0.25, "knife_in"], [0.36, "knife_out"], [0.46, "low"], [0.60, "fore"]]
+	m["u"] = t
+	_blade.visible = t > 0.04 and t < 0.44
+
+
 # ================================================================= hands
 ## A place the left hand can be: [its transform in front of the eye, finger pose].
 func _place(n: String, g: Transform3D, m: Dictionary) -> Array:
@@ -662,6 +690,12 @@ func _place(n: String, g: Transform3D, m: Dictionary) -> Array:
 			return [g * Transform3D(Basis.IDENTITY, rv) * (m["rocket"] as Transform3D) * Transform3D(Basis.IDENTITY, -rv) * (gun["rocket_hand"] as Transform3D), ps["rocket"]]
 		"low":
 			return [_hand_at(Vector3(-0.16, -0.36, -0.22), Vector3(0.2, 0.3, -1), Vector3(-0.6, 0.8, 0)), ps["open"]]
+		"knife_back":
+			return [_hand_at(Vector3(-0.170, -0.175, -0.26), Vector3(0.30, 0.10, -0.95), Vector3(-0.95, 0.25, -0.10)), ps["knife"]]
+		"knife_in":
+			return [_hand_at(Vector3(-0.055, -0.095, -0.47), Vector3(0.36, -0.32, -0.88), Vector3(-0.93, 0.32, -0.15)), ps["knife"]]
+		"knife_out":
+			return [_hand_at(Vector3(0.050, -0.165, -0.38), Vector3(0.62, -0.30, -0.72), Vector3(-0.75, 0.40, -0.50)), ps["knife"]]
 		"gren_back":
 			return [_hand_at(Vector3(-0.115, -0.135, -0.37), Vector3(0.45, 0.75, -0.55), Vector3(-0.75, 0.35, 0.65)), ps["ball"]]
 		"gren_back2":
@@ -731,6 +765,8 @@ func _hands(g: Transform3D, m: Dictionary) -> void:
 		fl = ps["l"]
 	arm_l.set_fingers(fl)
 	arm_l.place(tl, sh[1], POLE_L)
+	if _blade.visible:
+		_blade.transform = tl * Transform3D(Basis(Vector3.UP, 0.66), Vector3(0.0, -0.0360, -0.0700))      # along the forearm more than across it
 	if _grenade.visible:
 		_grenade.transform = tl * Transform3D(Basis(Vector3.BACK, 0.4), Vector3(0.0, -0.0400, -0.0720))
 
@@ -839,6 +875,40 @@ func _fly_shells(dt: float) -> void:
 		s.position += _shell_v[i] * dt
 		var w := _shell_w[i]
 		s.basis = Basis(w.normalized(), w.length() * dt) * s.basis
+
+
+## A plain field knife. In the hand its length runs along X, the blade out of the thumb's side.
+func _build_knife() -> Node3D:
+	var b := VM.VB.new()
+	b.mat(Color(0.055, 0.055, 0.050), 0.78, 0.0, 0.9, 0.5)
+	b.sweep(PackedVector3Array([Vector3(-0.060, 0, 0), Vector3(-0.045, 0, 0), Vector3(0.040, 0, 0), Vector3(0.056, 0, 0)]), VM.Outline.oval(0.0230, 0.0300, 18), Vector3.UP, 0.003)
+	b.steel(1.5)
+	b.box(Vector3(-0.0640, 0, 0), Vector3(0.008, 0.022, 0.028), 0.002)
+	b.box(Vector3(0.0590, 0, 0), Vector3(0.006, 0.020, 0.054), 0.0015)
+	# the blade: a flat wedge, thick along the back, thin along the edge
+	b.mat(Color(0.58, 0.59, 0.60), 0.26, 0.75, 0.2, 0.5)
+	var back := [Vector3(0.062, 0, -0.0125), Vector3(0.165, 0, -0.0125), Vector3(0.205, 0, -0.0040), Vector3(0.232, 0, 0.0070)]
+	var edge := [Vector3(0.062, 0, 0.0150), Vector3(0.165, 0, 0.0150), Vector3(0.205, 0, 0.0125), Vector3(0.232, 0, 0.0072)]
+	for i in 3:
+		for s in [1.0, -1.0]:
+			var h: float = 0.0021 * s
+			var h1: float = (0.0021 if i < 2 else 0.0004) * s
+			var a0: Vector3 = back[i] + Vector3(0, h, 0)
+			var a1: Vector3 = back[i + 1] + Vector3(0, h1, 0)
+			var e0: Vector3 = edge[i]
+			var e1: Vector3 = edge[i + 1]
+			var n := Vector3(0, s, 0.12).normalized()
+			if s > 0.0:
+				b.quad(a0, e0, e1, a1, n, n, n, n)
+			else:
+				b.quad(a0, a1, e1, e0, n, n, n, n)
+		b.quad(back[i] + Vector3(0, 0.0021, 0), back[i + 1] + Vector3(0, 0.0021 if i < 2 else 0.0004, 0), back[i + 1] - Vector3(0, 0.0021 if i < 2 else 0.0004, 0), back[i] - Vector3(0, 0.0021, 0), Vector3.FORWARD, Vector3.FORWARD, Vector3.FORWARD, Vector3.FORWARD)
+	var mi := MeshInstance3D.new()
+	mi.name = "Knife"
+	mi.mesh = b.commit("knife")
+	mi.material_override = Mats.gun()
+	Guns._vm(mi)
+	return mi
 
 
 func _build_grenade() -> Node3D:

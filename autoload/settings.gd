@@ -14,6 +14,7 @@ var show_help := true     # the controls bar and tips (H hides them)
 var radio_english := true # the radio speaks real English with the computer's own voices (when it has some)
 var blood := true         # Hold the Line: people bleed (Settings page switch)
 var line_help := true     # Hold the Line: tips on the screen (its own switch: the vehicle game's may be off)
+var line_keys := false    # Hold the Line: the list of every button is on the screen (H)
 var args := {}
 
 
@@ -96,9 +97,13 @@ const BINDINGS := {
 	"unstuck": {"keys": [KEY_U]},
 	# Hold the Line (on foot)
 	"crouch": {"keys": [KEY_C, KEY_CTRL], "joy": [JOY_BUTTON_RIGHT_STICK]},     # a press switches it: nothing to hold down
-	"grenade": {"keys": [KEY_F], "joy": [JOY_BUTTON_B]},
-	"animal": {"keys": [KEY_G], "joy": [JOY_BUTTON_DPAD_LEFT]},
+	"grenade": {"keys": [KEY_G], "joy": [JOY_BUTTON_B]},
+	"animal": {"keys": [KEY_F], "joy": [JOY_BUTTON_DPAD_LEFT]},
 	"answer": {"keys": [KEY_T], "joy": [JOY_BUTTON_DPAD_RIGHT]},
+	"melee": {"keys": [KEY_V], "joy": [JOY_BUTTON_LEFT_SHOULDER]},              # the knife (Hold the Line)
+	"line_order": {"keys": [KEY_X]},                                             # send your fire team (controller: the calls button twice)
+	"line_map": {"keys": [KEY_M], "joy": [JOY_BUTTON_BACK]},                    # big map, small map
+	"line_keys": {"keys": [KEY_H], "joy": [JOY_BUTTON_DPAD_UP]},                # every button on the screen, on and off
 }
 
 
@@ -156,6 +161,7 @@ func _load() -> void:
 	radio_english = bool(c.get_value("audio", "radio_english", radio_english))
 	blood = bool(c.get_value("game", "blood", blood))
 	line_help = bool(c.get_value("game", "line_help", line_help))
+	line_keys = bool(c.get_value("game", "line_keys", line_keys))
 
 
 func save() -> void:
@@ -170,6 +176,7 @@ func save() -> void:
 	c.set_value("audio", "radio_english", radio_english)
 	c.set_value("game", "blood", blood)
 	c.set_value("game", "line_help", line_help)
+	c.set_value("game", "line_keys", line_keys)
 	c.save(SAVE_PATH)
 
 

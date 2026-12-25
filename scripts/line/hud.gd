@@ -3,18 +3,23 @@ extends CanvasLayer
 ## red circles where shells land, DODGE! for grenades, what E does here, and short tips the first time something comes up.
 
 const G := preload("res://scripts/line/guns.gd")
+const Map := preload("res://scripts/line/map.gd")
+const Keys := preload("res://scripts/line/keys.gd")
 
 const INK := Color(0.94, 0.95, 0.92)
 const DIM := Color(0.86, 0.88, 0.84)
 const GOLD := Color(1.0, 0.82, 0.38)
 const RED := Color(1.0, 0.3, 0.22)
 const GREEN := Color(0.55, 0.9, 0.55)
+const BLUE := Color(0.5, 0.78, 1.0)
 const BIG := 1.12                    # every text a little bigger than its number says
 const ANSWERS := [["1", "Help me here!", "help"], ["2", "Attack with me!", "attack"], ["3", "Hold this spot!", "hold"], ["4", "Medic!", "medic"]]
 const JOBS := {"sniper": "Sniper", "medic": "Medic", "engineer": "Engineer", "heavy": "Gunner", "rifleman": "Rifleman"}
 
 var game: Node
 var draw: Control
+var map: Control                    # small in the corner, big with M
+var keys: Control                   # every button, with H
 var font: Font
 var _hurts: Array = []              # [from, time left, how much]
 var _hit_t := 0.0
@@ -29,6 +34,9 @@ var _end: Control
 var _fade := 0.0
 var _feed: Array = []               # [text, time left]
 var _wep_t := 0.0
+var _ban := ["", ""]                # the big message in the middle: what you did, what's next
+var _ban_t := 0.0
+var _ban_next: Array = []
 var _over: Node = null              # who is under the crosshair
 var _over_t := 0.0
 var _ray := PhysicsRayQueryParameters3D.new()
@@ -44,11 +52,18 @@ func setup(g: Node) -> void:
 	draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	draw.draw.connect(_paint)
 	add_child(draw)
+	map = Map.new()
+	add_child(map)
+	map.setup(g, self)
+	keys = Keys.new()
+	add_child(keys)
+	keys.setup(g, self)
 	_build_pause()
 
 
 # ---------------------------------------------------------------- news
 func on_hurt(from: Vector3, dmg: float) -> void:
+	map.shrink()
 	_hurts.append([from, 1.6, dmg])
 	if _hurts.size() > 6:
 		_hurts.pop_front()
@@ -60,9 +75,17 @@ func on_hit(head: bool, kill: bool) -> void:
 	_hit_kind = 2 if kill else (1 if head else 0)
 
 
+func on_plate() -> void:
+	_hit_t = 0.18
+	_hit_kind = 3
+
+
 func on_dead(u: Node, s: Node, how: String) -> void:
 	if s and s.is_player and u.team == 0:
-		var what := {"head": "Head shot", "blast": "Blown up"}
+		var what := {"head": "Head shot", "blast": "Blown up", "knife": "Knife"}
+		if u.kit_id in ["e_car", "e_truck"]:
+			_feed.append(["%s destroyed" % G.KIT[u.kit_id]["name"], 3.0])
+			return
 		_feed.append(["%s: %s" % [what.get(how, "Down"), G.KIT[u.kit_id]["name"]], 3.0])
 		if _feed.size() > 4:
 			_feed.pop_front()
@@ -74,6 +97,17 @@ func note(t: String) -> void:
 
 func on_weapon() -> void:
 	_wep_t = 5.0
+
+
+## A big message in the middle for a few seconds: something is done, or this is what comes next.
+func banner(what: String, next := "") -> void:
+	if what == "" or what == _ban[0] and _ban_t > 0.0:
+		return
+	if _ban_t > 1.2:                          # let the one that's there be read first
+		_ban_next = [what, next]
+		return
+	_ban = [what, next]
+	_ban_t = 5.0
 
 
 ## Each tip shows once a game (or again after a long while), one at a time.
@@ -88,19 +122,86 @@ func fade() -> void:
 	_fade = 1.0
 
 
+## X: what you can choose, and a mark where they'll go.
+func _paint_orders(sz: Vector2, me: Node, beside := false) -> void:
+	var o: Node = game.orders
+	if not beside:
+		for t in o.active:
+			var a: Dictionary = o.active[t]
+			var p: Vector3 = a["pos"] + Vector3(0, 1.0, 0)
+			var d: float = me.global_position.distance_to(p)
+			if d < 5.0 or bool(a["set"]) and me.ads > 0.5:
+				continue
+			var s := _spot(sz, p)
+			if s[1]:
+				var q: Vector2 = s[0] + Vector2(24.0 if t == "bravo" and bool(a["with"]) else 0.0, 0)
+				draw.draw_rect(Rect2(q - Vector2(10, 10), Vector2(20, 20)), Color(0.02, 0.03, 0.04, 0.8))
+				draw.draw_rect(Rect2(q - Vector2(8.5, 8.5), Vector2(17, 17)), Color(BLUE, 0.9))
+				_txt(q + Vector2(0, 6), str(t)[0].to_upper(), 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
+				if t == "alpha" or not bool(a["with"]):
+					_txt(q + Vector2(0, 27), "%d m" % int(d), 13, Color(BLUE, 0.9), HORIZONTAL_ALIGNMENT_CENTER)
+	if not o.on:
+		return
+	if not beside:
+		if o.spot.is_empty():
+			_txt(Vector2(sz.x * 0.5, sz.y * 0.5 + 48), "Look at the ground, a door, a window or a roof", 18, RED, HORIZONTAL_ALIGNMENT_CENTER)
+		else:
+			_paint_ring(o.spot, me)
+	var pad: bool = Keys.pad()
+	var p := Vector2(44, maxf(246.0 if game.mission.tasks.is_empty() else 374.0, sz.y * 0.27 + 34.0) + 24.0)          # on the left, clear of your gun
+	draw.draw_rect(Rect2(p - Vector2(16, 28), Vector2(376, 172)), Color(0.02, 0.03, 0.03, 0.8))
+	draw.draw_rect(Rect2(p - Vector2(16, 28), Vector2(4, 172)), GOLD)
+	_txt(p + Vector2(0, -4), ("Move the stick to a spot, then:" if pad else "Move the mouse to a spot, then:") if beside else "Send your fire team there:", 17, GOLD)
+	for i in o.CHOICES.size():
+		var c: Array = o.CHOICES[i]
+		var n: int = o.members("all" if c[0] == "back" else c[0]).size()
+		var a := 1.0 if n > 0 else 0.4
+		var y: float = 26.0 + i * 28.0
+		_txt(p + Vector2(4, y), ["↑", "→", "↓", "←"][i] if pad else str(i + 1), 20, Color(GOLD, a))
+		_txt(p + Vector2(32, y), c[1], 18, Color(INK, a))
+		if str(c[2]) != "":
+			_txt(p + Vector2(348, y), c[2], 14, Color(DIM, 0.8 * a), HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+## A gold ring on the ground, or round the window.
+func _paint_ring(spot: Dictionary, me: Node) -> void:
+	var at: Vector3 = spot["pos"]
+	var post: Dictionary = spot["post"]
+	var pts := PackedVector2Array()
+	var top := 1e9
+	for i in 25:
+		var x := cos(TAU * i / 24.0)
+		var y := sin(TAU * i / 24.0)
+		var v := Vector3(x, 0, y) * 0.9 + Vector3(0, 0.1, 0)
+		if not post.is_empty():
+			var look: Vector3 = post["look"]
+			v = (Vector3(-look.z, 0, look.x) * x + Vector3.UP * y) * 0.95 + look * 0.5 + Vector3(0, 0.7 if post["kind"] == "roof" else 1.35, 0)
+		if game.cam.is_position_behind(at + v):
+			return
+		pts.append(game.cam.unproject_position(at + v))
+		top = minf(top, pts[-1].y)
+	draw.draw_polyline(pts, Color(0, 0, 0, 0.7), 7.0, true)
+	draw.draw_polyline(pts, GOLD, 3.5, true)
+	var place := str(spot["name"])
+	_txt(Vector2((pts[0].x + pts[12].x) * 0.5, top - 12), "%s  %d m" % [place.substr(0, 1).to_upper() + place.substr(1), int(me.global_position.distance_to(at))], 18, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+
+
 func toggle_answers() -> void:
 	_answers = not _answers
 
 
 func _input(e: InputEvent) -> void:
-	if not _answers or get_tree().paused:
+	if game == null or game.orders == null or not (_answers or game.orders.on) or get_tree().paused:
 		return
 	const PAD := [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT]
 	for i in ANSWERS.size():
 		var pad: bool = e is InputEventJoypadButton and e.pressed and int(e.button_index) == int(PAD[i])
 		if e.is_action_pressed("weapon%d" % (i + 1)) or pad:
-			_answers = false
-			game.calls.answer(ANSWERS[i][2])
+			if game.orders.on:
+				game.orders.choose(i)
+			else:
+				_answers = false
+				game.calls.answer(ANSWERS[i][2])
 			get_viewport().set_input_as_handled()
 			return
 
@@ -110,6 +211,11 @@ func _process(dt: float) -> void:
 		_hit_t = maxf(0.0, _hit_t - dt)
 		_red = maxf(0.0, _red - dt * 0.55)
 		_wep_t = maxf(0.0, _wep_t - dt)
+		_ban_t = maxf(0.0, _ban_t - dt)
+		if _ban_t < 1.2 and not _ban_next.is_empty():
+			_ban = _ban_next
+			_ban_next = []
+			_ban_t = 5.0
 		_fade = maxf(0.0, _fade - dt * 0.8)
 		for h in _hurts:
 			h[1] = float(h[1]) - dt
@@ -170,6 +276,11 @@ func _paint() -> void:
 	if game.mission.done:
 		return
 	_paint_hurt(sz, me)
+	if not me.active():
+		map.shrink()
+	if map.k > 0.5:
+		_paint_beside_map(sz, me)
+		return
 	var scoped: bool = game.view != null and game.view.is_scope() and me.ads > 0.93 and me.active()
 	if scoped:
 		_paint_scope(sz)
@@ -187,11 +298,91 @@ func _paint() -> void:
 	_paint_squad(sz)
 	_paint_radio(sz)
 	_paint_feed(sz)
+	_paint_banner(sz)
 	_paint_tip(sz)
+	_paint_under_map(sz, me)
+	_paint_orders(sz, me)
 	if _answers:
 		_paint_answers(sz)
 	if _fade > 0.0:
 		draw.draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, minf(1.0, _fade)))
+
+
+func _paint_banner(sz: Vector2) -> void:
+	if _ban_t <= 0.0:
+		return
+	var a := minf(1.0, minf((5.0 - _ban_t) * 5.0, _ban_t * 1.6))
+	var c := Vector2(sz.x * 0.5, sz.y * 0.31)
+	var w := maxf(_wide(_ban[0], 40), _wide(_ban[1], 21)) + 80.0
+	var mid := Color(0.01, 0.015, 0.02, 0.62 * a)
+	var out := Color(0.01, 0.015, 0.02, 0.0)
+	for s in [-1.0, 1.0]:              # dark in the middle, fading out to both sides
+		draw.draw_polygon(PackedVector2Array([c + Vector2(0, -46), c + Vector2(s * w * 0.62, -46), c + Vector2(s * w * 0.62, 48), c + Vector2(0, 48)]), PackedColorArray([mid, out, out, mid]))
+	_txt(c, _ban[0], 40, Color(GOLD, a), HORIZONTAL_ALIGNMENT_CENTER)
+	if _ban[1] != "":
+		_txt(c + Vector2(0, 32), _ban[1], 21, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## With the big map open the left side stays: what to do, what the marks mean, the radio and your squad.
+func _paint_beside_map(sz: Vector2, me: Node) -> void:
+	draw.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.01, 0.015, 0.02, 0.6 * map.k))
+	_paint_mission(sz, true)
+	var y := maxf(212.0 if game.mission.tasks.is_empty() else 340.0, sz.y * 0.27)
+	_txt(Vector2(28, y), "You're at: " + _here(me), 19, GOLD)
+	var pad: bool = Keys.pad()
+	if game.orders.on:
+		_paint_orders(sz, me, true)
+	else:
+		var end: float = map.legend(draw, Vector2(28, y + 32), 25.0 if game.mission.tasks.is_empty() else 21.0)
+		_txt(Vector2(28, end + 14), "%s: small map      %s: send your team" % (["Back", "Pad right twice"] if pad else ["M", "X"]), 18, GOLD)
+	_paint_radio_narrow(sz)
+	_paint_squad(sz)
+	_look_out(me)
+
+
+func _paint_under_map(sz: Vector2, me: Node) -> void:
+	var r: Rect2 = map.small_rect(sz)
+	_txt(Vector2(r.end.x, r.end.y + 23), _here(me), 16, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	var pad: bool = Keys.pad()
+	_txt(Vector2(r.end.x, r.end.y + 43), "%s big map    %s buttons" % (["Back", "Pad up"] if pad else ["M", "H"]), 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+## "Bakery, upstairs", "Fish Lane"
+func _here(me: Node) -> String:
+	var s: String = me.place
+	if s == "":
+		return "outside"
+	var f: int = game.level.floor_of(me.global_position)
+	var floors := 0
+	for p in game.level.places:
+		if str(p["name"]) == s:
+			floors = int(p.get("floors", 0))
+			break
+	if f > 0 and floors > 0:
+		s += ", the roof" if f >= floors else (", top floor" if f == floors - 1 else ", upstairs")
+	return s.substr(0, 1).to_upper() + s.substr(1)
+
+
+## Something is about to land on you: the big map goes small.
+func _look_out(me: Node) -> void:
+	for s in game.mission.strikes:
+		if me.global_position.distance_to(s["pos"]) < float(s["r"]) + 4.0:
+			map.shrink()
+	if not game.shots.grenades_near(me.global_position, 8.0, me.team).is_empty():
+		map.shrink()
+
+
+## The last two calls, wrapped, above the squad.
+func _paint_radio_narrow(sz: Vector2) -> void:
+	var lines: Array = game.calls.lines
+	var y: float = sz.y - 28.0 - 24.0 * game.squad().size() - 22.0
+	for i in range(lines.size() - 1, maxi(-1, lines.size() - 3), -1):
+		var l: Array = lines[i]
+		var text := "%s:  %s" % [l[0], l[1]]
+		var n := ceili(_wide(text, 17) / 400.0)
+		y -= (n - 1) * 17 * BIG * 1.25
+		_para(Vector2(28, y), text, 17, Color(GOLD if bool(l[3]) else INK, clampf(float(l[2]) / 1.2, 0.0, 1.0)), 430.0)
+		y -= 26.0
 
 
 func _paint_ride(sz: Vector2) -> void:
@@ -242,22 +433,39 @@ func _on_compass(c: Vector2, w: float, me: Node, p: Vector3, col: Color, a: floa
 	draw.draw_colored_polygon(PackedVector2Array([Vector2(x - 8, 44), Vector2(x + 8, 44), Vector2(x, 55)]), Color(col, a))
 
 
-func _paint_mission(sz: Vector2) -> void:
+func _paint_mission(sz: Vector2, beside := false) -> void:
 	var m: Node = game.mission
 	if m.title == "":
 		return
 	var x := 28.0
 	var y := 44.0
-	draw.draw_rect(Rect2(x - 12, 18, 4, 78), GOLD)
+	draw.draw_rect(Rect2(x - 12, 18, 4, 78 + 48.0 * m.tasks.size()), GOLD)
 	_txt(Vector2(x, y), m.title, 28, INK)
 	y += 26
 	if Settings.line_help or m.counter == "":
 		y += _para(Vector2(x, y), m.hint, 17, DIM, minf(430.0, sz.x * 0.3))
 	if m.counter != "":
 		_txt(Vector2(x, y + 2), m.counter, 19, GOLD)
+		y += 26.0
+	# the list to tick off: it stays there until everything is done
+	var first := true
+	for t in m.tasks:
+		var ok: bool = t[1]
+		var now: bool = not ok and first
+		first = first and ok
+		var b := Rect2(x + 1, y - 9, 15, 15)
+		draw.draw_rect(b.grow(1), Color(0, 0, 0, 0.55))
+		draw.draw_rect(b, GREEN if ok else (GOLD if now else DIM), false, 2.0)
+		if ok:
+			draw.draw_polyline(PackedVector2Array([b.position + Vector2(3, 7), b.position + Vector2(6.5, 11), b.position + Vector2(13, 2)]), GREEN, 3.0)
+		_txt(Vector2(x + 26, y + 5), t[0], 19, Color(GREEN, 0.75) if ok else (GOLD if now else INK))
+		y += 25.0
+		if not ok and str(t[2]) != "":
+			y += _para(Vector2(x + 26, y - 1), t[2], 15, DIM, minf(400.0, sz.x * 0.27)) - 1.0
+		y += 4.0
 	if m.progress >= 0.0:
 		var w := 360.0
-		var c := Vector2(sz.x * 0.5, 84.0)
+		var c := Vector2(28.0 + w * 0.5, y + 20.0) if beside else Vector2(sz.x * 0.5, 84.0)
 		draw.draw_rect(Rect2(c.x - w * 0.5 - 2, c.y, w + 4, 14), Color(0, 0, 0, 0.6))
 		draw.draw_rect(Rect2(c.x - w * 0.5, c.y + 2, w * m.progress, 10), GOLD if m.progress_text != "They're taking it!" else RED)
 		_txt(Vector2(c.x, c.y + 36), m.progress_text, 19, INK, HORIZONTAL_ALIGNMENT_CENTER)
@@ -278,6 +486,9 @@ func _paint_squad(sz: Vector2) -> void:
 		if s.active():
 			draw.draw_rect(Rect2(312, y - 10, w, 6), Color(0, 0, 0, 0.5))
 			draw.draw_rect(Rect2(312, y - 10, w * clampf(s.hp / s.max_hp, 0.0, 1.0), 6), GREEN if s.hp > s.max_hp * 0.4 else GOLD)
+			var team: String = game.orders.team_of(s.kit_id)
+			var sent: bool = game.orders.active.has(team)
+			_txt(Vector2(396, y), str(game.orders.NAMES[team]) + ((": there" if game.orders.active[team]["set"] else ": moving") if sent else ""), 14, Color(BLUE, 1.0 if sent else 0.55))
 		y -= 24.0
 
 
@@ -317,7 +528,7 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 		elif low and int(s["spare"]) > 0:
 			_txt(Vector2(sz.x * 0.5, sz.y * 0.62), "R: reload", 20, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_txt(r - Vector2(0, 48), str(g["name"]), 18, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	var extra := "F: grenades %d" % me.grenades
+	var extra := "G: grenades %d" % me.grenades
 	var out: Array = game.shots.packs_of(me)
 	var packs: int = out.size()
 	if packs > 0:
@@ -336,8 +547,17 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 	var hw := 150.0
 	draw.draw_rect(Rect2(r.x - hw, r.y + 18, hw, 7), Color(0, 0, 0, 0.5))
 	draw.draw_rect(Rect2(r.x - hw, r.y + 18, hw * clampf(me.hp / me.max_hp, 0.0, 1.0), 7), GREEN if me.hp > me.max_hp * 0.5 else (GOLD if me.hp > me.max_hp * 0.25 else RED))
+	# armour plates, beside it
+	var left := r.x - hw - 12.0
+	if me.max_armor > 0.0:
+		var aw := 90.0
+		draw.draw_rect(Rect2(left - aw, r.y + 18, aw, 7), Color(0, 0, 0, 0.5))
+		draw.draw_rect(Rect2(left - aw, r.y + 18, aw * clampf(me.armor / me.max_armor, 0.0, 1.0), 7), Color(0.55, 0.75, 0.95))
+		var q := Vector2(left - aw - 12.0, r.y + 21.0)
+		draw.draw_colored_polygon(PackedVector2Array([q + Vector2(-6, -7), q + Vector2(0, -9), q + Vector2(6, -7), q + Vector2(5, 2), q + Vector2(0, 8), q + Vector2(-5, 2)]), Color(0.55, 0.75, 0.95) if me.armor > 0.0 else Color(0.5, 0.5, 0.5, 0.6))
+		left -= aw + 28.0
 	if me.crouch > 0.5:
-		_txt(Vector2(r.x - hw - 12, r.y + 27), "CROUCHING", 14, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		_txt(Vector2(left, r.y + 27), "CROUCHING", 14, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 ## Who you're aiming at: their name in blue, or what they are in red.
@@ -359,6 +579,8 @@ func _paint_cross(sz: Vector2, me: Node) -> void:
 	if _over:
 		var foe: bool = int(_over.team) == 0
 		var label: String = str(G.KIT[_over.kit_id]["name"]) if foe else str(_over.call_sign)
+		if foe and _over.kit.has("plates") and _over.armor > 0.0:
+			label += ": aim for the head"
 		_txt(c + Vector2(0, sz.y * 0.1), label, 16, RED if foe else Color(0.62, 0.82, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 	var a: float = 1.0 - me.ads
 	if me.sprinting:
@@ -372,7 +594,7 @@ func _paint_cross(sz: Vector2, me: Node) -> void:
 			draw.draw_line(c + d * gap, c + d * (gap + 9.0), Color(tint, a), 2.0)
 		draw.draw_circle(c, 1.6, Color(tint, a))
 	if _hit_t > 0.0:
-		var col: Color = [INK, GOLD, RED][_hit_kind]
+		var col: Color = [INK, GOLD, RED, BLUE][_hit_kind]
 		var r := 9.0 + (4.0 if _hit_kind == 2 else 0.0)
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw.draw_line(c + d * r * 0.55, c + d * r * 1.25, col, 2.5)
@@ -446,11 +668,27 @@ func _spot(sz: Vector2, p: Vector3) -> Array:
 
 func _paint_marks(sz: Vector2, me: Node) -> void:
 	var aim: Vector3 = game.mission.aim
+	# the jobs in the fort: what it is, how far, and what to do there
+	for u in game.uses:
+		if not u.has("mark"):
+			continue
+		var at: Vector3 = u["pos"]
+		var far: float = me.global_position.distance_to(at)
+		if aim != Vector3.INF and aim.distance_to(at) < 5.0:
+			aim = Vector3.INF
+		if far > 3.0:
+			var sp := _spot(sz, at + Vector3(0, 1.6, 0))
+			_diamond(sp, GOLD, "%s  %d m%s" % [u["mark"], int(far), _floor_word(me, at)], 0.95)
+			if far < 45.0 and sp[1]:
+				_txt((sp[0] as Vector2) + Vector2(0, 47), str(u.get("job", "")), 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	for k in game.shots.packs_of(me):
+		if k.has("task") and me.global_position.distance_to(k["pos"]) > 3.0:
+			_diamond(_spot(sz, (k["pos"] as Vector3) + Vector3(0, 1.2, 0)), RED, "Bomb pack: press B", 0.6 + 0.4 * sin(game.clock * 8.0))
 	if aim != Vector3.INF:
 		var d: float = me.global_position.distance_to(aim)
 		if d > 4.0:
 			var s := _spot(sz, aim + Vector3(0, 0.6, 0))
-			_diamond(s, GOLD, "%d m" % int(d), 0.9)
+			_diamond(s, GOLD, ("Headquarters  %d m" if game.mission.step == 6 else "%d m") % int(d) + _floor_word(me, aim), 0.9)
 	# low on ammo: where the nearest green box is
 	var gun: Dictionary = me.gun()
 	if int(gun["ammo"]) + int(gun["spare"]) < int(gun["g"]["mag"]) * 2 and me.active():
@@ -481,6 +719,14 @@ func _paint_marks(sz: Vector2, me: Node) -> void:
 			var s4 := _spot(sz, top)
 			if s4[1]:
 				_txt(s4[0], u.call_sign, 14, Color(0.62, 0.82, 1.0, clampf(1.2 - dd / 26.0, 0.0, 0.85)), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## Close by, but on another floor.
+func _floor_word(me: Node, at: Vector3) -> String:
+	var dy: float = at.y - me.global_position.y
+	if absf(dy) < 2.3 or Vector2(at.x - me.global_position.x, at.z - me.global_position.z).length() > 26.0 or game.level.floor_of(at) < 0:
+		return ""
+	return "  upstairs" if dy > 0.0 else "  downstairs"
 
 
 func _diamond(s: Array, c: Color, label: String, a: float) -> void:
@@ -527,6 +773,9 @@ func _paint_strikes(sz: Vector2, me: Node) -> void:
 func _paint_use(sz: Vector2) -> void:
 	var u: Dictionary = game.use_now
 	if u.is_empty():
+		if game.knife_at:
+			var asleep: bool = game.knife_at.brain != null and not game.knife_at.brain.awake
+			_txt(Vector2(sz.x * 0.5, sz.y * 0.62), "%s: knife%s" % ["L bumper" if Keys.pad() else "V", " (nobody will hear)" if asleep else ""], 22, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var c := Vector2(sz.x * 0.5, sz.y * 0.68)
 	_txt(c, str(u["text"]), 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
@@ -549,8 +798,9 @@ func _paint_down(sz: Vector2, me: Node) -> void:
 
 func _paint_feed(sz: Vector2) -> void:
 	var y := 44.0
+	var x: float = map.small_rect(sz).position.x - 18.0          # beside the small map
 	for f in _feed:
-		_txt(Vector2(sz.x - 28, y), str(f[0]), 17, Color(INK, clampf(float(f[1]), 0.0, 1.0)), HORIZONTAL_ALIGNMENT_RIGHT)
+		_txt(Vector2(x, y), str(f[0]), 17, Color(INK, clampf(float(f[1]), 0.0, 1.0)), HORIZONTAL_ALIGNMENT_RIGHT)
 		y += 23.0
 
 
@@ -559,11 +809,24 @@ func _paint_tip(sz: Vector2) -> void:
 		return
 	var t := str(_tips[0][0])
 	var a := minf(1.0, minf(_tip_t * 4.0, (float(_tips[0][1]) - _tip_t) * 2.0))
-	var w := _wide(t, 21)
-	var c := Vector2(sz.x * 0.5, 176.0)          # under the compass: the radio has the bottom left
-	draw.draw_rect(Rect2(c.x - w * 0.5 - 18, c.y - 27, w + 36, 40), Color(0.02, 0.03, 0.03, 0.72 * a))
-	draw.draw_rect(Rect2(c.x - w * 0.5 - 18, c.y - 27, 4, 40), Color(GOLD, a))
-	_txt(c, t, 21, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
+	# in one line or two, never as wide as the list on the left or the map on the right
+	var lines: Array = [t]
+	if _wide(t, 20) > 640.0:
+		var words := t.split(" ")
+		var top := ""
+		while not words.is_empty() and _wide(top + words[0], 20) < _wide(t, 20) * 0.52:
+			top += words[0] + " "
+			words.remove_at(0)
+		lines = [top.strip_edges(), " ".join(words)]
+	var w := 0.0
+	for l in lines:
+		w = maxf(w, _wide(l, 20))
+	var tall := 14.0 + 27.0 * lines.size()
+	var c := Vector2(sz.x * 0.5, 160.0)          # under the compass: the radio has the bottom left
+	draw.draw_rect(Rect2(c.x - w * 0.5 - 18, c.y - 27, w + 36, tall), Color(0.02, 0.03, 0.03, 0.72 * a))
+	draw.draw_rect(Rect2(c.x - w * 0.5 - 18, c.y - 27, 4, tall), Color(GOLD, a))
+	for i in lines.size():
+		_txt(c + Vector2(0, i * 27.0), lines[i], 20, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _paint_answers(sz: Vector2) -> void:
@@ -597,7 +860,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	# the window lost the keyboard: pause, so nobody shoots you while you're away
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.me and (game.playing or game.mission.step == 0) and not game.auto and not get_tree().paused and DisplayServer.get_name() != "headless":
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.me and (game.playing or game.mission.step == 0) and not game.auto and not Settings.has_arg("line-hands") and not get_tree().paused and DisplayServer.get_name() != "headless":
 		toggle_pause()
 
 
@@ -605,12 +868,15 @@ func _notification(what: int) -> void:
 static func _focus_first(n: Node) -> void:
 	var b := n.find_children("*", "Button", true, false)
 	if not b.is_empty():
-		(b[0] as Button).grab_focus.call_deferred()
+		var f := func() -> void:
+			if is_instance_valid(b[0]) and (b[0] as Button).is_inside_tree():
+				(b[0] as Button).grab_focus()
+		f.call_deferred()
 
 
 func _panel(title: String) -> Array:
 	var back := ColorRect.new()
-	back.color = Color(0.01, 0.015, 0.02, 0.78)
+	back.color = Color(0.01, 0.015, 0.02, 0.84)
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var mid := CenterContainer.new()
 	mid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -641,6 +907,21 @@ func _build_pause() -> void:
 	var p := _panel("PAUSED")
 	_pause = p[0]
 	_pause.visible = false
+	# every button beside it
+	var menu: VBoxContainer = p[1]
+	var both := HBoxContainer.new()
+	both.add_theme_constant_override("separation", 56)
+	menu.get_parent().add_child(both)
+	menu.reparent(both, false)
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 12)
+	both.add_child(side)
+	var l := Label.new()
+	l.text = "THE BUTTONS"
+	l.add_theme_font_size_override("font_size", 44)
+	l.add_theme_color_override("font_color", GOLD)
+	side.add_child(l)
+	side.add_child(keys.sheet())
 	add_child(_pause)
 	var v: VBoxContainer = p[1]
 	_button(v, "Go on", toggle_pause)
@@ -657,6 +938,16 @@ func _build_pause() -> void:
 	_button(v, "Leave the mission", func() -> void:
 		get_tree().paused = false
 		get_tree().change_scene_to_file("res://scenes/line_start.tscn"))
+
+
+## An empty tick box you can see on black (Godot's own is dark grey).
+static func _empty_box() -> Texture2D:
+	var im := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	for x in range(1, 15):
+		for y in range(1, 15):
+			var edge := x < 3 or x > 12 or y < 3 or y > 12
+			im.set_pixel(x, y, Color(0.8, 0.8, 0.78, 0.95) if edge else Color(0, 0, 0, 0.35))
+	return ImageTexture.create_from_image(im)
 
 
 ## Mouse speed, volume, music, blood and the radio: shared with the start screen.
@@ -684,9 +975,10 @@ static func settings_rows(v: Control) -> void:
 			Settings.save())
 		h.add_child(s)
 		v.add_child(h)
-	for box in [["Blood", "blood"], ["The radio speaks out loud", "radio_english"], ["Tips and help on the screen (H)", "line_help"], ["Mouse up and down the other way round", "invert_y"]]:
+	for box in [["Blood", "blood"], ["The radio speaks out loud", "radio_english"], ["Tips while you play", "line_help"], ["Every button on the screen (H)", "line_keys"], ["Mouse up and down the other way round", "invert_y"]]:
 		var c := CheckBox.new()
 		c.text = box[0]
+		c.add_theme_icon_override("unchecked", _empty_box())
 		c.add_theme_font_size_override("font_size", 18)
 		c.button_pressed = bool(Settings.get(box[1]))
 		var key2: String = box[1]

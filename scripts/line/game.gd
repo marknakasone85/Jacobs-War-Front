@@ -13,6 +13,8 @@ const Bank := preload("res://scripts/line/bank.gd")
 const Mission := preload("res://scripts/line/mission.gd")
 const Hud := preload("res://scripts/line/hud.gd")
 const Calls := preload("res://scripts/line/calls.gd")
+const Orders := preload("res://scripts/line/orders.gd")
+const Finds := preload("res://scripts/line/finds.gd")
 const LEVEL := "res://scripts/line/level.gd"
 const STUB := "res://scripts/line/level_stub.gd"
 const VIEW := "res://scripts/line/viewmodel.gd"
@@ -25,12 +27,15 @@ var fx: Node3D
 var mission: Node
 var hud: CanvasLayer
 var calls: Node
+var finds: Node3D                   # ammo, grenades and armour lying about
+var orders: Node                    # X: send your fire team somewhere
 var cam: Camera3D
 var view: Node3D                    # your hands and gun
 var fighters: Array = []
 var me: Node = null
 var clock := 0.0
 var level_data: Dictionary = {}
+var level_plan: Dictionary = {}     # the town as drawn (the map shows it)
 var difficulty := "normal"
 var kit := "rifleman"
 var auto := false                   # a brain plays your soldier (tests)
@@ -41,6 +46,7 @@ var sight_on := false
 var uses: Array = []                # things you can hold E on: {id, pos, r, text, secs, who_can}
 var use_now: Dictionary = {}
 var use_t := 0.0
+var knife_at: Node = null           # an enemy your knife can reach now
 
 var _next_uid := 1
 var _yaw := 0.0
@@ -57,6 +63,8 @@ var _scale := 1.0
 var _scale_down := 0.0
 var _slow_t := 0.0
 var _want_slot := 0
+var _knife_t := 0.0                 # until the next stab
+var _stab_t := -1.0                 # until this one lands
 var _air := false
 var _tokens: Array = []             # [shooter, until]
 var _flankers := {}
@@ -122,6 +130,7 @@ func _ready() -> void:
 	add_child(bank)
 	var t0 := Time.get_ticks_msec()
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PLAN))
+	level_plan = plan
 	var path := STUB if Settings.has_arg("stub") or not ResourceLoader.exists(LEVEL) else LEVEL
 	level = (load(path) as GDScript).new()
 	level.name = "Level"
@@ -163,6 +172,10 @@ func _ready() -> void:
 	calls.name = "Calls"
 	add_child(calls)
 	calls.setup(self)
+	orders = Orders.new()
+	orders.name = "Orders"
+	add_child(orders)
+	orders.setup(self)
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
@@ -170,6 +183,10 @@ func _ready() -> void:
 	mission.name = "Mission"
 	add_child(mission)
 	mission.setup(self)
+	finds = Finds.new()
+	finds.name = "Finds"
+	add_child(finds)
+	finds.setup(self)
 	if Sfx.has_method("music_play"):
 		Sfx.music_play("battle")
 
@@ -253,11 +270,16 @@ func ground_under(p: Vector3) -> Dictionary:
 	return h
 
 
+var our_shot := -99.0               # when one of us last fired: until then the squad waits for you (brain.gd)
+
+
 ## Something loud: Scorn's soldiers within `r` turn towards it. Walls dull it.
 func noise(p: Vector3, r: float, who: Node) -> void:
 	_heat = minf(1.0, _heat + r / 1800.0)
 	if who != null and int(who.team) == 0:
 		return
+	if r > 25.0:                      # a shot or a bang, not a footstep
+		our_shot = clock
 	for u in fighters:
 		if u.team != 0 or not u.active() or u.brain == null:
 			continue
@@ -444,7 +466,7 @@ func help_up(u: Node, hurt: Node, dt: float) -> void:
 
 ## Somebody who can't get anywhere is put back on the nearest walkable ground (when you're not looking, if possible).
 func free_up(u: Node) -> void:
-	if Settings.has_arg("probe") and u.brain:
+	if Settings.has_arg("probe") and u.brain != null:
 		print("STUCK %s at plan(%.1f, %.1f) h=%.2f ground=%.2f %s going to plan(%.1f, %.1f) path=%d/%d on_floor=%s cover=%s" % [u.kit_id, u.global_position.x + 130.0, 116.0 - u.global_position.z,
 			u.global_position.y, level.ground_at(u.global_position.x, u.global_position.z), u.brain.tactic if u.brain else "", u.brain._path_to.x + 130.0, 116.0 - u.brain._path_to.z, u.brain._pi, u.brain._path.size(),
 			str(u.is_on_floor()), str(not u.brain._cover.is_empty())])
@@ -497,6 +519,23 @@ func on_hurt(u: Node, dmg: float, from: Vector3, shooter: int, how: String, _at:
 	calls.on_hurt(u, from, s)
 
 
+## A hit that armour took most of: a spark and a clank instead of blood.
+func on_armor(u: Node, shooter: int, at: Vector3, from: Vector3, gone: bool) -> void:
+	if fx and u != me:
+		fx.impact(at, (from - at).normalized(), "metal", 0.3)
+	if near_camera(at, 45.0):
+		bank.play("hit/metal", at, -3.0, 1.35)
+	if u == me:
+		if gone:
+			hud.note("Your armour is gone")
+			hud.tip("armor", "Your armour is used up. Green boxes have new plates.", 7.0)
+	elif me and shooter == me.uid and u.kit.has("plates"):
+		hud.on_plate()
+		hud.tip("plates", "Bullets hardly get through those plates. Aim for the head: one shot is enough.", 8.0)
+		if gone:
+			hud.note("Armour broken")
+
+
 func on_dead(u: Node, how: String) -> void:
 	var s := by_uid(u.last_shooter)
 	shots.pool_under(u.global_position, 1.5)
@@ -509,6 +548,8 @@ func on_dead(u: Node, how: String) -> void:
 	calls.on_dead(u, s, how)
 	mission.on_dead(u)
 	hud.on_dead(u, s, how)
+	if finds:
+		finds.from_body(u)
 	_tidy.call_deferred()
 
 
@@ -634,12 +675,20 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var k: float = Settings.mouse_sensitivity / maxf(1.0, _zoom_now())
+		if orders.on and hud.map.big:
+			hud.map.move_cursor(e.relative * Settings.mouse_sensitivity * 60.0)      # pointing on the map
+			return
 		var d: Vector2 = e.relative * k
 		_yaw = wrapf(_yaw - d.x, -PI, PI)
 		_pitch = clampf(_pitch - d.y * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.45)
 		_look_d += e.relative
 	elif e.is_action_pressed("menu"):
-		hud.toggle_pause()
+		if orders.on:
+			orders.close()
+		elif hud.map.big:
+			hud.map.shrink()          # Esc puts the big map away first
+		else:
+			hud.toggle_pause()
 	elif e.is_action_pressed("crouch"):
 		_crouch_on = not _crouch_on
 	elif e.is_action_pressed("weapon_next") or e.is_action_pressed("weapon_prev"):
@@ -648,14 +697,28 @@ func _unhandled_input(e: InputEvent) -> void:
 		_want_slot = 0
 	elif e.is_action_pressed("weapon2"):
 		_want_slot = mini(1, me.guns.size() - 1)
-	elif e.is_action_pressed("help"):
-		Settings.line_help = not Settings.line_help
+	elif e.is_action_pressed("line_order"):
+		if mission.step > 0 and me.active():
+			orders.toggle()
+	elif e.is_action_pressed("line_map"):
+		if mission.step > 0 and me.active():
+			hud.map.toggle()
+	elif e.is_action_pressed("line_keys"):
+		if hud.map.big:
+			hud.map.shrink()          # the list is where the big map is
+			Settings.line_keys = true
+		else:
+			Settings.line_keys = not Settings.line_keys
 		Settings.save()
 	elif e.is_action_pressed("boom"):
 		_bomb_key()
 	elif e.is_action_pressed("answer"):
 		if mission.step > 0 and me.active():
-			hud.toggle_answers()
+			if e is InputEventJoypadButton and hud._answers:      # a controller has no button left: twice = send the team
+				orders.toggle()
+			else:
+				orders.close()
+				hud.toggle_answers()
 	elif e.is_action_pressed("animal"):
 		mission.on_animal_key()
 	elif e.is_action_pressed("unstuck") and mission.step > 0 and clock > _unstick_t:
@@ -712,6 +775,9 @@ func _controls(dt: float) -> void:
 		var s := Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
 		if s.length() > 0.14:
 			var k := 2.7 * dt * s.length() / maxf(1.0, _zoom_now())
+			if orders.on and hud.map.big:
+				hud.map.move_cursor(s * dt * 60.0)
+				break
 			_yaw = wrapf(_yaw - s.x * k, -PI, PI)
 			_pitch = clampf(_pitch - s.y * k * 0.7 * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.45)
 			on = playing and not get_tree().paused
@@ -733,15 +799,96 @@ func _controls(dt: float) -> void:
 	if not Input.is_action_pressed("up"):
 		_no_jump = false
 	c["jump"] = Input.is_action_pressed("up") and not _no_jump
-	if Input.is_action_just_pressed("zoom"):
+	if Input.is_action_just_pressed("melee"):
+		stab()
+	elif Input.is_action_just_pressed("zoom"):          # (the left bumper is on both: here it's the knife)
 		sight_on = not sight_on
 	c["crouch"] = _crouch_on
 	c["ads"] = sight_on
 	c["fire"] = Input.is_action_pressed("fire")
+	if c["fire"]:
+		hud.map.shrink()
+		orders.close()
 	c["reload"] = Input.is_action_just_pressed("reload")
 	c["grenade"] = Input.is_action_pressed("grenade")
 	c["slot"] = _want_slot
 	_use(dt, Input.is_action_pressed("use"))
+	_knife(dt)
+
+
+## V: a stab with the left hand. It lands a moment after you press, on whoever is right in front of you.
+func stab() -> void:
+	if not me.active() or _knife_t > 0.0 or view != null and str(view.get("_act")) == "throw":
+		return
+	_knife_t = float(G.KNIFE["every"])
+	_stab_t = float(G.KNIFE["hit_at"])
+	sight_on = false
+	me.guns[me.slot]["reload"] = 0.0          # both hands are busy: start the reload again afterwards
+	me.guns[me.slot]["cool"] = maxf(float(me.guns[me.slot]["cool"]), 0.5)
+	hud.map.shrink()
+	if view and view.has_method("stab"):
+		view.stab()
+	bank.play_flat("knife/swish", -6.0)
+
+
+func _knife(dt: float) -> void:
+	_knife_t = maxf(0.0, _knife_t - dt)
+	knife_at = _in_reach()
+	if _stab_t < 0.0:
+		return
+	_stab_t -= dt
+	if _stab_t >= 0.0:
+		return
+	var fwd: Vector3 = -cam.global_basis.z
+	if knife_at == null:
+		_ray.from = cam.global_position
+		_ray.to = _ray.from + fwd * 1.7
+		_ray.collision_mask = 1 | 64 | 512
+		_ray.exclude = []
+		var h := get_world_3d().direct_space_state.intersect_ray(_ray)
+		if not h.is_empty():
+			if int((h["collider"] as CollisionObject3D).collision_layer) & 64 and level.has_method("break_glass"):
+				level.break_glass(h["collider"], h["position"])
+			else:
+				bank.play_flat("hit/metal" if int((h["collider"] as CollisionObject3D).collision_layer) & 512 else "hit/stone", -4.0, 1.2)
+		return
+	var u: Node = knife_at
+	var quiet: bool = quiet_on(u)
+	if quiet and u.brain:
+		u.brain.awake = true                  # no time to shout
+	var at: Vector3 = u.chest()
+	shots.bleed_at(at, fwd, 1.2)
+	bank.play("hit/wood", at, 4.0, 0.55)
+	u.take_hit(9999.0 if quiet else float(G.KNIFE["dmg"]), me.global_position, me.uid, at, "knife")
+
+
+## Somebody who doesn't know you're there, or has their back to you.
+func quiet_on(u: Node) -> bool:
+	if u.brain == null:
+		return false
+	var to: Vector3 = me.global_position - u.global_position
+	to.y = 0.0
+	var yaw := float(u.ctl["yaw"])
+	return not u.brain.awake or Vector3(-sin(yaw), 0, -cos(yaw)).dot(to.normalized()) < 0.1
+
+
+func _in_reach() -> Node:
+	if not me.active():
+		return null
+	var best: Node = null
+	var bd := float(G.KNIFE["reach"])
+	for u in fighters:
+		if u.team != 0 or not u.active() or u.kit_id in ["e_car", "e_truck"]:
+			continue
+		var to: Vector3 = u.global_position - me.global_position
+		if absf(to.y) > 1.2:
+			continue
+		to.y = 0.0
+		var d := to.length()
+		if d < bd and (d < 0.6 or Vector3(-sin(_yaw), 0, -cos(_yaw)).dot(to / d) > 0.6) and can_see(me, u):
+			bd = d
+			best = u
+	return best
 
 
 ## Hold E: help somebody up, crack the safe, plant a bomb...

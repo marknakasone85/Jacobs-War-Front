@@ -337,6 +337,7 @@ static func solve(g: Dictionary) -> Dictionary:
 	hook[19] = 0.3
 	o["hook"] = hook
 	# round a grenade
+	o["knife"] = Hand.grip(Transform3D.IDENTITY, true, [Hand.shape(Vector3(0.0, -0.0360, -0.0700), Vector3(0.060, 0.0125, 0.0155), 0.011)], rest, [0, 1, 2, 3, 4])
 	o["ball"] = Hand.grip(Transform3D.IDENTITY, true, [Hand.shape(Vector3(0.0, -0.0400, -0.0720), Vector3(0.027, 0.027, 0.034), 0.024)], rest, [0, 1, 2, 3, 4])
 	return o
 

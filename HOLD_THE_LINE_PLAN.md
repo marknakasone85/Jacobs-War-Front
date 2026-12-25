@@ -1,7 +1,8 @@
 # Jacob's War Front: Hold the Line (the plan for version 1.0)
 
 Planned 2026-12-24. **Status 2026-12-25: step 1 (the first town, single player) is built on the branch
-`hold-the-line` and waits for the owner and Jacob to play it.** Steps 2 to 5 aren't started.
+`hold-the-line`. The owner played it: "the game feels amazing and is different than goat front just what i wanted",
+"level 1 was great".** Steps 2 to 5 aren't started; only level 1 exists.
 The game people can download today is 0.11.0, and it stays on the Releases page.
 
 ## The idea
@@ -60,6 +61,43 @@ Amazon is in both: the owner asked for it, with a completely different mission).
 - **Animals always get out alive:** they drop the bomb and leave, and the trigger stays locked until they're clear.
 - **A "Blood" switch in Settings** (on at first) and a line about it on the download page, because the game is public
   and other parents may want it off.
+
+### Asked for while playing level 1 (2026-12-25)
+
+Built the same day:
+
+- **M: a big map, M again: small, always on the screen.** You, your squad, where to go and the way there, ammo, and only
+  the enemies somebody of yours can see.
+- **H: every button and what it does, on the screen;** the same list in the pause menu (Esc).
+- **G throws grenades** (F sends the animal).
+- **X: directing a four-man fire team** in two pairs, Alpha (gunner + sniper) and Bravo (engineer + medic): point at a
+  window, a wall or a spot on the big map, and they take places there.
+- **The radar and the guns in the fort are marked,** with a gold bomb pack blinking where the real one goes.
+- **V: a knife.** Quiet from behind; two stabs in a fight. The squad waits for your first shot, so sneaking works.
+- **More enemies, and trucks that bring them.** Hit the truck before they jump out.
+- **Destroyed vehicles stay and keep burning.**
+- **A real background for the start screen:** pictures of the game itself.
+- **Armour, and a head shot always does the most damage.** You wear plates that take most of a hit until they're used up.
+  A new enemy, the armoured soldier, shrugs off body shots: aim for the head.
+- **Objectives that stay clear:** a list to tick off, a big message when something is done and what's next, named markers.
+  ("The objectives didn't seem to stay on the screen inside the fort. I blew up the guns, it's not clear.") Every level
+  uses these.
+- **Ammo, grenades and armour to find all over the map,** some dropped by enemies, and supply crates by parachute.
+
+**What works best, in the owner's words:** "the buildings played well and better than goat wars". So every level that can
+have houses, halls or rooms to fight through gets them, and all of them can be walked into.
+
+**All 12 levels can be built now** (the owner, 2026-12-25: "you can go ahead with all 12 levels"), and the guns, hands,
+shells and muzzle flash get finer detail.
+
+Next, with the team room (step 2):
+
+- **A team room / store / garage between missions,** where what you earn buys better ways to find the enemy:
+  - **Heartbeat sensor:** a small screen on your arm; it beeps and puts a dot on the map for anybody within about 20 m,
+    also behind walls. It can't say who they are, and it runs on a battery.
+  - **The drone guy:** a sixth man who isn't in the fight. Call him, and his scout drone circles for a while and marks
+    enemies on the map and over the radio. Later in the campaign he gets better drones. They can be shot down.
+  - Both only add to what the map already does (`map.gd` `seen`), so they fit without changing it.
 
 ## Suggested, still open to change
 

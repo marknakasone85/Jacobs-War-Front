@@ -24,7 +24,7 @@ const Look := preload("res://scripts/battle/look.gd")
 
 const NAV_FILE := "res://scenes/line/harbour_nav.res"
 const NAV_USER := "user://harbour_nav.res"
-const NAV_VERSION := 1
+const NAV_VERSION := 2
 const NAV_CELL := 0.125
 const NAV_CELL_H := 0.05
 const BARRIER := 256

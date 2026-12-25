@@ -26,6 +26,9 @@ var known := Vector3.INF          # where we think it is
 var tactic := ""                  # what it's doing now (for the test line): "cover" "peek" "flank" "push" "run" "help"
 var helping: Node = null
 var holding := Vector3.INF        # the squad: "hold this spot"
+var order := Vector3.INF          # the squad: your own place there (orders.gd)
+var order_look := Vector3.ZERO
+var _order_cover := {}
 
 var _t := 0.0
 var _path := PackedVector3Array()
@@ -71,6 +74,8 @@ func setup(g: Node, m: Node, start_mode: String) -> void:
 func alert(where: Vector3, sure := false) -> void:
 	if me.team == 0 and not awake:
 		awake = true
+		if Settings.has_arg("wake-debug"):
+			print("WAKE ", me.global_position.snapped(Vector3.ONE * 0.1), " by ", where.snapped(Vector3.ONE * 0.1), " ", get_stack().slice(1, 4).map(func(f): return "%s:%d" % [f["function"], f["line"]]))
 		_react = float(game.level_data["react"]) * _rng.randf_range(0.7, 1.5)
 		game.on_awake(me)
 	if sure or known == Vector3.INF or game.clock - seen_t > 4.0:
@@ -332,6 +337,51 @@ func _stroll() -> void:
 
 
 # ---- your squad
+## Sent to a place of their own (orders.gd): they go there, stay there, and fight from there.
+func send(p: Vector3, look: Vector3, cover := {}) -> void:
+	recall()
+	_leave_cover()
+	order = p
+	order_look = look
+	holding = p
+	_order_cover = cover
+	if not cover.is_empty():
+		game._taken[cover["pos"]] = true
+	_path_t = -9.0
+
+
+func recall() -> void:
+	if not _order_cover.is_empty():
+		game.free_cover(_order_cover)
+	_order_cover = {}
+	order = Vector3.INF
+	holding = Vector3.INF
+
+
+func _on_orders() -> void:
+	var c: Dictionary = me.ctl
+	var d: float = me.global_position.distance_to(order)
+	if d > 0.9:
+		tactic = "order"
+		c["crouch"] = false
+		_go(order, d > 7.0 and not (sees and me.global_position.distance_to(target.global_position) < 22.0))
+		return
+	_stop()
+	tactic = "hold"
+	_look_at = me.eye() + order_look * 20.0 if order_look != Vector3.ZERO else Vector3.INF
+	var quiet: float = game.clock - seen_t
+	_peek_t -= THINK
+	if me.suppressed > 0.6 or game.clock - me.last_hit_t < 0.6 or float(me.gun()["reload"]) > 0.0:
+		c["crouch"] = true
+		_peek_t = _rng.randf_range(0.7, 1.8)
+	elif _peek_t <= 0.0:
+		c["crouch"] = quiet > 6.0 and not _order_cover.is_empty()        # nothing going on: keep low behind the wall
+		if quiet > 6.0:
+			_peek_t = _rng.randf_range(2.0, 4.0)
+			if _rng.randf() < 0.35:
+				c["crouch"] = false                 # a look over the top
+
+
 func _think_squad() -> void:
 	var c: Dictionary = me.ctl
 	c["ads"] = sees and me.speed < 2.0
@@ -353,6 +403,9 @@ func _think_squad() -> void:
 			_look_at = helping.global_position
 			game.help_up(me, helping, THINK)
 		return
+	if order != Vector3.INF:
+		_on_orders()
+		return
 	var base: Vector3 = holding if holding != Vector3.INF else (boss.global_position if boss else me.global_position)
 	var away: float = me.global_position.distance_to(base)
 	# lost behind and out of sight: catch up without making you wait
@@ -373,7 +426,7 @@ func _think_squad() -> void:
 		c["crouch"] = false
 		_go(_spot_by(base), away > 11.0)
 		return
-	if sees and target and target.kit_id == "e_car" and me.grenades > 0 and game.clock > _frag_t:
+	if sees and target and target.kit_id in ["e_car", "e_truck"] and me.grenades > 0 and game.clock > _frag_t:
 		var dc: float = me.global_position.distance_to(target.global_position)
 		if dc > 8.0 and dc < 26.0:
 			_frag_t = game.clock + _rng.randf_range(6.0, 11.0)
@@ -548,6 +601,8 @@ func _aim(dt: float) -> void:
 	if not is_instance_valid(target):       # gone (a freed object also counts as null)
 		target = null
 		sees = false
+	if sees and target and not target.alive:       # somebody else got him: don't shoot at a body
+		sees = false
 	if sees and target and target.alive:
 		_on_target += dt
 		at = target.chest() + Vector3(target.velocity.x, 0, target.velocity.z) * 0.06
@@ -591,6 +646,10 @@ func _trigger(dt: float, d: float, off: float) -> void:
 	var c: Dictionary = me.ctl
 	var fire := false
 	_react = maxf(0.0, _react - dt)
+	# they haven't noticed us and nobody has fired: your squad waits for your first shot (or your knife)
+	if me.team == 1 and not me.is_player and target and target.brain and not target.brain.awake and game.clock - game.our_shot > 8.0:
+		c["fire"] = false
+		return
 	if sees and _react <= 0.0 and off < 0.06 and not me.sprinting and tactic != "run":
 		if _rest > 0.0:
 			_rest -= dt
@@ -606,7 +665,7 @@ func _trigger(dt: float, d: float, off: float) -> void:
 			if id == "sniper" or id == "launcher":
 				_rest = _rng.randf_range(0.9, 1.6)
 	# keep their heads down: shoot at where they went
-	elif not sees and awake and me.team == 0 and str(me.gun()["id"]) == "mg" and known != Vector3.INF and game.clock - seen_t < 3.5 and off < 0.08:
+	elif not sees and (awake and me.team == 0 or order != Vector3.INF) and str(me.gun()["id"]) == "mg" and known != Vector3.INF and game.clock - seen_t < 3.5 and off < 0.08:
 		_burst -= dt
 		fire = _burst > 0.0
 		if _burst < -0.8:
@@ -620,5 +679,5 @@ func _trigger(dt: float, d: float, off: float) -> void:
 		elif me.kit_id == "sniper":
 			want = 1 if d < 16.0 and sees else 0
 		elif me.kit_id == "heavy":
-			want = 1 if target and is_instance_valid(target) and target.kit_id == "e_car" and _has_rockets() else 0
+			want = 1 if target and is_instance_valid(target) and target.kit_id in ["e_car", "e_truck"] and _has_rockets() else 0
 		c["slot"] = want

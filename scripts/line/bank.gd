@@ -63,6 +63,8 @@ func _ready() -> void:
 			if not _sets.has(key):
 				_sets[key] = []
 			_sets[key].append(s)
+	_sets["fire/crackle"] = [_crackle()]
+	_sets["knife/swish"] = [_swish(0.20, 1.0), _swish(0.17, 1.25)]
 	var bus := &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
@@ -106,6 +108,61 @@ func _pick(key: String) -> AudioStream:
 		i = (i + 1) % a.size()
 	_last[key] = i
 	return a[i]
+
+
+## A fire: a low rumble, a hiss, and snaps at odd moments. The end runs into the start.
+static func _crackle() -> AudioStreamWAV:
+	const N := 55125
+	var v := PackedFloat32Array()
+	v.resize(N)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var low := 0.0
+	var snap := 0.0
+	for i in N:
+		var x := rng.randf_range(-1.0, 1.0)
+		low += (x - low) * 0.035
+		if rng.randf() < 0.0011:
+			snap = rng.randf_range(0.25, 0.9)
+		snap *= 0.985
+		v[i] = low * 1.5 + x * 0.018 + x * snap * snap * 0.6
+	var d := PackedByteArray()
+	d.resize((N - 4000) * 2)
+	for i in N - 4000:
+		var y := v[i]
+		if i < 4000:
+			y = lerpf(v[N - 4000 + i], v[i], i / 4000.0)
+		d.encode_s16(i * 2, int(clampf(y, -1.0, 1.0) * 30000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = 22050
+	s.data = d
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s.loop_end = N - 4000
+	return s
+
+
+## A blade through the air: noise through a filter that opens and closes. (No recording needed for this one.)
+static func _swish(secs: float, high: float) -> AudioStreamWAV:
+	var n := int(secs * 22050.0)
+	var d := PackedByteArray()
+	d.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(high * 100.0)
+	var low := 0.0
+	var band := 0.0
+	for i in n:
+		var u := float(i) / n
+		var f := (0.12 + 0.42 * sin(PI * pow(u, 0.7))) * high
+		var x := rng.randf_range(-1.0, 1.0)
+		low += f * band
+		band += f * (x - low - 0.55 * band)
+		d.encode_s16(i * 2, int(clampf(band * pow(sin(PI * u), 1.6) * 0.75, -1.0, 1.0) * 32000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = 22050
+	s.data = d
+	return s
 
 
 ## A sound in the world. Far away it arrives late, as it does in life.

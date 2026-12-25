@@ -93,9 +93,9 @@ model for the Wi-Fi code).
 ## Version 1.0, "Hold the Line" (branch `hold-the-line`, started 2026-12-25)
 The owner wants this game redone as an **infantry** game (Goat War Front is the vehicle one). Plan and the owner's
 decisions: `HOLD_THE_LINE_PLAN.md`; story, 12 levels, mission 1, radio: `HOLD_THE_LINE_STORY.md`; sounds: `SOUND_LIST.md`,
-`sounds/CREDITS.md`. `main` stays at 0.11 until the owner has tried the first town and likes it. **Step 1 is done and
-waiting for the owner and Jacob to play it**: level 1, Harbour at Dawn, single player. Not yet: Wi-Fi play, the
-blueprint, drones, base weapons you fire, night vision, the other levels. Don't start step 2 (bases) before they have.
+`sounds/CREDITS.md`. `main` stays at 0.11 until the owner says to release. **Step 1 is done and the owner played it on
+2026-12-25: "feels amazing... just what i wanted", "level 1 was great"**: Harbour at Dawn, single player. Not yet: Wi-Fi
+play, the blueprint, drones, base weapons you fire, night vision, the team room / store, levels 2-12.
 - Code: `scripts/line/` (nothing in `scripts/battle/` depends on it). `CONTRACT.md` there has the sizes, physics layers
   and what each file offers. `game.gd` (root of `scenes/line.tscn`, your controls and camera, answers for brains),
   `fighter.gd` (one soldier: you, squad, enemy), `brain.gd` (AI), `guns.gd` (**all balance numbers**, kits, difficulty),
@@ -118,6 +118,23 @@ blueprint, drones, base weapons you fire, night vision, the other levels. Don't 
   numbers are in `bank.gd` (LOUD, MINE). Aim: explosions, then your gun, then others' guns, then steps.
 - The armoured car (`car.gd`, wave 3): body layer 512 ("hull"), brains steer round `game.hulls`. It must never stop where it
   plugs the road, and must see the square, or the wave can't end.
+- Asked for while playing (2026-12-25; the list with the owner's words is in the plan): `map.gd` (M; small always, big on
+  a press; being shot, firing or a shell makes it small; `seen` = enemies somebody has a line of sight to, the place a
+  heartbeat sensor or a drone would add to), `keys.gd` (H, and the same table as a page in the pause menu: **a new button
+  goes in `ROWS`, or nobody finds it**), `orders.gd` (X: Alpha = heavy + sniper, Bravo = engineer + medic, sent to
+  windows, cover or a point on the big map; `brain.send/recall`), `truck.gd` + `truck_model.gd` (troop trucks on the
+  plan's `trucks` roads: one side of those streets stays free of props), the knife (`game.stab`, `G.KNIFE`,
+  `viewmodel.stab`), `backdrop.gd` + `art/start_N.jpg` (start screen, pictures by `scripts/dev/line_poster.gd`).
+  G = grenade, F = the animal. Wrecks burn until the mission ends (`car.gd _blow_up`).
+- `mission.tasks` (a list to tick off, [text, done, note]) and `hud.banner(done, next)`: **every level tells you what's done
+  and what's next this way.** Things to do get `mark` and `job` in `game.uses`, which names them on the screen and the map.
+- `finds.gd`: ammo, grenades and plates to walk over (`add`), a crate by parachute (`drop`). Armour: `KIT.armor`, `G.SOAK`,
+  `plates.gd` (the armoured soldier's steel); a head shot by a person is 9999 (`fighter.take_hit`).
+- Your squad holds its fire on enemies who haven't noticed you until somebody of yours has fired (`game.our_shot`, 8 s).
+- Never more than `mission.ALIVE` (30) enemies at once; the rest of a wave waits in `_coming` and counts as "left".
+- Pictures of all the screens: `scripts/dev/line_looks.gd`. A `Control` whose own corner is off the screen isn't drawn by
+  Godot 4.7.2 (the big map's town was missing): use a `Node2D` for things drawn far from their origin.
+- `--line-orders` makes the test player send the fire team about.
 - Freed objects: write `if not is_instance_valid(x)`, not `x != null and not is_instance_valid(x)` (a freed object counts as
   null in that comparison, so the check is skipped).
 - Results 2026-12-25 (the test player, who never dodges or hides well): Easy ~9-10 min with 0-3 downs, Normal 10-18 min

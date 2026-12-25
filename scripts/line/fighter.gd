@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## reloads and bleeds by the same rules. The sizes are in CONTRACT.md.
 
 const G := preload("res://scripts/line/guns.gd")
+const Plates := preload("res://scripts/line/plates.gd")
 const Models := preload("res://scripts/battle/models.gd")
 const GD := preload("res://scripts/data/game_data.gd")
 
@@ -59,6 +60,8 @@ var _surface := "stone"
 var _surf_t := 0.0
 var _dead_t := 0.0
 var _anim_skip := 0
+var armor := 0.0                    # plates: they take most of a hit until they're used up
+var max_armor := 0.0
 var kick := Vector2.ZERO            # recoil to add to the view (the player's camera reads and clears it)
 
 
@@ -71,6 +74,8 @@ func setup(g: Node, id: int, tm: int, kit_name: String, sign_name: String) -> vo
 	call_sign = sign_name
 	max_hp = float(kit["hp"])
 	hp = max_hp
+	max_armor = float(kit.get("armor", 0.0))
+	armor = max_armor
 	grenades = int(kit.get("grenades", 0))
 	satchels = int(kit.get("satchels", 0))
 	for w in kit["guns"]:
@@ -92,6 +97,8 @@ func setup(g: Node, id: int, tm: int, kit_name: String, sign_name: String) -> vo
 		model = m
 		model.name = "Model"
 		add_child(model)
+		if kit.has("plates"):
+			Plates.put_on(model)
 		_layer(model)
 
 
@@ -326,6 +333,8 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 		return
 	if how == "bullet" and at.y - global_position.y > (1.48 if crouch < 0.5 else 0.92) and not downed:
 		dmg *= G.HEAD if team == 0 else 1.4
+		if team == 0 and game.me and shooter == game.me.uid:
+			dmg = 9999.0                       # you hit the head: one bullet, whatever they wear
 		how = "head"
 	if team == 1:
 		dmg *= float(game.level_data["hurt"] if is_player else game.level_data["squad"])
@@ -333,6 +342,11 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 	last_hit_from = from
 	last_shooter = shooter
 	suppressed = minf(1.0, suppressed + 0.5)
+	if armor > 0.0 and not downed and (how == "bullet" or how == "blast"):
+		var soak := minf(armor, dmg * float((G.SOAK_PLATES if kit.has("plates") else G.SOAK)[how]))
+		armor -= soak
+		dmg -= soak
+		game.on_armor(self, shooter, at, from, armor <= 0.0)
 	if downed:
 		if how == "blast" and not is_player:
 			_die((global_position - from).normalized() * 5.0, how, dmg > 90.0)

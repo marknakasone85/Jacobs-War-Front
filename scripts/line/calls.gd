@@ -263,6 +263,12 @@ func _contact(s: Node, e: Node) -> void:
 		"e_car":
 			text = "Armoured car, %s! Rockets, grenades, anything that goes bang!" % (w if w != "" else dir_word(p))
 			pri = 4
+		"e_armor":
+			text = "Armoured soldier, %s! Shoot him in the head!" % (w if w != "" else dir_word(p))
+			pri = 3
+		"e_truck":
+			text = _pick(["Truck, %s! Soldiers in the back! Hit it before they get out!", "Troop truck! %s! Stop that truck!"]) % (w if w != "" else dir_word(p))
+			pri = 4
 		"e_sniper":
 			text = "Sniper, %s! Don't stop moving!" % (w if w != "" else dir_word(p))
 			pri = 3
@@ -346,6 +352,11 @@ func on_dead(u: Node, s: Node, how: String) -> void:
 		if f:
 			say(f.call_sign, _pick(["We lost %s. We lost %s.", "%s's gone. Keep moving. Do it for %s."]) % [u.call_sign, u.call_sign], 4, "", 0.0)
 		return
+	if u.kit_id in ["e_car", "e_truck"]:
+		var f3 := _voice_for(game.me.global_position)
+		if f3:
+			say(f3.call_sign, _pick(["The %s is burning!", "Scratch one %s!", "That %s isn't going anywhere!"]) % ("truck" if u.kit_id == "e_truck" else "armoured car"), 3, "wreck", 3.0, u.global_position)
+		return
 	if s and s.is_player:
 		var f2 := _voice_for(game.me.global_position)
 		if f2 and randf() < 0.3:
@@ -395,21 +406,18 @@ func answer(what: String) -> void:
 	var s := _voice_for(game.me.global_position)
 	match what:
 		"help":
-			for u in game.squad():
-				if u.brain:
-					u.brain.holding = Vector3.INF
+			game.orders.recall("all")
 			if s:
 				say(s.call_sign, _pick(["On my way, %s!", "Coming to you, %s!"]) % game.me.call_sign, 3, "", 0.0)
 		"hold":
+			game.orders.recall("all")
 			for u in game.squad():
 				if u.brain:
 					u.brain.holding = game.me.global_position
 			if s:
 				say(s.call_sign, "Holding %s." % (where(game.me.global_position) if where(game.me.global_position) != "" else "here"), 3, "", 0.0)
 		"attack":
-			for u in game.squad():
-				if u.brain:
-					u.brain.holding = Vector3.INF
+			game.orders.recall("all")
 			if s:
 				say(s.call_sign, _pick(["Moving up!", "Right behind you!", "Let's go!"]), 3, "", 0.0)
 		"medic":

@@ -3,6 +3,7 @@ extends Control
 
 const G := preload("res://scripts/line/guns.gd")
 const Hud := preload("res://scripts/line/hud.gd")
+const Backdrop := preload("res://scripts/line/backdrop.gd")
 const GOLD := Color(1.0, 0.82, 0.38)
 
 var _kits := {}
@@ -20,17 +21,7 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred("res://scenes/line.tscn")
 		return
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var sky := TextureRect.new()
-	var gr := Gradient.new()
-	gr.colors = PackedColorArray([Color(0.05, 0.07, 0.13), Color(0.27, 0.2, 0.27), Color(0.75, 0.43, 0.3), Color(0.1, 0.1, 0.13)])
-	gr.offsets = PackedFloat32Array([0.0, 0.45, 0.66, 0.67])
-	var gt := GradientTexture2D.new()
-	gt.gradient = gr
-	gt.fill_to = Vector2(0, 1)
-	sky.texture = gt
-	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sky.stretch_mode = TextureRect.STRETCH_SCALE
-	add_child(sky)
+	add_child(Backdrop.new())
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for s in ["left", "right"]:
@@ -97,10 +88,18 @@ func _ready() -> void:
 	v.add_child(foot)
 	_choice(foot, "The vehicle battles (0.11)", func() -> void: get_tree().change_scene_to_file("res://scenes/menu.tscn")).toggle_mode = false
 	_choice(foot, "Quit", func() -> void: Settings.quit_game()).toggle_mode = false
+	var card := PanelContainer.new()
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = Color(0.015, 0.02, 0.03, 0.66)
+	skin.set_corner_radius_all(8)
+	skin.set_content_margin_all(20)
+	card.add_theme_stylebox_override("panel", skin)
+	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(card)
 	var side := VBoxContainer.new()
 	side.custom_minimum_size = Vector2(430, 0)
-	side.add_theme_constant_override("separation", 10)
-	row.add_child(side)
+	side.add_theme_constant_override("separation", 8)
+	card.add_child(side)
 	_label(side, "Settings", 24, GOLD)
 	Hud.settings_rows(side)
 	var qr := HBoxContainer.new()
@@ -112,7 +111,7 @@ func _ready() -> void:
 			Settings.save()
 			_refresh()))
 		(_quality[q] as Button).custom_minimum_size = Vector2(100, 40)
-	_label(side, "\nW A S D  walk      Shift  run\nC  crouch      Space  jump\nMouse  look      Click  fire\nQ or right click  sights on and off\n1 2  your two guns      R  reload\nF  grenade      E (hold)  help, plant, open\nB  bomb pack down, again: boom      G  send the animal\nT  talk to your squad      Esc  pause\nU  stuck? back to the checkpoint", 17, Color(0.88, 0.88, 0.85))
+	_label(side, "\nW A S D  walk      Shift  run\nC  crouch      Space  jump\nMouse  look      Click  fire\nQ or right click  sights on and off\n1 2  your two guns      R  reload\nG  grenade      V  knife      E (hold)  help, plant, open\nB  bomb pack down, again: boom      F  send the animal\nT  talk to your squad      X  send your fire team\nM  big map, small map      Esc  pause\nH  every button, while you play\nU  stuck? back to the checkpoint", 17, Color(0.88, 0.88, 0.85))
 	_refresh()
 	if Settings.has_arg("start-shot"):
 		await get_tree().create_timer(1.5).timeout
@@ -125,6 +124,9 @@ func _label(v: Control, t: String, size_px: int, c: Color) -> Label:
 	l.text = t
 	l.add_theme_font_size_override("font_size", size_px)
 	l.add_theme_color_override("font_color", c)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 2)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if size_px < 30 else TextServer.AUTOWRAP_OFF
 	v.add_child(l)
 	return l

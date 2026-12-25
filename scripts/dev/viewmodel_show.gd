@@ -237,6 +237,11 @@ func _check() -> void:
 		if thrown[0] != 1 or view.busy():
 			_fail(w + ": the throw didn't finish")
 		_at_rest(w + " after a throw")
+		view.stab()
+		_run(0.8, _st())
+		if view.busy():
+			_fail(w + ": the stab didn't finish")
+		_at_rest(w + " after a stab")
 	# everything at once, in any order
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
@@ -248,6 +253,8 @@ func _check() -> void:
 				view.reload(rng.randf_range(0.2, 4.0), rng.randf() < 0.5)
 			2:
 				view.throw_grenade()
+			8:
+				view.stab()
 			3, 4, 5, 6, 7:
 				view.fire()
 		view.update(rng.randf_range(0.001, 0.12), {"speed": rng.randf_range(0, 7), "sprint": rng.randf() < 0.3, "crouch": rng.randf(), "aim": float(rng.randf() < 0.5), "air": rng.randf() < 0.1,
@@ -335,6 +342,10 @@ func _pictures() -> void:
 				_run(0.5, _st())
 				view.throw_grenade()
 				_run(float(v.trim_prefix("throw")) / 100.0, _st())
+			elif v.begins_with("stab"):
+				_run(0.5, _st())
+				view.stab()
+				_run(float(v.trim_prefix("stab")) / 100.0, _st())
 			elif v.begins_with("cycle"):
 				_run(0.5, _st())
 				view.fire()

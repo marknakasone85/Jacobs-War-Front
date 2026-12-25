@@ -45,7 +45,7 @@ world map on the wall between missions, until the lines all meet at Scorn's isla
 
 Every place has an animal that helps. Armies really have used pigeons, dogs, camels and elephants, and
 trained rats really do sniff out land mines.
-Point at a place and press G to send yours in. Guards mostly ignore an animal. It has two jobs:
+Press F to send yours in. Guards mostly ignore an animal. It has two jobs:
 
 - **Spy:** it carries a small camera, marks enemies and fills in the enemy's blueprint.
 - **Sabotage:** it carries a bomb pack in, drops it and comes back. You set it off once the animal is clear.
@@ -106,7 +106,7 @@ and three waves come back at you: from the lanes, over the roofs, then with an a
 > **Heavy gunner:** "They're coming over the roofs! Clock tower side!"
 > **Medic:** "Smokey's down by the fountain! Cover me!"
 
-**5. The donkey.** *Learn: the animal helper (G).* A fisherman's donkey, Barnaby, knows the old steps to the fort's back
+**5. The donkey.** *Learn: the animal helper (F).* A fisherman's donkey, Barnaby, knows the old steps to the fort's back
 gate. Send him up with two charges, wait until he's clear, and blow the gate.
 
 > **Engineer:** "I'm trusting a donkey with my best explosives. Write that down."
