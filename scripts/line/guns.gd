@@ -60,11 +60,12 @@ const BLEED := 40.0              # a wounded soldier has this long (s)
 const REVIVE := 3.4              # holding E this long gets somebody back up (a medic: half)
 
 ## hurt = how much of an enemy's damage people take; aim = enemies' aiming error (x); react = seconds before they shoot;
-## heal = seconds without a hit before your health comes back; squad = damage your squad takes.
+## heal = seconds without a hit before your health comes back; squad = damage your squad takes; many = how many enemies come;
+## at_once = how many of them may shoot at you at the same time.
 const LEVELS := {
-	"easy": {"hurt": 0.32, "aim": 2.1, "react": 1.15, "heal": 3.5, "squad": 0.16},
-	"normal": {"hurt": 0.5, "aim": 1.45, "react": 0.8, "heal": 5.0, "squad": 0.26},
-	"hard": {"hurt": 0.8, "aim": 1.0, "react": 0.5, "heal": 7.0, "squad": 0.45},
+	"easy": {"hurt": 0.24, "aim": 2.7, "react": 1.3, "heal": 3.0, "squad": 0.1, "many": 0.6, "at_once": 1},
+	"normal": {"hurt": 0.4, "aim": 1.8, "react": 0.95, "heal": 4.0, "squad": 0.17, "many": 0.8, "at_once": 2},
+	"hard": {"hurt": 0.75, "aim": 1.15, "react": 0.55, "heal": 6.5, "squad": 0.36, "many": 1.0, "at_once": 4},
 }
 
 const CALL_SIGNS := ["Smokey", "Death Stalker", "Iron Duck", "Night Owl", "Thunder Toad", "Red Badger", "Sandman", "Ghost Pepper",

@@ -65,6 +65,10 @@ func on_dead(u: Node, s: Node, how: String) -> void:
 			_feed.pop_front()
 
 
+func note(t: String) -> void:
+	_feed.append([t, 3.0])
+
+
 func on_weapon() -> void:
 	_wep_t = 5.0
 
@@ -411,6 +415,16 @@ func _paint_marks(sz: Vector2, me: Node) -> void:
 		if d > 4.0:
 			var s := _spot(sz, aim + Vector3(0, 0.6, 0))
 			_diamond(s, GOLD, "%d m" % int(d), 0.9)
+	# low on ammo: where the nearest green box is
+	var gun: Dictionary = me.gun()
+	if int(gun["ammo"]) + int(gun["spare"]) < int(gun["g"]["mag"]) * 2 and me.active():
+		var best := Vector3.INF
+		for c in game.mission.crates:
+			if best == Vector3.INF or me.global_position.distance_to(c) < me.global_position.distance_to(best):
+				best = c
+		if best != Vector3.INF and me.global_position.distance_to(best) > 3.0:
+			_diamond(_spot(sz, best + Vector3(0, 0.8, 0)), GREEN, "ammo  %d m" % int(me.global_position.distance_to(best)), 0.95)
+			tip("ammo", "You're low on ammo. Green boxes fill your pockets: follow the green marker.", 8.0)
 	if not game.calls.mark.is_empty():
 		var s2 := _spot(sz, (game.calls.mark["pos"] as Vector3) + Vector3(0, 1.0, 0))
 		var a := clampf(float(game.calls.mark["t"]) / 1.5, 0.0, 1.0)

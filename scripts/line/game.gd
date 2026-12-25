@@ -256,7 +256,7 @@ func may_shoot(u: Node, target: Node) -> bool:
 		if t[0] == u:
 			t[1] = clock + 1.4
 			return true
-	if _tokens.size() >= {"easy": 2, "normal": 3, "hard": 5}[difficulty]:
+	if _tokens.size() >= int(level_data["at_once"]):
 		return false
 	_tokens.append([u, clock + 1.4])
 	return true
@@ -738,8 +738,8 @@ func _physics_process(dt: float) -> void:
 			u.brain.step(dt)
 		elif u.brain:
 			u.ctl["fire"] = false
-		if u.team == 1 and not u.is_player and u.active() and clock - u.last_hit_t > 6.0 and u.hp < u.max_hp:
-			u.hp = minf(u.max_hp, u.hp + 14.0 * dt)
+		if u.team == 1 and not u.is_player and u.active() and clock - u.last_hit_t > 4.0 and u.hp < u.max_hp:
+			u.hp = minf(u.max_hp, u.hp + 22.0 * dt)
 	# where everybody is, a few at a time (for the radio)
 	_place_t -= dt
 	if _place_t <= 0.0 and not fighters.is_empty():

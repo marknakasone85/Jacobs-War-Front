@@ -46,6 +46,8 @@ var _auto_t := 0.0
 var _end_t := 0.0
 var _intro := {}
 var _last_n := -1
+var _later: Array = []             # [seconds, place]: bangs still to come
+var crates: Array = []            # green ammo boxes
 
 
 func setup(g: Node) -> void:
@@ -55,6 +57,8 @@ func setup(g: Node) -> void:
 	_check = at(20, 48)
 	for d in plan["drums"]:
 		game.shots.add_drum(at(float(d[0]), float(d[1])))
+	for c in [[58, 60], [108, 58], [72, 106], [126, 117], [139, 133], [46, 165], [87, 209], [140, 199]]:
+		_ammo_box(at(float(c[0]), float(c[1])))
 	_make_us()
 	var from := int(Settings.arg("line-step", "0"))
 	if from > 0:
@@ -240,6 +244,7 @@ func _put(kit: String, mode: String, p: Vector3, look := Vector3.ZERO) -> Node:
 
 ## `n` of a building's windows (or roof): the ones that look most towards `face`.
 func _posts(place: String, n: int, face: Vector3, kits: Array, kind := "") -> void:
+	n = _some(n)
 	var list: Array = level.posts.filter(func(q): return str(q["place"]) == place and (kind == "" or str(q["kind"]) == kind) and not _said.has(q["pos"]))
 	var ranked := list.map(func(q): return [_worth(q, face), q])
 	ranked.sort_custom(func(a, b): return float(a[0]) > float(b[0]))
@@ -272,7 +277,13 @@ func _centre(place: String) -> Vector3:
 	return _check
 
 
+## Fewer of them on the easier settings.
+func _some(n: int) -> int:
+	return maxi(1, int(round(n * float(game.level_data["many"]))))
+
+
 func _come(n: int, from: Vector3, to: Vector3, kits: Array, spread := 3.5) -> void:
+	n = _some(n)
 	for i in n:
 		var p := from + Vector3(randf_range(-spread, spread), 0, randf_range(-spread, spread))
 		p.y = level.ground_at(p.x, p.z) + 0.05
@@ -294,6 +305,8 @@ func on_dead(_u: Node) -> void:
 func _begin(n: int) -> void:
 	step = n
 	_t = 0.0
+	for u in [game.me] + game.squad():
+		refill(u, false)
 	_phase = 0
 	progress = -1.0
 	progress_text = ""
@@ -510,10 +523,10 @@ func _square(dt: float, me: Vector3) -> void:
 					say("hq", "The square is ours! Dig in, fishermen are on their way up to help you hold it.", "q9")
 					_begin(5)
 		3:
-			progress = clampf(_t / 13.0, 0.0, 1.0)
+			progress = clampf(_t / 18.0, 0.0, 1.0)
 			progress_text = "Next wave"
 			counter = "Reload. Get your people up"
-			if _t > 13.0:
+			if _t > 18.0:
 				_phase = 2
 				_send_wave()
 
@@ -656,8 +669,48 @@ func _safe() -> Vector3:
 	return at(float(q[0]), float(q[1]))
 
 
+## A green box on the ground: hold E and your pockets are full again.
+func _ammo_box(p: Vector3) -> void:
+	if level.has_method("near"):
+		p = level.near(p)
+	var n := Node3D.new()
+	var green := StandardMaterial3D.new()
+	green.albedo_color = Color(0.17, 0.27, 0.13)
+	green.roughness = 0.75
+	var band := StandardMaterial3D.new()
+	band.albedo_color = Color(0.93, 0.8, 0.28)
+	band.emission_enabled = true
+	band.emission = Color(0.93, 0.8, 0.28)
+	band.emission_energy_multiplier = 0.35
+	var b := BoxMesh.new()
+	b.size = Vector3(0.85, 0.36, 0.42)
+	var s := BoxMesh.new()
+	s.size = Vector3(0.87, 0.07, 0.44)
+	n.add_child(_part(b, green, Vector3(0, 0.18, 0), Vector3.ZERO))
+	n.add_child(_part(s, band, Vector3(0, 0.2, 0), Vector3.ZERO))
+	game.add_child(n)
+	n.global_position = p
+	n.rotation.y = randf() * TAU
+	crates.append(p)
+	game.uses.append({"id": "ammo", "pos": p + Vector3(0, 0.5, 0), "r": 2.0, "text": "Hold E: fill up on ammo and grenades", "secs": 0.8})
+
+
+func refill(u: Node, full := true) -> void:
+	for s in u.guns:
+		var g: Dictionary = s["g"]
+		var most := int(g["mag"]) * int(g["spare"])
+		s["spare"] = most if full else mini(most, int(s["spare"]) + int(g["mag"]) * 2)
+	if full:
+		u.grenades = maxi(u.grenades, int(u.kit.get("grenades", 0)))
+		u.satchels = maxi(u.satchels, int(u.kit.get("satchels", 0)))
+
+
 func on_use(u: Dictionary) -> void:
 	match str(u["id"]):
+		"ammo":
+			refill(game.me)
+			game.bank.play_flat("reload/rifle_b", 2.0)
+			game.hud.note("Pockets full")
 		"radar", "guns":
 			game.uses.erase(u)
 			var pack: Dictionary = game.shots.plant(game.me, u["pos"], Vector3.UP)
@@ -691,9 +744,13 @@ func on_blast(p: Vector3, r: float, who: Node) -> void:
 		if game.fx:
 			game.fx.wreck_fire(_radar(), 2.0, 60.0)
 		say("hq", "Their radar's dark. They're shooting blind.", "o2", _radar())
+	# a pack among the shells takes the whole battery with it, one gun after the other
+	var all_three: bool = p.distance_to(_battery()) < 5.0 and r > 7.5
 	for i in 3:
 		var g: Array = plan["fort"]["guns"][i]
-		if _guns_up[i] and p.distance_to(at(float(g[0]), float(g[1]))) < r + 1.5:
+		if _guns_up[i] and (all_three or p.distance_to(at(float(g[0]), float(g[1]))) < r + 1.5):
+			if all_three:
+				_later.append([0.5 + i * 0.6, at(float(g[0]), float(g[1])) + Vector3(0, 0.8, 0)])
 			_guns_up[i] = false
 			if level.has_method("wreck"):
 				level.wreck("gun", i)
@@ -734,6 +791,11 @@ func _fort_step(dt: float, me: Vector3) -> void:
 
 
 func _strike(dt: float) -> void:
+	for l in _later.duplicate():
+		l[0] = float(l[0]) - dt
+		if float(l[0]) <= 0.0:
+			_later.erase(l)
+			game.shots.explode(l[1], 150.0, 6.0, null, 1, true)
 	for s in strikes.duplicate():
 		s["t"] = float(s["t"]) - dt
 		if float(s["t"]) <= 0.0:
@@ -778,7 +840,7 @@ func give_up() -> void:
 		if u.downed:
 			u.get_up(1.0)
 		u.hp = u.max_hp
-		u.grenades = maxi(u.grenades, 2)
+		refill(u)
 		u.global_position = _check + Vector3((i % 3) * 1.2 - 1.2, 0.25, (i / 3) * 1.3)
 		u.velocity = Vector3.ZERO
 		if u.brain:
@@ -842,6 +904,8 @@ func auto_keys() -> void:
 	if _auto_t < 1.0:
 		return
 	_auto_t = 0.0
+	if int(game.me.guns[0]["spare"]) < 20:
+		refill(game.me)
 	if step == 5 and _phase == 1:
 		on_animal_key()
 	if step == 5 and _phase == 3:

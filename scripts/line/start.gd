@@ -96,6 +96,10 @@ func _ready() -> void:
 	Hud.settings_rows(side)
 	_label(side, "\nW A S D  walk      Shift  run\nC  crouch      Space  jump\nMouse  look      Click  fire\nQ or right click  sights on and off\n1 2  your two guns      R  reload\nF  grenade      E (hold)  help, plant, open\nB  set off bombs      G  send the animal\nT  talk to your squad      Esc  pause", 17, Color(0.88, 0.88, 0.85))
 	_refresh()
+	if Settings.has_arg("start-shot"):
+		await get_tree().create_timer(1.5).timeout
+		get_viewport().get_texture().get_image().save_png(Settings.arg("start-shot"))
+		Settings.quit_game()
 
 
 func _label(v: Control, t: String, size_px: int, c: Color) -> Label:
