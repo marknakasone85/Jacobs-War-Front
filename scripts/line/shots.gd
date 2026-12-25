@@ -76,6 +76,8 @@ func fire_from(who: Node, s: Dictionary, spread_deg: float, from: Vector3, dir: 
 		else:
 			game.bank.gun(snd, tip)
 	game.noise(from, float(g["loud"]), who)
+	if g.has("projectile") and not game.clear_line(tip, tip + dir * 1.6) and game.clear_line(from, from + dir * 2.6):
+		tip = from + dir * 0.6                  # your eyes are over the sandbags but the tube isn't: it doesn't blow up in your face
 	if str(g.get("projectile", "")) == "shell40":
 		_lob40(who, _bend(dir, spread_deg), tip, g)
 		return
