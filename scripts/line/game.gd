@@ -1183,3 +1183,8 @@ func _print_probe() -> void:
 		str(me.global_position.snapped(Vector3.ONE * 0.1)) if me else "-", me.hp if me else 0.0, "DOWN" if me and me.downed else "", me.place if me else "",
 		", ".join(squad().map(func(s): return "%s %d%s" % [s.kit_id, int(s.hp), "!" if s.downed else ""])), foes().size(), str(tac), stats["kills"], stats["downs"],
 		stuck_count, Engine.get_frames_per_second()])
+	var few := foes()
+	if few.size() <= 2:                       # the last ones: where are they, and why are they still there?
+		for u in few:
+			print("LINE last %s at %s h %.1f (%s) %.0f m away, %s, sees %s, seen %s" % [u.kit_id, str(plan_of(u.global_position).snappedf(0.1)), u.global_position.y, level.place_name(u.global_position), u.global_position.distance_to(me.global_position),
+				u.brain.tactic if u.brain else "", str(u.brain.sees) if u.brain else "", str(can_see(me, u))])

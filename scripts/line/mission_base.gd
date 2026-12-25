@@ -638,10 +638,16 @@ func _flush(dt: float, n: int) -> void:
 				u.brain.rush = true
 			elif _flush_n >= 4 and not (game.near_camera(u.global_position, 60.0) and game.can_see(game.me, u)):
 				_mine.erase(u)         # and if even that doesn't bring him out, he has run away
+				print("LINE the last one ran away from %s (%s)" % [str(game.plan_of(u.global_position).snappedf(0.1)), level.place_name(u.global_position)])
 				game.fighters.erase(u)
 				u.brain._leave_cover()
 				u.queue_free()
 				game.calls.say(_who("sniper"), "The last one's running for the hills. Let him.", 3, "ranaway", 5.0)
+				continue
+			if _flush_n >= 6:          # he's in sight, but nobody can hit him and he can't get here: he has had enough
+				print("LINE the last one gave up at %s (%s)" % [str(game.plan_of(u.global_position).snappedf(0.1)), level.place_name(u.global_position)])
+				game.calls.say(_who("sniper"), "The last one's had enough. He's sitting down.", 3, "gaveup", 5.0)
+				u._die(Vector3.ZERO, "gave up", false)
 				continue
 			u.brain.mode = "wave"
 			u.brain.goal = game.me.global_position

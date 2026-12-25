@@ -148,6 +148,10 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
 - Results 2026-12-25 (the test player, who never dodges or hides well): Easy ~9-10 min with 0-3 downs, Normal 10-18 min
   with 7-21, Hard 14-21 min with 24-55; every kit finishes. Full screen (2880x1800, M5, the biggest fight): ~60 frames
   a second on Best, ~90 on High, ~120 on Low (`game.gd render_scale`, which also steps down by itself).
+- Fuel drums that blow up have a yellow explosion triangle on every side (`shots.boom_sign()`, the owner's idea); a drum
+  that's only decoration must not have one, and must not be red.
+- `scripts/dev/wall_check.gd`: runs, jumps and leans against everything like a child would, and finds walls that let you
+  through and places with no way out (`--line-level=N --part=1/3`; `--selftest` proves it still finds planted faults).
 - Tips have their own setting (`line_help`), because `show_help` may be off from the vehicle game.
 
 ## Layout

@@ -404,31 +404,83 @@ func _drum() -> ArrayMesh:
 			var p1 := Vector3(cos(a1) * prof[i][1], prof[i][0], sin(a1) * prof[i][1])
 			var p2 := Vector3(cos(a1) * prof[i + 1][1], prof[i + 1][0], sin(a1) * prof[i + 1][1])
 			var p3 := Vector3(cos(a0) * prof[i + 1][1], prof[i + 1][0], sin(a0) * prof[i + 1][1])
-			for v in [p0, p2, p1, p0, p3, p2]:
+			for v in [p0, p1, p2, p0, p2, p3]:
 				st.add_vertex(v)
 	st.set_smooth_group(-1)
 	for k in sides:
 		var a0 := TAU * k / sides
 		var a1 := TAU * (k + 1) / sides
-		for v in [Vector3(0, 0.88, 0), Vector3(cos(a1) * 0.29, 0.88, sin(a1) * 0.29), Vector3(cos(a0) * 0.29, 0.88, sin(a0) * 0.29)]:
+		for v in [Vector3(0, 0.88, 0), Vector3(cos(a0) * 0.29, 0.88, sin(a0) * 0.29), Vector3(cos(a1) * 0.29, 0.88, sin(a1) * 0.29)]:
 			st.add_vertex(v)
 	st.generate_normals()
 	st.set_material(red)
 	_drum_mesh = st.commit()
-	# a yellow band with a flame mark: the same on everything that explodes
-	var band := SurfaceTool.new()
-	band.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in sides:
-		var a0 := TAU * k / sides
-		var a1 := TAU * (k + 1) / sides
-		for v in [[a0, 0.36], [a1, 0.54], [a1, 0.36], [a0, 0.36], [a0, 0.54], [a1, 0.54]]:
-			band.add_vertex(Vector3(cos(float(v[0])) * 0.293, float(v[1]), sin(float(v[0])) * 0.293))
-	band.generate_normals()
+	# a big yellow warning triangle on all four sides and on the lid: only what blows up when you shoot it has one
+	var lab := SurfaceTool.new()
+	lab.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := 0.77                      # how far round the drum it reaches, either way (radians)
+	for n in 4:
+		var mid := TAU * n / 4.0
+		for k in 10:
+			var u0 := k / 10.0
+			var u1 := (k + 1) / 10.0
+			var a0 := mid + lerpf(half, -half, u0)
+			var a1 := mid + lerpf(half, -half, u1)
+			for v in [[a0, u0, 0.0], [a1, u1, 1.0], [a1, u1, 0.0], [a0, u0, 0.0], [a0, u0, 1.0], [a1, u1, 1.0]]:
+				lab.set_normal(Vector3(cos(float(v[0])), 0, sin(float(v[0]))))
+				lab.set_uv(Vector2(float(v[1]), 1.0 - float(v[2])))
+				lab.add_vertex(Vector3(cos(float(v[0])) * 0.3085, 0.22 + 0.45 * float(v[2]), sin(float(v[0])) * 0.3085))
+	for v in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]:
+		lab.set_normal(Vector3.UP)
+		lab.set_uv(Vector2(v[0] * 0.5 + 0.5, v[1] * 0.5 + 0.5))
+		lab.add_vertex(Vector3(v[0] * 0.21, 0.886, v[1] * 0.21))
 	var yel := StandardMaterial3D.new()
-	yel.albedo_color = Color(0.95, 0.72, 0.1)
-	band.set_material(yel)
-	band.commit(_drum_mesh)
+	yel.albedo_texture = boom_sign()
+	yel.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	yel.alpha_scissor_threshold = 0.5
+	yel.cull_mode = BaseMaterial3D.CULL_DISABLED
+	yel.roughness = 0.55
+	yel.emission_enabled = true            # a little light of its own: you see it in the shade too
+	yel.emission_texture = yel.albedo_texture
+	yel.emission_energy_multiplier = 0.22
+	lab.set_material(yel)
+	lab.commit(_drum_mesh)
 	return _drum_mesh
+
+
+static var _sign: ImageTexture
+
+
+## A yellow triangle with a black edge and an explosion in it.
+static func boom_sign() -> ImageTexture:
+	if _sign:
+		return _sign
+	const N := 192
+	var im := Image.create_empty(N, N, false, Image.FORMAT_RGBA8)
+	var yellow := Color(1.0, 0.78, 0.05)
+	var black := Color(0.04, 0.035, 0.03)
+	for y in N:
+		for x in N:
+			var p := Vector2((x + 0.5) / N * 2.0 - 1.0, 1.0 - (y + 0.5) / N * 2.0)          # -1 to 1, y up
+			# how far inside the triangle's three sides (corners rounded by taking the soft smallest)
+			var q := p + Vector2(0, 0.30)
+			var e := [q.y + 0.52, 0.52 - q.dot(Vector2(0.866, 0.5)) + 0.13, 0.52 - q.dot(Vector2(-0.866, 0.5)) + 0.13]
+			var d := -log(exp(-24.0 * float(e[0])) + exp(-24.0 * float(e[1])) + exp(-24.0 * float(e[2]))) / 24.0
+			var col := yellow
+			col.a = smoothstep(-0.01, 0.01, d)
+			col = Color(black.lerp(yellow, smoothstep(0.075, 0.095, d)), col.a)
+			# the explosion: a black star with a small yellow one inside, and three bits flying off
+			var c := p - Vector2(0, -0.285)
+			var a := atan2(c.x, c.y)
+			var spike := absf(fposmod(a / TAU * 11.0, 1.0) * 2.0 - 1.0)
+			var long := 0.85 + 0.15 * sin(a * 3.0 + 0.6)
+			var r := c.length()
+			col = Color(Color(col.r, col.g, col.b).lerp(black, smoothstep(0.012, -0.012, r - lerpf(0.235, 0.47 * long, spike))), col.a)
+			col = Color(Color(col.r, col.g, col.b).lerp(yellow, smoothstep(0.012, -0.012, r - lerpf(0.10, 0.215, spike))), col.a)
+			im.set_pixel(x, y, col)
+	im.generate_mipmaps()
+	_sign = ImageTexture.create_from_image(im)
+	return _sign
 
 
 func hurt_drum(d: Dictionary, dmg: float, who: Node) -> void:

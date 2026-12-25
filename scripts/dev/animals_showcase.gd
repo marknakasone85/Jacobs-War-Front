@@ -26,7 +26,8 @@ const BLOCK := 19.0
 
 ## What to look at: l long, h high (m), head: where the face is, r: how much of it to show.
 ## cards: [name, st, seconds before the picture, from where (deg round: 0 front, 90 its right side, 180 behind; deg up),
-## what: "body" "face" or "strip" (six of them, a sixth of a step apart)]
+## what: "body" "face" "strip" (six of them, a sixth of a step apart) or "times" (six of them, at those six times after st
+## began), and maybe which variant]
 const HELPERS := {
 	"pigeon": {"l": 0.34, "h": 0.28, "head": Vector3(0, 0.24, -0.09), "r": 0.075, "cards": [
 		["stand", {}, 1.5, 55, 12, "body"], ["side", {}, 1.5, 90, 4, "body"], ["face", {}, 1.0, 35, 5, "face"],
@@ -67,6 +68,25 @@ const HELPERS := {
 		["stand", {}, 1.5, 50, 6, "body"], ["side", {}, 1.5, 90, 2, "body"], ["face", {}, 1.0, 30, 2, "face"],
 		["walk", {"speed": 1.3}, 1.5, 90, 2, "strip"], ["run", {"speed": 6.5}, 1.5, 90, 2, "strip"], ["roar", {"roar": true}, 2.5, 45, 3, "body"],
 		["roar_face", {"roar": true}, 2.5, 30, 0, "face"], ["back", {}, 1.5, 215, 12, "body"]]},
+	"gorilla": {"l": 1.9, "h": 1.75, "head": Vector3(0, 1.45, -0.95), "r": 0.36, "cards": [
+		["stand", {}, 1.5, 45, 6, "body"], ["side", {}, 1.5, 90, 2, "body"], ["front", {}, 1.5, 4, 3, "body"], ["back", {}, 1.5, 215, 14, "body"],
+		["face", {}, 1.0, 28, 0, "face"], ["face_front", {}, 1.0, 0, -2, "face"], ["face_side", {}, 1.0, 82, 2, "face"], ["hoot", {"hoot": true}, 1.55, 40, 0, "face"],
+		["walk", {"speed": 1.3}, 1.5, 90, 3, "strip"], ["walk34", {"speed": 1.3}, 1.5, 40, 5, "strip"],
+		["gallop", {"speed": 6.0}, 1.5, 90, 3, "strip"], ["charge", {"speed": 7.5, "charge": true}, 1.5, 40, 5, "strip"],
+		["up", {"up": 1.0}, 2.5, 35, 3, "body"], ["beat", {"beat": true}, 2.03, 14, 3, "body"], ["upwalk", {"up": 1.0, "speed": 0.9}, 2.0, 60, 3, "strip"],
+		["beats", {"beat": true}, [0.1, 0.3, 0.55, 1.5, 1.6, 1.7], 30, 3, "times"],
+		["sit", {"sit": true}, 2.6, 35, 5, "body"], ["sit_front", {"sit": true}, 2.6, 0, 4, "body"], ["sit_side", {"sit": true}, 2.6, 90, 3, "body"],
+		["reach", {"sit": true, "reach": 1.0}, 2.5, 40, 5, "body"], ["reach_front", {"sit": true, "reach": 1.0}, 2.5, 8, 5, "body"], ["reach_up", {"reach": 1.0}, 2.5, 60, 5, "body"],
+		["peel", {"sit": true, "eat": true}, 1.12, 20, 3, "body"], ["bite", {"sit": true, "eat": true}, 2.75, 40, 2, "body"],
+		["eats", {"sit": true, "eat": true}, [0.5, 1.05, 1.65, 2.4, 2.75, 3.6], 25, 4, "times"],
+		["slam", {"slam": 1}, [0.10, 0.20, 0.28, 0.35, 0.45, 0.60], 90, 4, "times"], ["slam34", {"slam": 1}, [0.10, 0.20, 0.28, 0.35, 0.45, 0.60], 35, 6, "times"],
+		["swing", {"swing": 1}, [0.08, 0.16, 0.24, 0.30, 0.38, 0.50], 25, 12, "times"], ["throw", {"throw": 1}, [0.12, 0.24, 0.36, 0.50, 0.62, 0.75], 70, 5, "times"],
+		["push", {"push": true}, [0.3, 1.0, 1.3, 1.6, 1.9, 2.2], 75, 4, "times"], ["hands", {}, 1.0, 40, 6, "hands"],
+		["mama", {}, 1.5, 45, 6, "body", 1], ["mama_side", {}, 1.5, 90, 3, "body", 1], ["mama_face", {}, 1.0, 25, 0, "face", 1], ["rider", {"speed": 1.0}, 1.5, 60, 12, "body", 1],
+		["knuckles", {}, 1.5, 45, 6, "body", 2], ["knuckles_face", {}, 1.0, 25, 0, "face", 2],
+		["pepper", {}, 1.5, 45, 6, "body", 3], ["pepper_face", {}, 1.0, 25, 0, "face", 3], ["moto", {"sit": true}, 2.5, 30, 6, "body", 4], ["moto_face", {}, 1.0, 25, 0, "face", 4],
+		["biscuit", {}, 1.5, 45, 6, "body", 5], ["biscuit_side", {}, 1.5, 90, 3, "body", 5], ["biscuit_face", {}, 1.0, 20, 0, "face", 5], ["biscuit_sit", {"sit": true, "reach": 1.0, "hat": true}, 2.5, 25, 6, "body", 5],
+		["biscuit_run", {"speed": 2.5}, 1.5, 60, 5, "strip", 5], ["troop", {}, 2.0, 0, 0, "troop"]]},
 }
 
 var cam: Camera3D
@@ -306,6 +326,11 @@ func _check_helpers() -> bool:
 		var b: AABB = bb[0]
 		var tris := Animals.triangle_count(m)
 		var most := 12000 if kind == "elephant" else 9000
+		if kind == "gorilla":
+			ok = _check_gorillas() and ok
+			most = 14500
+			tris = _near_triangles(m)
+			d = _sized(d, m)
 		if tris > most:
 			ok = false
 			print("FAIL too many triangles ", kind, " ", tris)
@@ -335,6 +360,113 @@ func _check_helpers() -> bool:
 	return ok
 
 
+## HELPERS' numbers for a gorilla of another size.
+func _sized(d: Dictionary, m: Node3D) -> Dictionary:
+	var k: float = m.get_meta("size", 1.0)
+	if k == 1.0:
+		return d
+	var o := d.duplicate()
+	for n: String in ["l", "h", "r"]:
+		o[n] = float(d[n]) * k
+	o["head"] = (d["head"] as Vector3) * k
+	return o
+
+
+## What's drawn up close: without the simple skin for far away.
+func _near_triangles(n: Node) -> int:
+	var c := 0
+	if n is MeshInstance3D and (n as MeshInstance3D).visibility_range_begin < 1.0:
+		c = Animals.triangle_count(n)
+	for ch in n.get_children():
+		c += _near_triangles(ch)
+	return c
+
+
+## Each of the six: size, triangles near and far, do the feet stay put at every speed, do the fists and the open hand get
+## where the game is told they are, does anything jump from one frame to the next?
+func _check_gorillas() -> bool:
+	var G: GDScript = load("res://scripts/battle/models_animal_gorilla.gd")
+	var ok := true
+	print("  gorilla    tris (far)   long  high  wide  hat at   made in   feet slide at 0.8, 1.5, 3, 6, 9 m/s   biggest jump of a hand in a frame (m, at what)")
+	for v in 6:
+		var t0 := Time.get_ticks_usec()
+		var m := Animals.build("gorilla", v)
+		var t1 := Time.get_ticks_usec()
+		add_child(m)
+		var k: float = m.get_meta("size")
+		var sk := m.get_node("Skeleton") as Skeleton3D
+		var near := _near_triangles(m)
+		var all := Animals.triangle_count(m)
+		var b := sk.transform * (sk.get_node("Mesh") as MeshInstance3D).get_aabb()
+		var most: int = [14500, 14500, 14500, 14500, 14500, 14500][v]
+		if near > most or all - near > 4500:
+			ok = false
+			print("FAIL too many triangles ", m.get_meta("who"), " ", near, " ", all - near)
+		for n: String in ["Hold", "Hold2", "Carry", "Hat"] + (["Rider"] if v == 1 else []):
+			if m.get_node_or_null(n) == null:
+				ok = false
+				print("FAIL no node ", n)
+		for i in 60:
+			Animals.animate(m, {"slam": 0}, 1.0 / 60.0)
+		var hat := (m.get_node("Hat") as Node3D).position.y
+		var slides := ""
+		for sp: float in [0.8, 1.5, 3.0, 6.0, 9.0]:
+			var sl := _slide(m, {"speed": sp})
+			slides += "%.2f " % sl
+			if sl > 0.08 or sl < 0.0:
+				ok = false
+				print("FAIL feet slide ", m.get_meta("who"), " ", sp, " ", sl)
+		# everything one after another, at 60 frames a second: nothing may jump
+		var n := {"slam": 0, "swing": 0, "throw": 0}
+		var worst := 0.0
+		var at := ""
+		var was: Array = []
+		for step: Array in [["still", {}, 1.0, ""], ["walk", {"speed": 1.4}, 1.5, ""], ["run", {"speed": 7.0, "charge": true}, 1.5, ""], ["stop", {}, 0.8, ""], ["slam", {}, 0.9, "slam"], ["slam", {}, 0.45, "slam"],
+				["slam again", {}, 0.4, "slam"], ["swing", {}, 0.3, "swing"], ["throw", {}, 1.0, "throw"], ["beat", {"beat": true}, 1.5, ""], ["slam up", {"up": 1.0}, 0.9, "slam"], ["sit", {"sit": true}, 2.0, ""],
+				["reach", {"sit": true, "reach": 1.0}, 1.5, ""], ["eat", {"sit": true, "eat": true}, 5.0, ""], ["push", {"push": true}, 1.5, ""], ["swing on the run", {"speed": 6.0}, 1.0, "swing"], ["hoot", {"hoot": true}, 1.0, ""], ["ride", {"ride": true}, 1.0, ""], ["still", {}, 1.0, ""]]:
+			if step[3] != "":
+				n[step[3]] += 1
+			var st: Dictionary = (step[1] as Dictionary).duplicate()
+			st.merge(n)
+			var low := 100.0
+			for f in int(float(step[2]) * 60.0):
+				Animals.animate(m, st, 1.0 / 60.0)
+				var p := [(m.get_node("Hold") as Node3D).position / k, (m.get_node("Hold2") as Node3D).position / k, (m.get_node("Hat") as Node3D).position / k]
+				if not was.is_empty():
+					for i in 3:
+						var j: float = (p[i] as Vector3).distance_to(was[i]) * (0.6 if i < 2 else 1.6)
+						if j > worst:
+							worst = j
+							at = step[0] + " %.2f s" % (f / 60.0)
+				was = p
+			if step[0] == "reach":
+				var h := (m.get_node("Hold") as Node3D).global_position
+				if v == 0 and absf(h.y - 1.1) > 0.12:
+					ok = false
+					print("FAIL the open hand is at ", h)
+			if not _finite_bones(m):
+				ok = false
+				print("FAIL bones ", step[0])
+		# the fists land when the table says so
+		for i in 60:
+			Animals.animate(m, n, 1.0 / 60.0)
+		n["slam"] += 1
+		var down := -1.0
+		var tm := 0.0
+		for f in 42:
+			Animals.animate(m, n, 1.0 / 60.0)
+			var y := sk.get_bone_global_pose(sk.find_bone("ToeFR")).origin.y
+			if down < 0.0 and tm > 0.2 and y < 0.12:
+				down = tm
+			tm += 1.0 / 60.0
+		if absf(down - float(G.TIMES["slam"]["hit"])) > 0.034:
+			ok = false
+			print("FAIL the fists land at ", down)
+		print("  %-9s %5d (%d)   %.2f  %.2f  %.2f   %.2f    %d ms    %s   %.2f %s" % [m.get_meta("who"), near, all - near, b.size.z, b.end.y, b.size.x, hat, (t1 - t0) / 1000, slides, worst, at])
+		m.free()
+	return ok
+
+
 func _finite_bones(m: Node3D) -> bool:
 	var sk := m.get_node("Skeleton") as Skeleton3D
 	for i in sk.get_bone_count():
@@ -354,7 +486,7 @@ func _slide(m: Node3D, st: Dictionary) -> float:
 	if toes.is_empty():
 		return -1.0
 	var dt := 1.0 / 60.0
-	var sp: float = st["speed"]
+	var sp: float = float(st["speed"]) / sk.scale.x
 	for i in 240:
 		Animals.animate(m, st, dt)
 	var was := []
@@ -462,6 +594,8 @@ func _settle(n: Node) -> void:
 ## Six of them, a sixth of a step apart, in two rows of three.
 func _strip(kind: String, d: Dictionary, c: Array, dir: String) -> Image:
 	var st: Dictionary = c[1]
+	var who := int(c[6]) if c.size() > 6 else 0
+	var times: Array = c[2] if c[2] is Array else []
 	var l: float = d["l"]
 	var h: float = d["h"]
 	var up := 0.0
@@ -477,12 +611,16 @@ func _strip(kind: String, d: Dictionary, c: Array, dir: String) -> Image:
 	for half in 2:
 		var gone: Array = []
 		for i in 3:
-			var m := Animals.build(kind, i)
+			var m := Animals.build(kind, who)
 			add_child(m)
 			gone.append(m)
 			m.position = Vector3(0, up, (1 - i) * gap) if not across else Vector3((1 - i) * gap * 1.4, up, 0)
 			var a: Dictionary = m.get_meta("an")
 			a["bl"] = 60.0
+			if not times.is_empty():
+				_until(m, st, times[half * 3 + i])
+				_props(m, st, times[half * 3 + i])
+				continue
 			for k in int(float(c[2]) * 30.0):
 				Animals.animate(m, st, 1.0 / 30.0)
 			a["ph"] = (half * 3 + i) / 6.0
@@ -493,6 +631,9 @@ func _strip(kind: String, d: Dictionary, c: Array, dir: String) -> Image:
 			Animals.animate(m, st, 0.0001)
 		var wide := gap * 3.0 * (1.0 if not across else 1.4)
 		var tall := h * 1.35 if not st.has("fly") else l * 1.8
+		if kind == "gorilla" and (st.has("up") or not times.is_empty()):
+			tall = h * 1.6
+			wide *= 1.1
 		_aim(Vector3(0, up + (h * 0.5 if not st.has("hang") else -h * 0.6) * (0.0 if st.has("fly") else 1.0), 0), tall * 2.0, wide, c[3], c[4])
 		var img := _snap().get_region(Rect2i(0, 180, 1280, 360))
 		img.save_jpg("%s/%s_%s_%d.jpg" % [dir, kind, c[0], half + 1], 0.93)
@@ -503,6 +644,100 @@ func _strip(kind: String, d: Dictionary, c: Array, dir: String) -> Image:
 	for x: Node in extra:
 		x.free()
 	return out
+
+
+## Standing still for two seconds, and then t seconds of st.
+func _until(m: Node3D, st: Dictionary, t: float) -> void:
+	seed(7)
+	for k in 60:
+		Animals.animate(m, {}, 1.0 / 30.0)
+	Animals.animate(m, st, 1.0 / 60.0)
+	for k in roundi(t * 60.0):
+		Animals.animate(m, st, 1.0 / 60.0)
+
+
+## Only for the pictures: a banana in the hand, a barrel over the head.
+func _props(m: Node3D, st: Dictionary, t := 100.0) -> void:
+	if not m.has_meta("who"):
+		return
+	var k: float = m.get_meta("size")
+	if (st.has("reach") and st.get("sit", false)) or st.has("eat"):
+		var b := MeshInstance3D.new()
+		var im := ImmediateMesh.new()
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 10:
+			for j in 8:
+				var q: Array = []
+				for e: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+					var f := (i + e.x) / 10.0
+					var an := (f - 0.35) * 1.5
+					var c := Vector3(0, sin(an) * 0.16, 0.05 - cos(an) * 0.05)
+					var r := 0.021 * pow(maxf(0.02, sin(PI * clampf(f, 0.03, 0.97))), 0.45)
+					var u := TAU * (j + e.y) / 8.0
+					q.append([c + Vector3(cos(u) * r, 0, sin(u) * r), Vector3(cos(u), 0, sin(u))])
+				for e: int in [0, 2, 1, 0, 3, 2]:
+					im.surface_set_normal(q[e][1])
+					im.surface_add_vertex(q[e][0])
+		im.surface_end()
+		b.mesh = im
+		var bm := StandardMaterial3D.new()
+		bm.albedo_color = Color(0.96, 0.80, 0.16) if not st.has("eat") or t < 1.9 else Color(0.97, 0.92, 0.74)
+		bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		b.material_override = bm
+		m.get_node("Hold").add_child(b)
+	if st.has("hat"):
+		var h := MeshInstance3D.new()
+		var cy := CylinderMesh.new()
+		cy.top_radius = 0.075
+		cy.bottom_radius = 0.085
+		cy.height = 0.06
+		h.mesh = cy
+		var hm := StandardMaterial3D.new()
+		hm.albedo_color = Color(0.30, 0.36, 0.22)
+		h.material_override = hm
+		h.position.y = 0.01
+		m.get_node("Hat").add_child(h)
+	if st.has("throw") and t > 0.23 and t < 0.63:
+		var l := MeshInstance3D.new()
+		var cy := CylinderMesh.new()
+		cy.top_radius = 0.2 * k
+		cy.bottom_radius = 0.2 * k
+		cy.height = 0.75 * k
+		l.mesh = cy
+		var lm := StandardMaterial3D.new()
+		lm.albedo_color = Color(0.45, 0.28, 0.16)
+		l.material_override = lm
+		l.rotation.z = PI * 0.5
+		m.get_node("Carry").add_child(l)
+
+
+## The whole troop, the way a player sees them.
+func _troop(dir: String) -> Image:
+	var gone: Array = []
+	for q: Array in [[0, 0.0, 0.0, PI, {"sit": true}], [1, -1.75, -0.2, PI * 0.86, {}], [2, 1.9, -0.4, PI * 1.16, {}], [3, -2.7, 1.5, PI * 0.80, {"sit": true}], [4, 2.5, 1.5, PI * 1.25, {}]]:
+		var m := Animals.build("gorilla", q[0])
+		add_child(m)
+		gone.append(m)
+		m.position = Vector3(q[1], 0, q[2])
+		m.rotation.y = q[3]
+		for k in 80:
+			Animals.animate(m, q[4], 1.0 / 30.0)
+		if q[0] == 1:
+			var b := Animals.build("gorilla", 5)
+			m.get_node("Rider").add_child(b)
+			for k in 60:
+				Animals.animate(b, {"ride": true}, 1.0 / 30.0)
+	cam.fov = 36.0
+	cam.global_position = Vector3(0.0, 1.62, 7.2)
+	cam.look_at(Vector3(0, 0.85, 0), Vector3.UP)
+	(get_node("Ground") as Node3D).visible = true
+	var img := _snap()
+	img.save_jpg("%s/gorilla_troop.jpg" % dir, 0.93)
+	cam.fov = 24.0
+	for x: Node in gone:
+		x.free()
+	img.resize(800, 450, Image.INTERPOLATE_LANCZOS)
+	return img
 
 
 func _wire(y: float) -> Node3D:
@@ -543,6 +778,16 @@ func _family(dir: String) -> void:
 		print("SHEET ", dir, "/all_", v[0], ".jpg")
 
 
+const U_UP := ["up", "beat"]
+var _probes := {}
+
+
+func _probe(v: int) -> Node3D:
+	if not _probes.has(v):
+		_probes[v] = Animals.build("gorilla", v)
+	return _probes[v]
+
+
 func _helpers() -> void:
 	_stage()
 	var dir := _arg("shots")
@@ -562,8 +807,14 @@ func _helpers() -> void:
 			seed(7)
 			var st: Dictionary = c[1]
 			var what: String = c[5]
-			if what == "strip":
+			var who := int(c[6]) if c.size() > 6 else 0
+			if kind == "gorilla":
+				d = _sized(HELPERS[kind], _probe(who))
+			if what == "strip" or what == "times":
 				pics.append(_strip(kind, d, c, dir))
+				continue
+			if what == "troop":
+				pics.append(_troop(dir))
 				continue
 			var n := 1
 			var gone: Array = []
@@ -577,7 +828,7 @@ func _helpers() -> void:
 			elif st.has("fly"):
 				up = h * 2.0
 			for i in n:
-				var m := Animals.build(kind, i)
+				var m := Animals.build(kind, who)
 				add_child(m)
 				gone.append(m)
 				m.position = Vector3(0, up, 0)
@@ -588,6 +839,12 @@ func _helpers() -> void:
 					a["lk"] = 60.0
 				for k in steps:
 					Animals.animate(m, st, 1.0 / 30.0)
+				_props(m, st, c[2])
+				if c[0] == "rider":
+					var b := Animals.build("gorilla", 5)
+					m.get_node("Rider").add_child(b)
+					for k in 60:
+						Animals.animate(b, {"ride": true}, 1.0 / 30.0)
 			if what == "body" and up == 0.0:
 				var man := Models.build_soldier("assault", 1, "woodland")
 				add_child(man)
@@ -605,8 +862,13 @@ func _helpers() -> void:
 					var sk := (gone[0] as Node).get_node("Skeleton") as Skeleton3D
 					var hb := sk.find_bone("Head")
 					if hb >= 0:
-						head += sk.get_bone_global_pose(hb).origin - sk.get_bone_global_rest(hb).origin
+						head += (sk.get_bone_global_pose(hb).origin - sk.get_bone_global_rest(hb).origin) * sk.scale.x
 				_aim(head, float(d["r"]) * 2.0, 0.0, c[3], c[4])
+			elif what == "hands":
+				_aim(Vector3(0, 0.16, -0.65), 0.62, 0.0, c[3], c[4])
+			elif kind == "gorilla":
+				var tall := 1.35 if U_UP.has(c[0]) else 1.12
+				_aim(Vector3(0, h * 0.5 * tall, 0), h * tall * 1.06, l * 1.35, c[3], c[4])
 			else:
 				_aim(Vector3(0, up + h * (0.47 if not hang else -0.55), 0), h * 1.25, l * 1.5 + (0.6 if up == 0.0 else 0.0), c[3], c[4])
 			var img := _snap()
@@ -623,4 +885,6 @@ func _helpers() -> void:
 			sheet.blit_rect(pics[i], Rect2i(0, 0, 800, 450), Vector2i((i % 2) * 800, (i / 2) * 450))
 		sheet.save_jpg("%s/%s.jpg" % [dir, kind], 0.92)
 		print("SHEET ", dir, "/", kind, ".jpg")
+	for v: int in _probes:
+		(_probes[v] as Node).free()
 	get_tree().quit()
