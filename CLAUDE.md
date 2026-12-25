@@ -162,6 +162,9 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
 - Waves come in groups (`_come_later(secs, n, from, to, kits)`; it counts in "enemies left", and comes sooner when nobody's left):
   twenty at once on level 3's plateau cost the test player 260 downs on Hard, the same soldiers in groups 5. The last ones near a
   place you're taking are marked and come out (`hold_place`, `_hunt`), whichever step they belong to.
+- On the radio enemies are "tango", "hostile", "enemy", now and then "soldier" (`calls.gd _name`, the owner, 2026-12-25), with "Tango down!".
+- A show for people who are watching runs from its own copy of the game (`git ls-files | tar` + `.godot`), never from the files being edited.
+- After changing `mission_base.gd`, `--check-only` every `mission_*.gd`: a new variable there may already exist in one of them.
 - `--family`: the FAMILY version for a test or a show, whatever was picked. `--farewell`: the test player watches the goodbye too.
 - **Looks that cost next to nothing** (2026-12-25; measured, all four together about 1 ms of a 23 ms frame): puddles and wet stone
   (`town_kit.gd` `wetness`/`raining`, set by `weather.gd _soak`; plan `"wet": 0..1`; real reflections cost 3-4 ms, so only in heavy

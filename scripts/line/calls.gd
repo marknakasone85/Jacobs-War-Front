@@ -249,6 +249,20 @@ func _is_down(id: int) -> bool:
 	return u != null and u.downed
 
 
+## What they call Scorn's people on the radio (the owner's idea): a tango, a hostile, an enemy, now and then plainly a soldier. Never
+## the same word twice running. Tests know the word from NAMES.
+const NAMES := [["tango", "tangos"], ["hostile", "hostiles"], ["tango", "tangos"], ["enemy", "enemies"], ["hostile", "hostiles"], ["soldier", "soldiers"]]
+var _name_i := -1
+
+
+func _name(n := 1) -> String:
+	var i := randi() % NAMES.size()
+	while NAMES[i][0] == (NAMES[_name_i][0] if _name_i >= 0 else ""):
+		i = randi() % NAMES.size()
+	_name_i = i
+	return NAMES[i][0 if n == 1 else 1]
+
+
 func _contact(s: Node, e: Node) -> void:
 	var id: int = e.uid
 	var group := 0
@@ -259,7 +273,7 @@ func _contact(s: Node, e: Node) -> void:
 	var p: Vector3 = e.global_position
 	var w := where(p)
 	var kind: String = e.kit_id
-	var who := "one soldier" if group <= 1 else ("%s soldiers" % (NUMBERS[group] if group < 11 else "a lot of"))
+	var who := "one " + _name() if group <= 1 else "%s %s" % [NUMBERS[group] if group < 11 else "a lot of", _name(group)]
 	var text := ""
 	var pri := 2
 	match kind:
@@ -270,7 +284,7 @@ func _contact(s: Node, e: Node) -> void:
 			text = "Armoured car, %s! Rockets, grenades, anything that goes bang!" % (w if w != "" else dir_word(p))
 			pri = 4
 		"e_armor":
-			text = ("Armoured soldier, %s! Shoot him in the head!" if Settings.blood else "Armoured soldier, %s! Hit the helmet!") % (w if w != "" else dir_word(p))
+			text = ("Armoured %s, %s! Shoot him in the head!" if Settings.blood else "Armoured %s, %s! Hit the helmet!") % [_name(), w if w != "" else dir_word(p)]
 			pri = 3
 		"e_drone":
 			text = _pick(["Drone! %s! Shoot it or hide!", "They've got eyes up. Drone, %s!"]) % _cap(dir_word(p))
@@ -279,7 +293,7 @@ func _contact(s: Node, e: Node) -> void:
 			text = _pick(["Helicopter, %s, coming in low!", "Bird in the air, %s! Get to that gun!"]) % dir_word(p)
 			pri = 4
 		"e_truck":
-			text = _pick(["Truck, %s! Soldiers in the back! Hit it before they get out!", "Troop truck! %s! Stop that truck!"]) % (w if w != "" else dir_word(p))
+			text = _pick(["Truck, %s! Hostiles in the back! Hit it before they get out!", "Troop truck! %s! Stop that truck!"]) % (w if w != "" else dir_word(p))
 			pri = 4
 		"e_sniper":
 			text = "Sniper, %s! Don't stop moving!" % (w if w != "" else dir_word(p))
@@ -289,10 +303,10 @@ func _contact(s: Node, e: Node) -> void:
 			pri = 3
 		_:
 			if w == "":
-				text = "Contact %s! %s, %s!" % [dir_word(p), _cap(who), far_word(p)]
+				text = _pick(["Contact %s! %s, %s!" % [dir_word(p), _cap(who), far_word(p)], "%s, %s, %s!" % [_cap(who), dir_word(p), far_word(p)], "Eyes on %s! %s, %s!" % [who, _cap(dir_word(p)), far_word(p)]])
 			else:
 				text = _pick(["Contact %s! %s, %s, %s!" % [dir_word(p), _cap(who), w, far_word(p)], "%s, %s! %s, %s!" % [_cap(who), w, _cap(dir_word(p)), far_word(p)],
-					"I see %s, %s. %s." % [who, w, _cap(far_word(p))]])
+					"I see %s, %s. %s." % [who, w, _cap(far_word(p))], "Eyes on %s, %s! %s!" % [who, w, _cap(far_word(p))]])
 	say(s.call_sign, text, pri, "contact", 5.0, p, func(): return _up(id), 0.7)
 
 
@@ -307,7 +321,7 @@ func on_shot_at(e: Node) -> void:
 		return
 	w = w.replace("by the ", "beside the ") if w.begins_with("by ") else w
 	var up: bool = p.y > game.me.global_position.y + 2.5
-	var t := _pick(["You're taking fire from %s!", "Shooter, %s! Get down!", "They're shooting at you from %s!"]) % w
+	var t := _pick(["You're taking fire from %s!", "Shooter, %s! Get down!", "They're shooting at you from %s!", _cap(_name()) + ", %s! He's got you in his sights!"]) % w
 	if up and randf() < 0.5:
 		t = "Look up! Shooter, %s!" % w
 	say(s.call_sign, t, 4, "shotat", 13.0, p, func(): return _up(id) and (game.clock - game.me.last_hit_t < 9.0 or game.me.suppressed > 0.1), 0.9)
@@ -382,9 +396,9 @@ func on_dead(u: Node, s: Node, how: String) -> void:
 	if s and s.is_player:
 		var f2 := _voice_for(game.me.global_position)
 		if f2 and randf() < 0.3:
-			say(f2.call_sign, _pick(["Bullseye!", "Nice one!", "Great shot."] if how == "head" else ["He's out.", "Got him!", "One less."]), 1, "praise", 16.0)
+			say(f2.call_sign, _pick(["Bullseye!", "Nice one!", "Great shot."] if how == "head" else ["Tango down!", "Got him!", "One less.", "Hostile down. Nice."]), 1, "praise", 16.0)
 	elif s and s.team == 1 and randf() < 0.22:
-		say(s.call_sign, _pick(["He's out.", "Got one!", "That's one."]), 1, "kill", 14.0)
+		say(s.call_sign, _pick(["Tango down!", "Got one!", "Hostile down.", "That's one.", "Scratch one tango!"]), 1, "kill", 14.0)
 
 
 func on_awake(_u: Node) -> void:
