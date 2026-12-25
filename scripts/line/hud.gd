@@ -260,8 +260,8 @@ func _paint_squad(sz: Vector2) -> void:
 			job = "WOUNDED  %d s" % int(s.bleed)
 		_txt(Vector2(190, y), job, 14, Color(c, 0.8))
 		var w := 74.0
-		draw.draw_rect(Rect2(292, y - 10, w, 6), Color(0, 0, 0, 0.5))
 		if s.active():
+			draw.draw_rect(Rect2(292, y - 10, w, 6), Color(0, 0, 0, 0.5))
 			draw.draw_rect(Rect2(292, y - 10, w * clampf(s.hp / s.max_hp, 0.0, 1.0), 6), GREEN if s.hp > s.max_hp * 0.4 else GOLD)
 		y -= 24.0
 

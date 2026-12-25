@@ -29,7 +29,7 @@ var _drum_mats: Array = []
 func setup(g: Node) -> void:
 	game = g
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.022, 0.022, 1.0)
+	mesh.size = Vector3(0.013, 0.013, 1.0)
 	for team in 2:
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -156,7 +156,8 @@ func _tracer(a: Vector3, b: Vector3, team: int) -> void:
 	if l < 4.0:
 		return
 	var m := _tr[_tr_next]
-	_tr_data[_tr_next] = [a, (b - a) / l, l, 0.0]
+	var skip := minf(2.2, l * 0.3)          # not from right in front of your eyes
+	_tr_data[_tr_next] = [a + (b - a) / l * skip, (b - a) / l, l - skip, 0.0]
 	m.material_override = _drum_mats[team]
 	m.visible = false
 	_tr_next = (_tr_next + 1) % TRACERS
@@ -467,7 +468,7 @@ func bleed_at(p: Vector3, dir: Vector3, k: float) -> void:
 			dark, 0.08 * k, randf_range(0.3, 0.55) * k, randf_range(0.3, 0.6), -0.4, 3.5, 0.0, 5.0)
 	for i in int(9 * k):
 		var v := dir * randf_range(1.0, 5.0) + Vector3(randf_range(-1.6, 1.6), randf_range(-0.4, 2.4), randf_range(-1.6, 1.6))
-		game.fx._drop(p, v, Color(0.2, 0.006, 0.004, 1.0), randf_range(0.5, 0.9), randf_range(0.012, 0.03), 1.0, 0.4, 0.03, p.y - 2.2)
+		game.fx._drop(p, v, Color(0.2, 0.006, 0.004, 1.0), randf_range(0.5, 0.9), randf_range(0.008, 0.02), 1.0, 0.4, 0.008, p.y - 2.2)
 	# what's behind them gets some too
 	_q.from = p
 	_q.to = p + (dir + Vector3(0, -0.12, 0)) * 3.2

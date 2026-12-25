@@ -350,6 +350,14 @@ func _think_squad() -> void:
 	# lost behind and out of sight: catch up without making you wait
 	if holding == Vector3.INF and boss and away > 42.0 and game.sneak_up(me):
 		return
+	# don't stand on your toes, or in front of your gun
+	if boss and _in_the_way(boss):
+		tactic = "aside"
+		var out: Vector3 = _clear_of(boss)
+		_leave_cover()
+		_path_t = -9.0
+		_go(out, false)
+		return
 	var leash := 9.0 if holding != Vector3.INF else 15.0
 	if away > leash * 1.7:
 		_leave_cover()
@@ -383,12 +391,33 @@ func _think_squad() -> void:
 			_look_at = me.eye() + Vector3(sin(float(boss.ctl["yaw"]) + PI + me.uid * 1.3), 0, cos(float(boss.ctl["yaw"]) + PI + me.uid * 1.3)) * 20.0
 
 
+func _in_the_way(boss: Node) -> bool:
+	var off := _flat(me.global_position - boss.global_position)
+	var d := off.length()
+	if absf(me.global_position.y - boss.global_position.y) > 1.8:
+		return false
+	if d < 1.7:
+		return true
+	var ahead := _flat(boss.look()).normalized()
+	return d < 9.0 and off.normalized().dot(ahead) > 0.93 and boss.speed < 3.0
+
+
+func _clear_of(boss: Node) -> Vector3:
+	var ahead := _flat(boss.look()).normalized()
+	var right := Vector3(-ahead.z, 0, ahead.x)
+	var off := _flat(me.global_position - boss.global_position)
+	var side := 1.0 if off.dot(right) > 0.0 or (absf(off.dot(right)) < 0.2 and int(me.uid) % 2 == 0) else -1.0
+	var p: Vector3 = boss.global_position + right * side * 3.4 - ahead * (0.5 + 0.9 * (int(me.uid) % 4))
+	p.y = me.global_position.y
+	return p
+
+
 ## A loose diamond round you, wide outside, tight indoors.
 func _spot_by(base: Vector3) -> Vector3:
 	var yaw: float = float(game.me.ctl["yaw"]) if game.me else 0.0
 	var i: int = int(me.uid) % 4
 	var wide := 1.0 if game.level.floor_of(base) < 0 else 0.55
-	var off: Vector3 = [Vector3(-3.2, 0, 1.6), Vector3(3.2, 0, 1.8), Vector3(-1.7, 0, 4.4), Vector3(1.9, 0, 4.8)][i]
+	var off: Vector3 = [Vector3(-4.2, 0, 0.8), Vector3(4.2, 0, 1.2), Vector3(-2.8, 0, 5.0), Vector3(3.0, 0, 5.6)][i]
 	return base + (off * wide).rotated(Vector3.UP, yaw)
 
 

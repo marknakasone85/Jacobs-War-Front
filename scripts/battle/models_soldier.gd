@@ -9,7 +9,7 @@ extends RefCounted
 ## (hidden copies are scaled to nothing). Marker3D "Muzzle1" (primary) and "Muzzle2" (secondary) are root
 ## children that animate_soldier keeps at the barrel tips. "CamTarget" sits at the right shoulder.
 ## Hold the Line adds two poses (st.crouch 0..1, st.downed) and a second look, "scorn": the enemy's masked troops
-## (dark grey coats, black gear, a gas mask with round goggles, no colours or badges). Without them nothing changes.
+## (slate jackets, a smooth faceless mask plate, their sign on one big left shoulder plate). Without them nothing changes.
 
 const K := preload("res://scripts/battle/models_mats.gd")
 const MB = K.MB
@@ -77,16 +77,15 @@ static func build(id: String, d: Dictionary, look := "") -> Node3D:
 	b.skinned = true
 	b.dirt_top = 0.7
 	_at(b, g, bi["Hips"])
-	pelvis(b, id)
 	if scorn:
 		scorn_belt(b, id)
+	else:
+		pelvis(b, id)
 	b.pop()
 	for side: float in [-1.0, 1.0]:
 		var lr := "L" if side < 0.0 else "R"
 		_at(b, g, bi["Leg" + lr])
 		thigh(b, id, side)
-		if scorn:
-			scorn_coat(b, id, side)
 		b.pop()
 		_at(b, g, bi["Knee" + lr])
 		shin(b, id)
@@ -109,6 +108,10 @@ static func build(id: String, d: Dictionary, look := "") -> Node3D:
 	else:
 		torso(b, id)
 	b.pop()
+	if scorn:
+		_at(b, g, bi["Aim"])            # the plate stays on the shoulder while the arm swings
+		scorn_plate(b, id)
+		b.pop()
 	_at(b, g, bi["Neck"])
 	if scorn:
 		scorn_head(b, id)
@@ -255,7 +258,7 @@ static func shin(b, id: String) -> void:
 
 static func boot(b, id: String) -> void:
 	b.dirt = 1.0
-	b.raw((BOOT if id != "" else S_GEAR) if id != "scout" else Color(0.32, 0.25, 0.17), 0.75)
+	b.raw((BOOT if id != "" else S_BLACK) if id != "scout" else Color(0.32, 0.25, 0.17), 0.75)
 	limb(b, [[0.15, 0.052, 0.056], [0.0, 0.058, 0.062], [-0.03, 0.06, 0.068]])
 	var rings := [sring_x(0.07, -0.035, 0.05, 0.05), sring_x(-0.06, -0.04, 0.056, 0.045), sring_x(-0.17, -0.05, 0.05, 0.03), sring_x(-0.215, -0.06, 0.04, 0.015)]
 	b.loft(rings, true, true, true)
@@ -483,167 +486,191 @@ static func forearm(b, id: String) -> void:
 
 
 # ================================================================= Scorn's troops
-## Black Meridian soldiers: a long dark coat, wide square shoulder plates, a high collar and a full mask with two round
-## goggles. Told from ours by shape as well as colour: no stripes, no badges.
-const S_GEAR := Color(0.045, 0.045, 0.048)
-const S_HARD := Color(0.075, 0.077, 0.082)
+## Black Meridian soldiers, our own design: a short belted jacket in cool slate grey, plain trousers, black boots, and
+## a smooth closed mask plate with one pale line down the middle. Armour on one side only: a big plate on the left
+## shoulder with their sign, a circle with a line through it. The four kinds are told apart by the shape of the head:
+## rifleman a plain round cap, heavy a high collar with no neck, engineer a tight hood with a swept-back crest, scout a
+## loose hood and shoulder cape.
+const S_BLACK := Color(0.04, 0.041, 0.045)
+const S_ARMOUR := Color(0.15, 0.165, 0.195)
+const S_PALE := Color(0.8, 0.82, 0.84)
+const S_MASK := [Vector2(0.09, -0.016), Vector2(0.098, -0.01), Vector2(0.099, 0.002), Vector2(0.095, 0.034), Vector2(0.083, 0.066), Vector2(0.062, 0.091), Vector2(0.034, 0.106), Vector2(0, 0.111)]
 
 
+## The jacket's skirt and its belt.
 static func scorn_belt(b, id: String) -> void:
+	b.dirt = 0.25
 	var k := 1.12 if id == "heavy" else 1.0
-	b.raw(S_GEAR, 0.75)
-	band_ring(b, 0.04, 0.115, 0.17 * k + 0.012, 0.112 * k + 0.014)
-	for x: float in [-0.12, -0.045, 0.045, 0.12]:
-		b.bbox(Vector3(x * k, 0.055, -0.125 * k), Vector3(0.062, 0.1, 0.045), 0.012)
-	b.raw(S_HARD, 0.4, 0.5)
-	b.bbox(Vector3(0, 0.078, -0.128 * k), Vector3(0.05, 0.045, 0.02), 0.006)
-
-
-## Coat tails: a flared panel round the outside and back of each thigh, so they swing with the legs.
-static func scorn_coat(b, id: String, side: float) -> void:
-	b.dirt = 0.4
-	b.paint(0.95, 0.9)
-	var k := 1.12 if id == "heavy" else 1.0
-	var rings := []
-	for L: Array in [[0.1, 0.112, 0.118], [-0.02, 0.12, 0.128], [-0.16, 0.132, 0.144], [-0.3, 0.143, 0.16], [-0.36, 0.147, 0.166]]:
-		rings.append(L)
-	var n := 9
-	for i in rings.size() - 1:
-		for j in n:
-			var pts := []
-			for q: Array in [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]:
-				var r: Array = rings[q[0]]
-				# from the front of the leg, round the outside, to the middle of the back
-				var a := lerpf(-1.25, 2.55, float(q[1]) / n)
-				var w := 1.0 + 0.05 * sin(float(q[1]) * 2.1 + float(q[0]) * 0.6)
-				pts.append(Vector3(side * cos(a) * r[1] * k * w, r[0], sin(a) * r[2] * k * w + 0.004))
-			var mid: Vector3 = (pts[0] + pts[2]) * 0.5
-			var out := Vector3(mid.x, 0.1, mid.z)
-			b.quad(pts[0], pts[1], pts[2], pts[3], out)
-			b.quad(pts[0], pts[1], pts[2], pts[3], -out)
-	# a holster strapped over it
-	if side > 0.0:
-		b.raw(S_GEAR, 0.7)
-		b.bbox(Vector3(side * 0.15 * k, -0.14, -0.01), Vector3(0.045, 0.17, 0.075), 0.012)
+	b.paint(0.86, 0.88)
+	limb(b, [[0.1, 0.156 * k, 0.102 * k], [0.02, 0.168 * k, 0.11 * k], [-0.07, 0.158 * k, 0.105 * k], [-0.12, 0.08, 0.07]])
+	b.paint(1.0, 0.88)
+	b.loft([hring(0.1, 0.168 * k, 0.116 * k, 2.4, 14), hring(0.02, 0.186 * k, 0.133 * k, 2.4, 14), hring(-0.055, 0.2 * k, 0.147 * k, 2.4, 14), hring(-0.05, 0.188 * k, 0.135 * k, 2.4, 14)], false, false, true)
+	b.raw(S_BLACK, 0.6)
+	band_ring(b, 0.05, 0.1, 0.178 * k + 0.004, 0.128 * k + 0.004, 2.4, 14)
+	b.raw(S_ARMOUR, 0.4, 0.4)
+	b.bbox(Vector3(-0.035, 0.075, -0.132 * k), Vector3(0.07, 0.056, 0.016), 0.005)
+	# pouches on the right side only
+	b.raw(S_BLACK, 0.8)
+	b.bbox(Vector3(0.1 * k, 0.03, -0.122 * k), Vector3(0.07, 0.1, 0.045), 0.012)
+	b.bbox(Vector3(0.178 * k, 0.025, -0.035), Vector3(0.045, 0.11, 0.085), 0.012)
+	b.bbox(Vector3(0.05, 0.03, 0.132 * k), Vector3(0.12, 0.085, 0.045), 0.012)
 
 
 static func scorn_arm(b, id: String, side: float) -> void:
 	b.dirt = 0.0
 	var k := 1.12 if id == "heavy" else 1.0
 	b.paint(1.0, 0.88)
-	limb(b, [[0.04, 0.066 * k, 0.062 * k], [-0.05, 0.064 * k, 0.062 * k], [-0.2, 0.054 * k, 0.052 * k], [-0.3, 0.048, 0.048]])
-	# square shoulder plates, wider than any of ours
-	var w := 1.25 if id == "heavy" else (0.8 if id == "scout" else 1.0)
-	b.raw(S_HARD, 0.42, 0.35)
-	b.push_at(Vector3(side * 0.035, 0.035, 0), Basis(Vector3.BACK, -side * 0.34))
-	b.bbox(Vector3.ZERO, Vector3(0.175 * w, 0.04, 0.19 * w), 0.014)
-	b.bbox(Vector3(side * 0.072 * w, -0.055, 0.0), Vector3(0.034, 0.13 * w, 0.17 * w), 0.012)
-	b.pop()
-	b.raw(S_GEAR, 0.7)
-	b.bbox(Vector3(side * 0.045 * k, -0.2, 0), Vector3(0.03, 0.11, 0.08), 0.01)
+	limb(b, [[0.045, 0.066 * k, 0.062 * k], [-0.05, 0.065 * k, 0.062 * k], [-0.2, 0.054 * k, 0.052 * k], [-0.3, 0.047, 0.047]])
+	if side < 0.0:
+		b.raw(S_ARMOUR, 0.45, 0.3)
+		b.bbox(Vector3(-0.03 * k, -0.24, 0.0), Vector3(0.05, 0.1, 0.095), 0.018)
 
 
 static func scorn_torso(b, id: String) -> void:
 	b.dirt = 0.15
 	var heavy := id == "heavy"
-	var k := 1.1 if heavy else 1.0
+	var k := 1.12 if heavy else 1.0
 	b.paint(1.0, 0.88)
-	limb(b, [[0.0, 0.158 * k, 0.103 * k], [0.15, 0.168 * k, 0.108 * k, -0.005], [0.3, 0.188 * k, 0.118 * k, -0.01], [0.4, 0.202 * k, 0.112 * k], [0.46, 0.17 * k, 0.092 * k], [0.5, 0.07, 0.06]], 12, 2.6)
+	limb(b, [[0.0, 0.16 * k, 0.106 * k], [0.15, 0.172 * k, 0.114 * k, -0.005], [0.3, 0.19 * k, 0.122 * k, -0.01], [0.4, 0.2 * k, 0.112 * k], [0.46, 0.165 * k, 0.09 * k], [0.5, 0.075, 0.066]], 14, 2.6)
 	for sx: float in [-1.0, 1.0]:
-		b.sphere(Vector3(sx * 0.185 * k, 0.4, 0.0), 0.066 * k, 10, 5, Vector3(1.0, 0.9, 1.0))
-	# a high stiff collar that hides the neck
-	b.paint(0.8, 0.85)
-	b.lathe_on(Vector3(0, 0.44, 0.006), Vector3.UP, PackedVector2Array([Vector2(0.135, 0.0), Vector2(0.128, 0.05), Vector2(0.125, 0.115), Vector2(0.112, 0.118), Vector2(0.108, 0.05)]), 12)
-	# black breastplate in two slabs, with a ridge down the middle
-	b.raw(S_HARD, 0.45, 0.3)
-	b.push_at(Vector3(0, 0.33, -0.128 * k), Basis(Vector3.RIGHT, -0.1))
-	b.loft([to3(MB.rect2(0, 0, 0.34 * k, 0.21), 0.03), to3(MB.inset(MB.rect2(0, 0, 0.34 * k, 0.21), 0.035), -0.045)])
-	b.bbox(Vector3(0, 0, -0.045), Vector3(0.03, 0.19, 0.03), 0.01)
-	b.pop()
-	b.bbox(Vector3(0, 0.165, -0.12 * k), Vector3(0.27 * k, 0.1, 0.05), 0.018)
-	b.bbox(Vector3(0, 0.07, -0.115 * k), Vector3(0.24 * k, 0.07, 0.045), 0.016)
-	b.bbox(Vector3(0, 0.27, 0.125 * k), Vector3(0.33 * k, 0.34, 0.06), 0.022)
-	b.raw(S_GEAR, 0.75)
-	for sx: float in [-1.0, 1.0]:
-		b.box(Vector3(sx * 0.11 * k, 0.455, 0.0), Vector3(0.05, 0.022, 0.25))
-		b.bbox(Vector3(sx * 0.105 * k, 0.165, -0.16 * k), Vector3(0.07, 0.115, 0.05), 0.012)
+		b.sphere(Vector3(sx * 0.185 * k, 0.4, 0.0), 0.067 * k, 10, 5, Vector3(1.0, 0.9, 1.0))
+	# the jacket closes on a slant, from the left shoulder to the right hip
+	b.paint(0.74, 0.8)
+	var n := 6
+	for i in n:
+		var t0 := float(i) / n
+		var t1 := float(i + 1) / n
+		var p := []
+		for t: float in [t0, t1]:
+			for w: float in [-0.026, 0.026]:
+				var x := lerpf(-0.1, 0.09, t) * k + w
+				var y := lerpf(0.43, 0.02, t)
+				var r := lerpf(0.112, 0.128, smoothstep(0.0, 0.3, t)) if t < 0.3 else lerpf(0.128, 0.114, (t - 0.3) / 0.7)
+				p.append(Vector3(x, y, -(r * k * sqrt(maxf(1.0 - pow(absf(x) / (0.215 * k), 2.6), 0.0)) + 0.012)))
+		b.quad(p[0], p[1], p[3], p[2], Vector3.FORWARD)
+	# a stand-up collar; the heavy's is armoured and hides his neck
+	if heavy:
+		b.raw(S_ARMOUR, 0.45, 0.3)
+		var c0 := []
+		for q: Array in [[0.4, 0.4, 0.205, 0.165, 0.0], [0.49, 0.5, 0.19, 0.172, 0.0], [0.585, 0.68, 0.168, 0.168, 0.002], [0.592, 0.69, 0.15, 0.15, 0.002], [0.5, 0.52, 0.15, 0.142, 0.0]]:
+			var ring := PackedVector3Array()
+			for j in 18:
+				var a := TAU * j / 18.0
+				var back := 0.5 + 0.5 * sin(a)
+				ring.append(Vector3(cos(a) * float(q[2]), lerpf(q[0], q[1], back * back), sin(a) * float(q[3]) + float(q[4])))
+			c0.append(ring)
+		b.loft(c0, false, false, true)
+	elif id != "scout":
+		b.paint(0.8, 0.85)
+		b.lathe_on(Vector3(0, 0.45, 0.004), Vector3.UP, PackedVector2Array([Vector2(0.118, 0.0), Vector2(0.1, 0.035), Vector2(0.092, 0.075), Vector2(0.084, 0.076), Vector2(0.084, 0.03)]), 12)
 	if id == "scout":
-		# a ragged cape over the shoulders instead of a pack
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 31
-		for i in 40:
-			var a := rng.randf_range(-PI * 0.9, PI * 0.9)
-			var p := Vector3(sin(a) * 0.2, rng.randf_range(0.34, 0.48), cos(a) * 0.13)
-			if p.z < -0.02 and absf(p.x) < 0.15:
-				p.z = 0.12
-			b.paint([0.62, 0.8, 0.95][i % 3], 0.95)
-			strip(b, p * 1.08, Vector3(rng.randf_range(-0.04, 0.04), -rng.randf_range(0.2, 0.42), rng.randf_range(0.0, 0.07) + p.z * 0.3), rng.randf_range(0.035, 0.06), Vector3(cos(a), 0, -sin(a)))
-	else:
-		# air tank for the mask, with its hose, and a square pack
-		b.bbox(Vector3(-0.02, 0.24, 0.2), Vector3(0.27, 0.34, 0.12), 0.02)
-		b.raw(S_HARD, 0.4, 0.45)
-		b.cyl(Vector3(0.12, 0.07, 0.235), Vector3(0.12, 0.43, 0.235), 0.048, 10)
-		b.sphere(Vector3(0.12, 0.43, 0.235), 0.048, 10, 5)
-		if heavy:
-			b.cyl(Vector3(-0.12, 0.07, 0.235), Vector3(-0.12, 0.43, 0.235), 0.048, 10)
-			b.sphere(Vector3(-0.12, 0.43, 0.235), 0.048, 10, 5)
-		b.raw(S_GEAR, 0.8)
-		b.cyl(Vector3(0.12, 0.46, 0.22), Vector3(0.13, 0.55, 0.1), 0.017, 6)
-		b.cyl(Vector3(0.13, 0.55, 0.1), Vector3(0.105, 0.565, -0.04), 0.017, 6)
+		# shoulder cape, longer on the left
+		b.paint(0.8, 0.94)
+		var rings := []
+		for L: Array in [[0.5, 0.09, 0.085], [0.455, 0.175, 0.13], [0.39, 0.255, 0.175], [0.28, 0.285, 0.2], [0.2, 0.292, 0.21]]:
+			var ring := PackedVector3Array()
+			for j in 20:
+				var a := TAU * j / 20.0
+				var lag := (1.0 - smoothstep(0.2, 0.45, float(L[0])))
+				var fold := 1.0 + 0.055 * sin(a * 7.0) * lag
+				ring.append(Vector3(cos(a) * float(L[1]) * fold, float(L[0]) - 0.07 * lag * maxf(-cos(a), 0.0) + 0.05 * lag * maxf(-sin(a), 0.0), sin(a) * float(L[2]) * fold))
+			rings.append(ring)
+		b.loft(rings, false, false, true)
+		return
+	# a flat pack, set off to the right
+	b.raw(S_BLACK, 0.8)
+	b.bbox(Vector3(0.03, 0.25, 0.145 * k), Vector3(0.23 * k, 0.3, 0.085), 0.025)
+	b.raw(S_ARMOUR, 0.5, 0.2)
+	b.bbox(Vector3(0.03, 0.25, 0.19 * k), Vector3(0.15 * k, 0.2, 0.02), 0.01)
+
+
+## The one big plate, on the left shoulder, turned half to the front, with the sign on it.
+static func scorn_plate(b, id: String) -> void:
+	b.dirt = 0.0
+	var k := 1.12 if id == "heavy" else 1.0
+	var z := Vector3(-0.77, 0.2, -0.6).normalized()
+	var x := Vector3.UP.cross(z).normalized()
+	b.push_at(Vector3(-0.272 * k, 0.02, -0.105 * k), Basis(x, z.cross(x), z))
+	b.raw(S_ARMOUR, 0.48, 0.25)
+	var poly := PackedVector2Array([Vector2(-0.075, -0.15), Vector2(0.075, -0.15), Vector2(0.14, -0.07), Vector2(0.14, 0.09), Vector2(0.095, 0.14), Vector2(-0.095, 0.14), Vector2(-0.14, 0.09), Vector2(-0.14, -0.07)])
+	b.stack_z(poly, [[-0.02, 0.012], [-0.008, 0.0], [0.006, 0.0], [0.018, 0.014]])
+	# the ledge that ties it to the collar
+	b.bbox(Vector3(0.0, 0.135, -0.045), Vector3(0.17, 0.028, 0.09), 0.01)
+	# the Black Meridian: a circle with a line through it
+	b.raw(S_PALE, 0.7)
+	var up := Vector3(0, 0, 0.0205)
+	for i in 28:
+		var a0 := TAU * i / 28.0
+		var a1 := TAU * (i + 1) / 28.0
+		var d0 := Vector3(cos(a0), sin(a0), 0)
+		var d1 := Vector3(cos(a1), sin(a1), 0)
+		b.quad(up + d0 * 0.064, up + d0 * 0.095, up + d1 * 0.095, up + d1 * 0.064, Vector3.BACK)
+	b.quad(up + Vector3(-0.0155, -0.123, 0.0006), up + Vector3(0.0155, -0.123, 0.0006), up + Vector3(0.0155, 0.12, 0.0006), up + Vector3(-0.0155, 0.12, 0.0006), Vector3.BACK)
+	b.pop()
 
 
 static func scorn_head(b, id: String) -> void:
 	b.dirt = 0.0
-	# balaclava, then a hard mask over the whole face
-	b.raw(S_GEAR, 0.9)
-	b.cyl(Vector3(0, -0.04, 0.0), Vector3(0, 0.1, -0.005), 0.056, 10)
-	b.sphere(Vector3(0, 0.155, -0.003), 0.106, 12, 7, Vector3(0.84, 1.12, 1.0))
-	b.raw(S_HARD, 0.38, 0.25)
-	b.loft([sring_f(-0.05, 0.135, 0.084, 0.092), sring_f(-0.095, 0.132, 0.077, 0.08), sring_f(-0.122, 0.122, 0.055, 0.058), sring_f(-0.132, 0.112, 0.036, 0.035)], true, true, true)
-	# snout with a filter can on each side
-	b.raw(S_GEAR, 0.6)
-	b.cyl(Vector3(0, 0.09, -0.115), Vector3(0, 0.082, -0.152), 0.03, 12, true, 0.026)
-	for sx: float in [-1.0, 1.0]:
-		b.raw(S_HARD, 0.45, 0.4)
-		b.cyl(Vector3(sx * 0.045, 0.085, -0.1), Vector3(sx * 0.088, 0.07, -0.128), 0.031, 12)
-		b.raw(S_GEAR, 0.8)
-		b.cyl(Vector3(sx * 0.088, 0.07, -0.128), Vector3(sx * 0.091, 0.069, -0.13), 0.024, 12)
-	# two round goggles that catch the light
-	for sx: float in [-1.0, 1.0]:
-		var o := Vector3(sx * 0.036, 0.176, -0.1)
-		var d := Vector3(sx * 0.2, 0.05, -1).normalized()
-		b.raw(S_GEAR, 0.45, 0.4)
-		b.cyl(o, o + d * 0.036, 0.034, 14)
-		b.raw(Color(0.95, 0.36, 0.08), 0.1, 0.0, 0.022)
-		b.cyl(o + d * 0.036, o + d * 0.038, 0.0255, 14)
-	b.raw(S_GEAR, 0.8)
-	band_ring(b, 0.165, 0.192, 0.094, 0.106, 2.0, 14)
-	if id == "scout":
-		# a hood
-		b.paint(0.85, 0.92)
-		b.lathe_on(Vector3(0, 0.0, 0.012), Vector3.UP, PackedVector2Array([Vector2(0.13, 0.02), Vector2(0.128, 0.1), Vector2(0.126, 0.2), Vector2(0.108, 0.27), Vector2(0.06, 0.318), Vector2(0, 0.335)]), 14)
-		b.push_at(Vector3(0, 0.19, -0.105), Basis(Vector3.RIGHT, -0.12))
-		b.raw(S_GEAR, 0.9)
-		b.pop()
-		return
-	# helmet: a deep bowl with a flared neck guard and a low crest
-	var k := 1.08 if id == "heavy" else 1.0
-	b.raw(S_HARD, 0.4, 0.35)
-	b.lathe_on(Vector3(0, 0.0, 0.004), Vector3.UP, PackedVector2Array([Vector2(0.118 * k, 0.2), Vector2(0.134 * k, 0.203), Vector2(0.133 * k, 0.235), Vector2(0.12 * k, 0.28), Vector2(0.088 * k, 0.31), Vector2(0.045 * k, 0.325), Vector2(0, 0.328)]), 16)
-	b.push_at(Vector3(0, 0.17, 0.085), Basis(Vector3.RIGHT, 0.42))
-	b.bbox(Vector3.ZERO, Vector3(0.24 * k, 0.1, 0.05), 0.02)
+	b.raw(S_BLACK, 0.92)
+	b.cyl(Vector3(0, -0.05, 0.0), Vector3(0, 0.1, 0.0), 0.058, 10)
+	b.sphere(Vector3(0, 0.155, 0.0), 0.104, 12, 7, Vector3(0.86, 1.14, 1.0))
+	# the mask: one smooth plate over the whole face, matt black
+	b.raw(Color(0.022, 0.022, 0.025), 0.82)
+	b.push(Transform3D(Basis.from_scale(Vector3(0.92, 1.3, 1.0)), Vector3(0, 0.142, -0.022)))
+	b.lathe_on(Vector3.ZERO, Vector3.FORWARD, PackedVector2Array(S_MASK), 20, true, 60.0)
+	# one thin pale line down the middle of it
+	b.raw(S_PALE, 0.7)
+	var line := PackedVector3Array()
+	for i in range(3, S_MASK.size()):
+		var q: Vector2 = S_MASK[i]
+		line.append(Vector3(0, q.x, -q.y))
+	for i in range(S_MASK.size() - 2, 1, -1):
+		var q: Vector2 = S_MASK[i]
+		line.append(Vector3(0, -q.x, -q.y))
+	for i in line.size() - 1:
+		var out := ((line[i] + line[i + 1]) * Vector3(0, 0.6, 1)).normalized()
+		var h := Vector3(0.0052, 0, 0)
+		var l := out * 0.0016
+		b.quad(line[i] - h + l, line[i] + h + l, line[i + 1] + h + l, line[i + 1] - h + l, out)
 	b.pop()
-	b.bbox(Vector3(0, 0.317, 0.0), Vector3(0.03, 0.045, 0.2), 0.012)
-	b.bbox(Vector3(0, 0.215, -0.122), Vector3(0.17, 0.022, 0.05), 0.008)
-
-
-## A ring in the XY plane at z round (0, cy), for the mask.
-static func sring_f(z: float, cy: float, a: float, bb: float) -> PackedVector3Array:
-	var ring := PackedVector3Array()
-	for i in 14:
-		var t := TAU * i / 14.0
-		ring.append(Vector3(cos(t) * a, cy + sin(t) * bb * (1.0 if sin(t) > 0.0 else 1.15), z))
-	return ring
+	match id:
+		"heavy":
+			# a low, broad dome sunk into the collar
+			b.raw(S_ARMOUR, 0.45, 0.3)
+			b.lathe_on(Vector3(0, 0, 0.008), Vector3.UP, PackedVector2Array([Vector2(0.112, 0.17), Vector2(0.138, 0.178), Vector2(0.142, 0.21), Vector2(0.13, 0.25), Vector2(0.095, 0.278), Vector2(0.045, 0.29), Vector2(0, 0.292)]), 16, true, 60.0)
+		"engineer":
+			# a hood tight to the skull, and a crest swept back from the brow
+			b.paint(0.84, 0.85)
+			b.sphere(Vector3(0, 0.168, 0.012), 0.11, 14, 8, Vector3(0.9, 1.12, 1.04))
+			b.raw(S_ARMOUR, 0.45, 0.3)
+			b.stack_x(PackedVector2Array([Vector2(-0.075, 0.262), Vector2(-0.03, 0.312), Vector2(0.06, 0.352), Vector2(0.172, 0.372), Vector2(0.128, 0.3), Vector2(0.122, 0.21), Vector2(0.08, 0.2), Vector2(0.0, 0.25)]),
+				[[-0.017, 0.008], [-0.008, 0.0], [0.008, 0.0], [0.017, 0.008]])
+		"scout":
+			# a loose hood hanging to the shoulders, its peak falling backwards; open at the face
+			b.paint(0.8, 0.94)
+			var rows := []
+			var m := 16
+			for L: Array in [[-0.075, 0.175, 0.15, 0.02, 0.5], [0.02, 0.148, 0.152, 0.02, 0.62], [0.12, 0.134, 0.152, 0.018, 0.66], [0.21, 0.13, 0.148, 0.014, 0.6], [0.268, 0.112, 0.138, 0.016, 0.34], [0.315, 0.076, 0.108, 0.036, 0.0], [0.338, 0.03, 0.05, 0.088, 0.0]]:
+				var row := []
+				for j in m + 1:
+					var a := lerpf(-PI * 0.5 + float(L[4]), PI * 1.5 - float(L[4]), float(j) / m)
+					var fold := 1.0 + 0.035 * sin(a * 5.0 + float(L[0]) * 9.0)
+					row.append(Vector3(cos(a) * float(L[1]) * fold, L[0], sin(a) * float(L[2]) * fold + float(L[3])))
+				rows.append(row)
+			for i in rows.size() - 1:
+				for j in m:
+					var mid: Vector3 = (rows[i][j] + rows[i + 1][j + 1]) * 0.5
+					var out := Vector3(mid.x, 0.03, mid.z - 0.02)
+					b.quad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j], out)
+					if i < 5:
+						b.quad(rows[i][j] * 0.985, rows[i][j + 1] * 0.985, rows[i + 1][j + 1] * 0.985, rows[i + 1][j] * 0.985, -out)
+			var tip: Vector3 = Vector3(0, 0.334, 0.15)
+			for j in m:
+				b.tri(rows[6][j], rows[6][j + 1], tip, Vector3(rows[6][j].x, 0.05, rows[6][j].z - 0.088))
+		_:
+			# a plain round cap, no brim
+			b.raw(S_ARMOUR, 0.5, 0.25)
+			b.lathe_on(Vector3(0, 0.0, 0.012), Vector3.UP, PackedVector2Array([Vector2(0.1, 0.118), Vector2(0.119, 0.122), Vector2(0.124, 0.17), Vector2(0.122, 0.222), Vector2(0.106, 0.272), Vector2(0.075, 0.304), Vector2(0.038, 0.32), Vector2(0, 0.325)]), 18, true, 60.0)
 
 
 # ================================================================= weapons

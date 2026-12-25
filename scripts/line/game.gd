@@ -319,7 +319,7 @@ func pick_cover(u: Node, threat: Vector3, reach: float, towards := Vector3.INF) 
 			for k in _covers.get(Vector2i(x, z), []):
 				var p: Vector3 = k["pos"]
 				var d := p.distance_to(from)
-				if d > reach or absf(p.y - from.y) > 3.4 or _taken.has(p):
+				if d > reach or absf(p.y - from.y) > 3.4 or _taken.has(p) or (u.team == 1 and me != null and u != me and p.distance_squared_to(me.global_position) < 5.0):
 					continue
 				var to := threat - p
 				to.y = 0.0

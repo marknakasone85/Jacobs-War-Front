@@ -403,13 +403,21 @@ func _soldiers() -> void:
 	cam.rotation.x = -0.2
 	await _shot(dir + "/downed.png")
 	clear.call()
-	# side by side at 80 m, at the game's field of view, standing and crouched
+	# 25 m: can you read the sign? Then pairs at 80 m at the game's field of view: on a white wall, and in shadow
+	put.call("assault", "desert", 1, Vector3(-1.2, 0, -25), PI, {})
+	put.call("assault", "scorn", 0, Vector3(0.0, 0, -25), PI, {})
+	put.call("heavy", "scorn", 0, Vector3(1.3, 0, -25), PI, {"weapon": "lmg"})
 	cam.rotation = Vector3.ZERO
-	cam.position = Vector3(0, 1.62, 60)
-	put.call("assault", "desert", 1, Vector3(-2.4, 0, -20), PI, {})
-	put.call("assault", "scorn", 0, Vector3(-0.8, 0, -20), PI, {})
-	put.call("scout", "desert", 1, Vector3(0.8, 0, -20), PI, {"crouch": 1.0})
-	put.call("engineer", "scorn", 0, Vector3(2.4, 0, -20), PI, {"crouch": 1.0})
+	cam.position = Vector3(0, 1.62, 0)
+	cam.fov = 75
+	await _shot(dir + "/far25.png")
+	clear.call()
+	_block(Vector3(-14.5, 3, -24), Vector3(6, 6, 4), Color(0.9, 0.89, 0.86))
+	cam.position = Vector3(-6, 1.62, 60)
+	put.call("assault", "desert", 1, Vector3(-15.6, 0, -20), PI, {})
+	put.call("assault", "scorn", 0, Vector3(-13.6, 0, -20), PI, {})
+	put.call("assault", "desert", 1, Vector3(-0.8, 0, -20), PI, {})
+	put.call("engineer", "scorn", 0, Vector3(1.0, 0, -20), PI, {})
 	cam.fov = 75
 	await _shot(dir + "/far80.png")
 	cam.fov = 75.0 / 1.5
