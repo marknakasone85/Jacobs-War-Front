@@ -107,7 +107,7 @@ func _things() -> Array:
 	var out := []
 	var level: Node = game.level
 	for w in (level.get("weak") if level.get("weak") is Array else []):
-		if not bool(w["broken"]):
+		if not bool(w["broken"]) and not bool(w.get("later", false)):          # (later: not while they're shooting from it)
 			out.append({"kind": "wall", "ref": w, "pos": w["pos"], "name": str(w.get("name", "the wall")), "wide": 2.8, "w": 1.6})
 	for t in level.spots.get("lookouts", []):
 		var up: Array = _up_there(t["pos"])

@@ -69,11 +69,13 @@ func _step(n: int) -> void:
 	match n:
 		1:
 			_troop_on()
-			title = "The first gate"
-			hint = "Look at the wall and press F. Tumbo has been looking forward to this."
+			title = "Take the beach"
+			hint = "They're up on the wall. Clear it, so Tumbo can get close."
 			_ring(1)
-			_weak_marks(0)
-			aim_name = "First wall"
+			for w in (level.get("weak") if level.get("weak") is Array else []):
+				w["later"] = true
+			aim_name = ""
+			say("sniper", "They're all along the wall! Tumbo can't get near it like this.", "a1", _spot("gate2"), 0.8)
 		2:
 			_check = _by(_spot("ring2"))
 			title = "The second gate"
@@ -86,12 +88,14 @@ func _step(n: int) -> void:
 			say("sniper", "Two birds coming round the mountain!", "b1", _spot("ring2") + Vector3(60, 25, -40), 0.9)
 		3:
 			_check = _by(_spot("ring3"))
-			title = "The third gate"
-			hint = "No way through and no way over. But somebody is already inside."
+			title = "Hold the gate"
+			hint = "The next lot is coming out through the hole. Let them come to you."
 			_ring(3)
-			aim = _spot("gate3")
-			aim_name = "Third gate"
-			say("engineer", "Solid steel. We'd need somebody on the inside. Somebody nobody ever notices.", "c1", _spot("gate3"))
+			aim = _spot("gate2")
+			aim_name = "Second gate"
+			_come(7, _spot("ring3"), _spot("ring2"), ["e_storm", "e_rifle", "e_storm"])
+			_come_later(15.0, 7, _spot("ring3"), _spot("ring2"), ["e_rifle", "e_armor", "e_storm"])
+			say("heavy", "Here they come, out of the hole! Thank you, Lotus!", "c0", _spot("gate2"), 0.9)
 		4:
 			_check = _by(_spot("ring3"))
 			title = "Get Scorn"
@@ -168,6 +172,24 @@ func _run(dt: float, me: Vector3) -> void:
 	_he_waits(dt, me)
 	match step:
 		1:
+			if _phase == 0:                    # first the people on the wall
+				var up := _left()
+				counter = "%d left on the wall" % up
+				aim = _nearest_foe(me) if up <= 4 and up > 0 else level.near(_spot("beach").lerp(_spot("ring2"), 0.45)) + Vector3(0, 3.0, 0)
+				_flush(dt, up)
+				if up <= 2 or _t > 150.0:
+					_phase = 1
+					_t = 0.0
+					counter = ""
+					title = "The first gate"
+					hint = "Look at the weak wall and press F. Tumbo has been looking forward to this."
+					aim_name = "First wall"
+					for w in (level.get("weak") if level.get("weak") is Array else []):
+						w["later"] = false
+					_weak_marks(0)
+					game.hud.banner("The beach is ours", "Now Tumbo. Look at the weak wall and press F.")
+					say("medic", "Tumbo is cracking his knuckles. Can gorillas do that?", "a2", Vector3.INF, 0.6)
+				return
 			var best := Vector3.INF
 			for w in (level.get("weak") if level.get("weak") is Array else []):
 				if int(w["ring"]) == 0 and not bool(w["broken"]) and (best == Vector3.INF or me.distance_to(w["pos"]) < me.distance_to(best)):
@@ -227,13 +249,47 @@ func _second(me: Vector3) -> void:
 
 # ---- 3: Flash
 func _third(me: Vector3) -> void:
-	if _phase == 0:
+	if _phase == 0:                            # out through the hole they come
+		counter = "%d left" % _left()
+		aim = _spot("gate2") if _left() > 4 else _nearest_foe(me)
+		_flush(get_physics_process_delta_time(), _left())
+		if _left() <= 3 and _t > 17.0 or _t > 130.0:
+			_phase = 3
+			_t = 0.0
+			title = "The third gate"
+			hint = "No way through and no way over. But somebody is already inside."
+			aim = _spot("gate3")
+			aim_name = "Third gate"
+			say("engineer", "Solid steel. We'd need somebody on the inside. Somebody nobody ever notices.", "c1", _spot("gate3"))
+	elif _phase == 3:
 		counter = "%d m to the gate" % int(me.distance_to(aim))
 		if me.distance_to(aim) < 12.0 and _t > 6.0:
-			_phase = 1
+			_phase = 4
 			_t = 0.0
+			title = "Give Flash time"
+			hint = "He's walking to the lever, as fast as he can. They're coming up behind you!"
+			game.hud.banner("Somebody is inside: FLASH!", "He's on his way to the lever. Hold them off.")
 			say("sniper", "Did you hear that? Like a very... slow... slide whistle.", "c2", _spot("gate3"))
 			game.bank._sets.merge((load("res://scripts/line/sloth_sounds.gd") as GDScript).all(), true)
+			game.bank.play("sloth/up", _spot("gate3"), 10.0)
+			_come(6, _spot("ring2"), _by(_spot("gate3"), Vector3(0, 0, 9)), ["e_rifle", "e_storm", "e_rifle"])
+			_come_later(16.0, 6, _spot("ring2"), _by(_spot("gate3"), Vector3(0, 0, 9)), ["e_storm", "e_armor", "e_rifle"])
+			say("medic", "Behind us! They came round through Tumbo's hole!", "c5", _spot("ring3"), 0.8)
+	elif _phase == 4:                          # nine metres at Flash speed
+		var walk := maxf(0.0, 9.0 - _t * 0.21)
+		progress = clampf(1.0 - walk / 9.0, 0.0, 1.0)
+		progress_text = "Flash: %.1f m to the lever" % walk
+		counter = "%d left" % _left() if _left() > 0 else ""
+		aim = _spot("gate3")
+		if _t > 21.0 and not _said.has("nap"):
+			_said["nap"] = true
+			say("engineer", "Has he stopped?", "c6")
+			say("medic", "He's thinking.", "c7")
+		if walk <= 0.0:
+			_phase = 1
+			_t = 0.0
+			progress = -1.0
+			aim_name = ""
 			game.bank.play("sloth/up", _spot("gate3"), 10.0)
 	elif _phase == 1:
 		counter = ""
@@ -313,6 +369,7 @@ func _last_stand(dt: float, me: Vector3) -> void:
 			say("hq", "Four minutes to the helicopter. Hold that pad.", "p1", Vector3.INF, 0.7)
 			_come(9, _from("stairs"), _spot("pad"), ["e_rifle", "e_storm", "e_rifle"])
 			_come(5, _from("west"), _spot("pad"), ["e_storm", "e_armor"])
+			_come_later(16.0, 7, _from("stairs"), _spot("pad"), ["e_rifle", "e_storm", "e_rifle"])
 		1:
 			_pad_state(dt, me, "Wave 1")
 			if _left() <= 1 and _t > 8.0 or _t > 100.0:
@@ -321,6 +378,7 @@ func _last_stand(dt: float, me: Vector3) -> void:
 				supply(_spot("pad"), "padcrate")
 				_come(9, _from("west"), _spot("pad"), ["e_armor", "e_rifle", "e_storm"])
 				_come(9, _from("east"), _spot("pad"), ["e_rifle", "e_rocket", "e_storm"])
+				_come_later(18.0, 8, _from("stairs"), _spot("pad"), ["e_storm", "e_armor", "e_rifle"])
 				say("sniper", "Both sides! Same as always. ...What's that noise?", "p2", _from("west"), 0.8)
 		2:
 			_pad_state(dt, me, "Wave 2")
