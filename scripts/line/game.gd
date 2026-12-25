@@ -102,17 +102,30 @@ var hulls: Array = []               # cars and wrecks: brains walk round them
 func render_scale() -> void:
 	var vp := get_viewport()
 	var sharp := DisplayServer.screen_get_scale() >= 1.5 or DisplayServer.window_get_size().y >= 1500
-	var k: float = [0.5, 0.58, 0.67][clampi(Settings.quality, 0, 2)] if sharp else [0.7, 0.85, 1.0][clampi(Settings.quality, 0, 2)]
+	var k: float = [0.5, 0.58, 0.67][clampi(Settings.quality, 0, 2)] if sharp else [0.62, 0.70, 0.80 if _metalfx() else 1.0][clampi(Settings.quality, 0, 2)]
 	if Settings.has_arg("render-scale"):
 		k = clampf(float(Settings.arg("render-scale")), 0.3, 1.0)
 	_scale = maxf(0.4, k - _scale_down)
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if _scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_mode = (Viewport.SCALING_3D_MODE_METALFX_SPATIAL if _metalfx() else Viewport.SCALING_3D_MODE_FSR) if _scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	if Settings.has_arg("upscale"):            # for measuring: fsr2, fx (MetalFX spatial), fxt (temporal)
+		_scale = float(Settings.arg("render-scale", "0.67"))
+		vp.scaling_3d_mode = {"fsr": Viewport.SCALING_3D_MODE_FSR, "fsr2": Viewport.SCALING_3D_MODE_FSR2, "fx": Viewport.SCALING_3D_MODE_METALFX_SPATIAL, "fxt": Viewport.SCALING_3D_MODE_METALFX_TEMPORAL}.get(Settings.arg("upscale"), Viewport.SCALING_3D_MODE_BILINEAR)
+		if Settings.arg("upscale") in ["fsr2", "fxt"]:
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.scaling_3d_scale = _scale
 	vp.fsr_sharpness = 0.3
 
 
+## Apple's own way of making a small picture big (measured on 2026-12-25 in the heaviest scene of level 3: 27 frames a second drawn
+## in full, 44 with FSR at 0.67, 47 with this, and it looks nearly like the full one). Other computers keep FSR.
+static func _metalfx() -> bool:
+	var rd := RenderingServer.get_rendering_device()
+	return rd != null and rd.has_feature(RenderingDevice.SUPPORTS_METALFX_SPATIAL)
+
+
 func _watch_speed(dt: float) -> void:
-	if not playing or get_tree().paused or DisplayServer.get_name() == "headless":
+	if not playing or get_tree().paused or DisplayServer.get_name() == "headless" or Settings.has_arg("upscale"):
 		return
 	_slow_t = _slow_t + dt if Engine.get_frames_per_second() < 50.0 else maxf(0.0, _slow_t - dt * 2.0)
 	if _slow_t > 2.5 and _scale > 0.42 and clock > 8.0:
