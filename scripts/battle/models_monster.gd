@@ -38,7 +38,7 @@ extends RefCounted
 
 const K := preload("res://scripts/battle/models_mats.gd")
 
-const IDS := ["ape", "lizard", "worm", "moth", "golem"]
+const IDS := ["ape", "lizard", "worm", "moth", "golem", "crane", "dragon"]          # (crane, dragon: only in Hold the Line's hunts)
 const HIT_ACTS := {"ape": ["swat", "pound"], "lizard": ["tail", "stomp"], "worm": ["slam", "burst"], "moth": ["gust"],
 	"golem": ["slam", "quake"]}
 const RELEASE_ACTS := {"ape": ["throw"], "worm": ["spit"], "golem": ["throw"]}
@@ -483,6 +483,48 @@ const STYLES := {
 	h = n;
 	bk = 0.03;
 """,
+	# painted steel (the Stacker): m1 = black and yellow stripes, m2 = how worn it is: chips down to the rust, rust that has run, dust
+	"steel": """
+	float fine = 1.0 - smoothstep(0.02, 0.16, px);
+	float big = fbm(rp * 0.45 + 3.0);
+	if (cm.g > 0.5) {
+		float s = abs(fract((rp.x + rp.y + rp.z) * 0.92) - 0.5) * 2.0;
+		float e = clamp(px * 1.6, 0.02, 0.5);
+		base = mix(lin(vec3(0.03, 0.03, 0.035)), base, smoothstep(0.5 - e, 0.5 + e, s));
+	}
+	base *= 0.84 + 0.30 * big;
+	float worn = cm.b;
+	float spots = vnoise(rp * 2.6 + 11.0) * 0.62 + vnoise(rp * 8.5) * 0.38;
+	float chip = smoothstep(0.735 - 0.06 * worn, 0.765 - 0.06 * worn, spots) * worn * fine;
+	float run = smoothstep(0.55, 0.92, vnoise(rp * vec3(3.4, 0.28, 3.4) + 7.0)) * worn;
+	base = mix(base, base * vec3(0.60, 0.44, 0.34), run * 0.55);
+	base = mix(base, lin(vec3(0.27, 0.13, 0.07)), chip * 0.9);
+	h = big * 0.3 - chip * 0.5;
+	bk = 0.012 * fine;
+	rough = clamp(rough + 0.22 * run + 0.4 * chip + 0.10 * (vnoise(rp * 5.0) - 0.5), 0.05, 1.0);
+	METALLIC = 0.12 * (1.0 - chip);
+	SPECULAR = 0.5;
+	EMISSION = lin(COLOR.rgb) * cm.a * 4.0;
+""",
+	# the skin of a dragon's wing: thin, the light comes through it, veins that branch out from the bones (m1 = 0 at the bone .. 1 at the edge)
+	"membrane": """
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
+	float fine = 1.0 - smoothstep(0.04, 0.3, px);
+	float cloudy = fbm(rp * 0.55 + 2.0);
+	float v1 = abs(fbm(rp * vec3(0.9, 0.5, 0.9) + 7.0) - 0.5);
+	float v2 = abs(vnoise(rp * 2.3 + 3.0) - 0.5);
+	float vein = (1.0 - smoothstep(0.0, 0.035 + px * 0.2, v1)) * 0.8 + (1.0 - smoothstep(0.0, 0.05 + px * 0.3, v2)) * 0.35 * fine;
+	base *= 0.72 + 0.5 * cloudy;
+	base = mix(base, base * vec3(0.34, 0.24, 0.24), clamp(vein, 0.0, 1.0) * (1.0 - 0.6 * cm.g));
+	h = cloudy * 0.5 - vein * 0.3;
+	bk = 0.02 * fine;
+	rough = 0.5;
+	SPECULAR = 0.35;
+	BACKLIGHT = lin(vec3(1.0, 0.40, 0.14)) * (0.75 - 0.45 * clamp(vein, 0.0, 1.0)) * (1.0 - 0.7 * smoothstep(0.85, 1.0, cm.g));
+	EMISSION = base * 0.10;
+""",
 	# icicles
 	"ice": """
 	float n = vnoise(rp * 4.0);
@@ -507,7 +549,7 @@ const STYLES := {
 """,
 }
 ## Glow energy and mouth-heat colour per monster.
-const ENERGY := {"ape": 3.8, "lizard": 3.6, "worm": 3.6, "moth": 3.4, "golem": 4.0}
+const ENERGY := {"ape": 3.8, "lizard": 3.6, "worm": 3.6, "moth": 3.4, "golem": 4.0, "crane": 3.0, "dragon": 3.4}
 const HEAT_COL := {"golem": Color(0.35, 0.75, 1.0)}
 
 
@@ -516,7 +558,7 @@ static func _shader(style: String, skinned: bool) -> Shader:
 	if _shaders.has(key):
 		return _shaders[key]
 	var rm := ""
-	if style in ["wing", "thin"]:
+	if style in ["wing", "thin", "membrane"]:
 		rm = ", cull_disabled"
 	var code := SHADER_HEAD.replace("%RM%", rm).replace("%NOISE%", K.NOISE).replace("%BODY%", STYLES[style])
 	code = code.replace("%REST%", "CUSTOM1.xyz" if skinned else "VERTEX")

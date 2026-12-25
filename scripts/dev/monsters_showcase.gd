@@ -48,6 +48,8 @@ func _ready() -> void:
 	for id: String in MonsterModels.IDS:
 		if only != "" and id != only:
 			continue
+		if not SPOT.has(id):          # made for Hold the Line's hunts only (hunt_show.gd shows them)
+			continue
 		if not MonsterModels.has_model(id):
 			print("no model yet: ", id)
 			continue
@@ -260,6 +262,8 @@ func _check() -> void:
 	var checked := 0
 	print("---- monster check ----")
 	for id: String in MonsterModels.IDS:
+		if not SPOT.has(id):
+			continue
 		if not MonsterModels.has_model(id):
 			print("SKIP %-7s no model file yet (the game uses its placeholder shapes)" % id)
 			continue

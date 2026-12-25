@@ -41,6 +41,11 @@ static func make(name: String, v: int, rate: int, rng: RandomNumberGenerator) ->
 		"spit": return spit(rate, rng)
 		"dust_cloud": return dust_cloud(rate, rng)
 		"shake_warning": return shake_warning(rate, rng)
+		"roar_crane": return roar_crane(rate, rng)
+		"far_roar_crane": return far_roar(rate, rng, 2.8, 150.0, 140.0, 0.4, 25.0)
+		"crane_chime": return crane_chime(rate, rng)
+		"crane_servo": return crane_servo(rate, rng)
+		"crane_down": return crane_down(rate, rng)
 	return PackedFloat32Array()
 
 
@@ -259,6 +264,56 @@ static func roar_golem(rate: int, rng: RandomNumberGenerator) -> PackedFloat32Ar
 	b = S.crackle(b, rate, 0.5, 2.9, 0.3, 90, 0.003, 3500.0, rng, 0.5)                        # gravel falling
 	b = S.echo(b, rate, 0.33, 0.3, 800.0)
 	return S.finish(b, rate, 0.89, 2.4, 20.0)
+
+
+## THE STACKER, the harbour crane: a ship's horn with a rattle in it, and steel that groans.
+static func roar_crane(rate: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var j := rng.randf_range(0.98, 1.02)
+	var b := S.make(3.3, rate)
+	var amp := PackedFloat32Array([0.0, 0.0, 0.08, 1.0, 0.95, 0.95, 1.05, 0.05, 1.2, 0.05, 1.28, 1.0, 2.5, 0.95, 2.75, 0.0])
+	for f: Array in [[146.0, 1.0], [174.0, 0.8], [220.0, 0.5]]:                                 # three horns that don't quite agree
+		b = voice(b, rate, 0.0, 2.8, float(f[1]), PackedFloat32Array([0.0, float(f[0]) * j * 0.97, 0.1, float(f[0]) * j, 2.4, float(f[0]) * j, 2.8, float(f[0]) * j * 0.9]),
+			[700.0, 720.0, 4.0, 1.0], [1650.0, 1600.0, 5.0, 0.7], 31.0, 0.18, 0.06, 0.004, 5.0, 0.002, amp, rng)
+	var g := S.make(3.3, rate)
+	g = S.band(g, rate, 0.1, 2.8, 0.8, 340.0, 900.0, 5.0, 0.6, 0.9, rng)                     # steel on steel
+	g = S.am_loop(g, rate, 11.0, 0.7)
+	b = S.mix(b, g, rate, 0.0, 0.5)
+	b = S.burst(b, rate, 2.7, 0.5, 0.004, 0.35, 6000.0, 1500.0, 500.0, rng)                    # and lets off some steam
+	b = S.echo(b, rate, 0.36, 0.3, 1200.0)
+	return S.finish(b, rate, 0.89, 1.8, 50.0)
+
+
+## Ding-dong, like in a railway station.
+static func crane_chime(rate: int, _rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := S.make(1.9, rate)
+	for n: Array in [[0.0, 784.0], [0.42, 622.0]]:
+		var f: float = n[1]
+		b = S.ring(b, rate, n[0], 0.9, PackedFloat32Array([f, 1.0, 0.50, f * 2.0, 0.34, 0.32, f * 3.01, 0.16, 0.18, f * 4.2, 0.08, 0.09]))
+	b = S.echo(b, rate, 0.19, 0.22, 2500.0)
+	return S.finish(b, rate, 0.85, 0.0, 150.0)
+
+
+## An electric motor and a pump: something heavy starts to move.
+static func crane_servo(rate: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := S.make(1.5, rate)
+	b = voice(b, rate, 0.0, 1.4, 0.8, PackedFloat32Array([0.0, 90.0, 0.35, 210.0, 1.0, 232.0, 1.4, 120.0]), [900.0, 1300.0, 6.0, 1.0], [2300.0, 2700.0, 7.0, 0.5], 46.0, 0.35, 0.12, 0.01, 7.0, 0.004,
+		PackedFloat32Array([0.0, 0.0, 0.08, 0.8, 1.0, 1.0, 1.38, 0.0]), rng)
+	b = S.band(b, rate, 0.05, 1.2, 0.30, 500.0, 1500.0, 1.5, 0.3, 0.6, rng)
+	b = S.thump(b, rate, 1.18, 0.8, 130.0, 60.0, 0.02, 0.002, 0.08)
+	b = S.burst(b, rate, 1.18, 0.4, 0.001, 0.06, 4000.0, 900.0, 200.0, rng)
+	return S.finish(b, rate, 0.85, 1.4, 50.0)
+
+
+## Power off: a motor that runs down, a long sigh of air, a clunk.
+static func crane_down(rate: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := S.make(2.6, rate)
+	b = voice(b, rate, 0.0, 2.3, 0.9, PackedFloat32Array([0.0, 260.0, 0.5, 190.0, 1.4, 80.0, 2.2, 26.0]), [1200.0, 260.0, 5.0, 1.0], [2600.0, 700.0, 6.0, 0.5], 23.0, 0.45, 0.10, 0.01, 4.0, 0.01,
+		PackedFloat32Array([0.0, 0.0, 0.04, 1.0, 1.5, 0.7, 2.25, 0.0]), rng)
+	b = S.burst(b, rate, 0.25, 0.55, 0.12, 0.7, 5000.0, 900.0, 300.0, rng)
+	b = S.thump(b, rate, 1.95, 1.0, 90.0, 38.0, 0.03, 0.003, 0.14)
+	b = S.burst(b, rate, 1.95, 0.5, 0.001, 0.08, 3000.0, 500.0, 100.0, rng)
+	b = S.echo(b, rate, 0.27, 0.22, 900.0)
+	return S.finish(b, rate, 0.87, 1.4, 35.0)
 
 
 ## A roar from far away: a thin low wail with a growl, rolling off over the hills. No highs.

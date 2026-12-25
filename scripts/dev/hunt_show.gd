@@ -532,3 +532,135 @@ func _worm() -> void:
 		await pic(q[0])
 	await film(5.0)
 	await pic("s_end")
+
+
+# ---------------------------------------------------------------- 7 the Stacker
+func _crane() -> void:
+	await film(1.6)
+	await pic("a_port")
+	m._film_all = 9.0
+	m.skip_film()
+	await film(0.8)
+	await pic("b_start")
+	me_at(222, 189.5, b.global_position + Vector3(0, 8, 0))
+	man(0, 226, 190, b.global_position + Vector3(0, 9, 0))
+	await film(0.6)
+	face(b.global_position + Vector3(0, 7.5, 0))
+	await film(0.3)
+	await pic("c_crane")
+	me_at(207, 187, m._pile_top)
+	await film(0.5)
+	face(m._pile_top - Vector3(0, 3, 0))
+	await film(0.3)
+	await pic("d_pile")
+	m._told["pile"] = true
+	m._meet_it()
+	for q in [["e_wakes", 2.6], ["f_van", 3.0], ["g_up", 1.2], ["h_neatly", 3.6], ["i_name", 3.6]]:
+		await film(q[1])
+		await pic(q[0])
+	m._film_all = 9.0
+	m.skip_film()
+	await film(0.3)
+	# a box on its way
+	still()
+	b.put(m.at(190, 184), -PI * 0.5)
+	me_at(211, 184, b.eye())
+	man(0, 208, 187, b.eye())
+	man(1, 213, 181, b.eye())
+	await film(0.8)
+	b.target = g.squad()[0]
+	b.begin("drop")
+	await film(1.0)
+	face(b.eye())
+	await pic("j_takes_box")
+	await film(1.1)
+	face(m.at(208, 187) + Vector3(0, 6, 0))
+	await pic("k_shadow")
+	await film(1.35)
+	await pic("l_bang")
+	await film(1.3)
+	face(m.at(208, 187))
+	await film(0.2)
+	await pic("m_ducks")
+	# the claw
+	still()
+	b.target = g.squad()[0]
+	b.begin("claw")
+	await film(2.6)
+	face(b.claw.global_position - Vector3(0, 3.0, 0))
+	await film(0.2)
+	await pic("n_claw")
+	still()
+	b.mood = "fight"
+	b.calm_t = 1e6
+	b._stop_act()
+	b.target = g.me
+	b._claw_to = g.me.global_position
+	g.me.hp = 1e6
+	b._claw_d = {"kind": "circle", "pos": g.me.global_position, "r": 2.3, "t": 0.1, "all": 1.0, "stay": 0.2, "what": "claw"}
+	b._claw_do = "fall"
+	b._claw_t = 0.05
+	await film(3.4)
+	face(b.eye())
+	await film(0.3)
+	await pic("o_cargo")
+	b.let_go()
+	still()
+	me_at(203, 185, b.global_position)
+	man(0, 205, 188, b.eye())
+	await film(0.6)
+	b.target = g.me
+	b.begin("steam")
+	await film(1.9)
+	face(b.global_position + Vector3(0, 3, 0))
+	await pic("p_steam")
+	await film(1.6)
+	still()
+	b.phase = 2
+	me_at(208, 182, b.global_position)
+	await film(0.5)
+	b.begin("swing")
+	await film(1.35)
+	face(b.global_position + Vector3(0, 5, 0))
+	await pic("q_swing")
+	await film(1.6)
+	b.phase = 1
+	# lamps out, the button, the core
+	still()
+	b.mood = "fight"
+	b.calm_t = 0.0
+	for i in 4:
+		b.lamp_hp[i] = 0.0
+		b._lamp[i] = 0.0
+	b._go_blind()
+	b.dark_t = 60.0
+	me_at(204, 185.5, b.global_position)
+	man(0, 196, 186, b.eye())
+	await film(1.6)
+	face(b.global_position + Vector3(0, 5.5, 0))
+	await film(0.3)
+	await pic("r_blind")
+	var p: Vector3 = b.button_at(3)
+	var q2: Vector2 = g.plan_of(p.lerp(b.global_position, 0.45))
+	me_at(q2.x, q2.y, p)
+	await film(0.6)
+	face(p)
+	await film(0.3)
+	await pic("s_button")
+	b.press(3, g.me)
+	b.stun_t = 60.0
+	me_at(199, 189, b.core())
+	await film(1.8)
+	face(b.core())
+	await film(0.3)
+	await pic("t_core")
+	b.mood = "own"
+	b.off = [true, true, true, true]
+	b._shut_core()
+	g.uses = g.uses.filter(func(u): return not u.has("button"))
+	m._begin(5)
+	for q in [["u_end1", 2.6], ["v_end2", 3.6], ["w_end3", 1.6], ["x_end4", 2.2], ["y_end5", 2.6]]:
+		await film(q[1])
+		await pic(q[0])
+	await film(4.0)
+	await pic("z_end")

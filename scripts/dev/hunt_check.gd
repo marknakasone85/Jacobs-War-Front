@@ -330,7 +330,7 @@ func _waves(x: float, y: float) -> void:
 	press("up", false)
 	ok("a wave hurts if you stand there", hurt[0] > 10.0, "%.0f" % hurt[0])
 	ok("jump, and it goes under you", hurt[1] < 1.0, "%.0f" % hurt[1])
-	ok("your team jumps", jumped >= 5, "%d of 8" % jumped)
+	ok("your team jumps", jumped >= 3, "%d of 8" % jumped)          # (each of them does it 7 times out of 10)
 	g.me.hp = g.me.max_hp
 
 
@@ -379,7 +379,7 @@ func _phases() -> void:
 			await wait(0.5)
 			t += 0.5
 			g.me.hp = g.me.max_hp
-		var there: Array = {"ape": [[156, 108], [108, 33]], "golem": [[137, 47], [137, 47]], "worm": [[216, 104], [168, 52]], "lizard": [[0, 0], [0, 0]]}[m.row["id"]][n]
+		var there: Array = {"ape": [[156, 108], [108, 33]], "golem": [[137, 47], [137, 47]], "worm": [[216, 104], [168, 52]], "lizard": [[0, 0], [0, 0]], "crane": [[112, 116], [122, 38]]}[m.row["id"]][n]
 		ok("it went where it should", b.ways.near(m.at(there[0], there[1])).distance_to(b.global_position) < 26.0, "%s" % str(g.plan_of(b.global_position).snappedf(1.0)))
 		ok("and it's ready for you", b.mood == "fight", "%s after %.0f s at %s" % [b.mood, t, str(g.plan_of(b.global_position))])
 		var c: Vector3 = m.checkpoint()
@@ -736,3 +736,189 @@ func _depth() -> float:
 		var c := Geometry3D.get_closest_points_between_segments(p + Vector3(0, 0.35, 0), p + Vector3(0, 1.45, 0), t.origin - ax, t.origin + ax)
 		w = minf(w, (c[0] as Vector3).distance_to(c[1]) - float(h["r"]) - 0.35)
 	return w
+
+
+# ---------------------------------------------------------------- 7 the Stacker
+## All four lamps out with real shots, or (quick) just like that.
+func _lamps_out(quick := false) -> void:
+	for i in 4:
+		if quick:
+			b.lamp_hp[i] = 0.0
+			b._lamp[i] = 0.0
+	if quick:
+		b._go_blind()
+		return
+	var t := 0.0
+	while not b.blind() and b.mood == "fight" and t < 60.0:
+		g.me.guns[0]["ammo"] = 30
+		await fire(0.5, func() -> Vector3: return b._lamp_at(b._look_lamp))
+		t += 0.5
+
+
+func _crane() -> void:
+	ok("it stands there like any crane, with its lamps out", b.mood == "sleep" and b.downed and b._lamp == [0.0, 0.0, 0.0, 0.0])
+	stand(b.global_position + Vector3(0, 0, 0.5), b.eye())
+	await wait(0.6)
+	ok("you can walk right underneath it", lost(g.me) == "" and _depth() > 0.0, lost(g.me))
+	await _walk_in([[234, 189], [214, 189], [203, 188]])
+	ok("the van is on the pile", m._van.global_position.distance_to(m._pile_top) < 0.1, str(m._van.global_position))
+	ok("its lamps are on", b.lit() == 4)
+	await _solid([[215, 185], [165, 183]], [[232, 178], [192, 180], [170, 199], [205, 178], [127, 120], [96, 120], [120, 54], [98, 34]])
+	# lamps, one after the other, with the gun in your hands
+	b._stop_act()
+	b.put(b.ways.near(m.at(206, 184)), PI * 0.5)
+	b.mood = "fight"
+	b.calm_t = 0.0
+	b._wait = 1e6
+	b.lamps_on(true)
+	stand(m.at(188, 184), b.eye())
+	g.me.hp = 1e6
+	await wait(0.6)
+	var hp0: float = b.hp
+	await _lamps_out()
+	ok("four lamps out, and it's blind", b.blind() and b.lit() == 0, "dark %.1f, %.0f less" % [b.dark_t, hp0 - b.hp])
+	await wait(0.4)
+	ok("then all four buttons can be pressed", range(4).all(func(i): return m.has_job("button%d" % i)))
+	ok("one of them is marked", g.uses.filter(func(u): return u.has("button") and u.has("mark")).size() == 1)
+	# nobody presses one: it sees again, and nothing counts
+	var t := 0.0
+	while b.blind() and t < 30.0:
+		await wait(0.5)
+		t += 0.5
+	ok("after a while it has new bulbs", b.lit() == 4 and not b.tricked and not m.has_job("button0"), "after %.0f s" % t)
+	_lamps_out(true)
+	await wait(0.4)
+	for i in [3]:
+		var p: Vector3 = b.button_at(i)
+		var in_: Vector3 = (b.global_position - p) * Vector3(1, 0, 1)
+		stand(p + in_.normalized() * 1.1, p)
+		await wait(0.4)
+		ok("you can stand at a button", lost(g.me) == "" and str(g.use_now.get("id", "")) == "button%d" % i, "%s %s" % [lost(g.me), str(g.use_now.get("id", ""))])
+		press("use", true)
+		await wait(1.4)
+		press("use", false)
+		ok("hold E: that leg is off", b.off[i] and b.tricks_seen() == 1, str(b.off))
+	ok("its belly opens, and it can't move", b.core_open and b.mood == "stun", b.mood)
+	await wait(1.2)
+	stand(b.global_position + Vector3(7.5, 0, 6.0), b.core())
+	await wait(0.5)
+	hp0 = b.hp
+	g.me.guns[0]["ammo"] = 30
+	await fire(1.0, func() -> Vector3: return b.core())
+	ok("and its core counts", hp0 - b.hp > 150.0, "%.0f less in a second" % (hp0 - b.hp))
+	# a box
+	b._stop_act()
+	b.stun_t = 0.0
+	b._shut_core()
+	b.mood = "own"
+	var c: Vector3 = m.level.near(m.at(178, 183))
+	for k in 2:
+		stand(c + Vector3(0.0 if k == 0 else 6.5, 0, 0), c)
+		g.me.hp = g.me.max_hp
+		g.me.armor = 0.0
+		g.safe_until.clear()
+		b.drop_box(c, PI * 0.5, 1.2)
+		await wait(1.6)
+		if k == 0:
+			ok("a container on your head hurts", g.me.hp < g.me.max_hp - 20.0, "%.0f" % (g.me.max_hp - g.me.hp))
+		else:
+			ok("beside it nothing happens", g.me.hp > g.me.max_hp - 1.0, "%.0f" % (g.me.max_hp - g.me.hp))
+		if g.me.downed:
+			g.me.get_up(1.0)
+		ok("and you come out nowhere strange", lost(g.me) == "", lost(g.me))
+	# the claw: who stands still is cargo, who runs isn't
+	for k in 2:
+		b._stop_act()
+		b.let_go()
+		b.put(b.ways.near(m.at(206, 183)), PI * 0.5)
+		b.mood = "fight"
+		b.calm_t = 0.0
+		b._wait = 1e6
+		b._stroll_t = 0.0
+		b.lamps_on(true)
+		stand(m.at(190, 183), m.at(150, 180))
+		g.me.hp = 1e6
+		b.target = g.me
+		b._pick_t = 1e6
+		await wait(0.4)
+		b.begin("claw")
+		var got := false
+		for f in 420:
+			await physics_frame
+			g.me.armor = 1e6
+			if k == 1:
+				g._yaw = PI * 0.5
+				press("forward", true)
+				press("sprint", true)
+			got = got or b.cargo == g.me
+			if got and f % 60 == 0 and g.me.riding == null:
+				break
+		press("forward", false)
+		press("sprint", false)
+		if k == 0:
+			ok("stand still, and the claw picks you up", got)
+			ok("up there you can still shoot", g.me.riding != null, str(g.me.riding))
+			t = 0.0
+			while g.me.riding != null and t < 12.0:
+				await wait(0.25)
+				t += 0.25
+			await wait(0.6)
+			ok("it puts you down again, on the ground", g.me.riding == null and lost(g.me) == "" and absf(g.me.global_position.y - m.level.ground_at(g.me.global_position.x, g.me.global_position.z)) < 0.5, "after %.1f s %s" % [t, lost(g.me)])
+			var back: Vector3 = g.me.global_position
+			var bad := {"the walking map": 0, "with a look round": 0}          # wherever it lets go of you, there's room (150 places round it)
+			for i in 150:
+				var at: Vector3 = b.global_position + Vector3(randf_range(-26, 26), 0, randf_range(-26, 26))
+				g.me.global_position = m._by(at) + Vector3(0, 0.1, 0)
+				bad["the walking map"] += 0 if lost(g.me) == "" else 1
+				g.me.global_position = b._room_by(at) + Vector3(0, 0.1, 0)
+				bad["with a look round"] += 0 if lost(g.me) == "" else 1
+			g.me.global_position = back
+			ok("wherever it lets go of you, there's room", bad["with a look round"] == 0, str(bad))
+		else:
+			ok("run, and it doesn't get you", not got)
+	# down while it holds you: you start again on the ground
+	b.cargo = g.me
+	g.me.riding = b.seat
+	g.me.seat = Vector3(0, -2.9, 0)
+	b._claw_do = "look"
+	b._claw_t = 9.0
+	await wait(0.3)
+	g.me.armor = 0.0
+	g.me.hp = 1.0
+	g.safe_until.clear()
+	g.me.take_hit(500.0, b.global_position, b.uid, g.me.chest(), "beast")
+	await wait(1.7)
+	await tap("up")
+	await wait(0.4)
+	ok("down while you hang there: you start again on your feet", g.me.active() and g.me.riding == null and lost(g.me) == "", "%s %s" % [str(g.me.riding), lost(g.me)])
+	b.off = [false, false, false, false]
+	m._buttons()
+	await _phases()
+	for i in 4:
+		b.off[i] = i < 2
+	b.mood = "fight"
+	b.calm_t = 0.0
+	g.me.hp = 1e6
+	for n in 2:
+		_lamps_out(true)
+		await wait(0.1)
+		ok("phase 3, button %d can be pressed" % (3 + n), b.can_press(2 + n))
+		b.press(2 + n, g.me)
+		await wait(0.2)
+		if n == 0:
+			ok("three legs off isn't the end", m.step == 4 and b.core_open)
+			b.stun_t = 0.05
+			await wait(3.6)
+			ok("it gets going again", b.mood == "fight" and b.lit() == 4, "%s %d" % [b.mood, b.lit()])
+			b._stop_act()
+	t = 0.0
+	while m.step < 5 and t < 12.0:
+		await wait(0.25)
+		t += 0.25
+	await wait(0.4)
+	ok("four legs off: that's it", m.step == 5 and m.filming(), "step %d" % m.step)
+	await wait(0.6)
+	await tap("up")
+	await wait(0.5)
+	ok("it's over and the numbers come", m.done and g.hud._end != null)
+	ok("coins", int(m.coins[0][1]) > 0, str(m.coins))

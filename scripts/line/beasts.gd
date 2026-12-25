@@ -77,7 +77,22 @@ const ROWS := [
 				"say": ["It's spitting rocks! Move!", "Incoming! It's got terrible manners!", "Rocks! Get out of the red!"]}}},
 	{"n": 5, "id": "snake", "name": "Riverlong", "title": "the giant anaconda", "level": "jungle", "where": "The village on the river. That's not a log."},
 	{"n": 6, "id": "moth", "name": "Duskwing", "title": "the giant moth", "level": "lightsout", "where": "The dark laboratory. It comes to the light."},
-	{"n": 7, "id": "crane", "name": "The Stacker", "title": "the crane that won't stop working", "level": "port", "where": "The container port. Please stand clear."},
+	{"n": 7, "id": "crane", "name": "The Stacker", "title": "the crane that won't stop working", "level": "port", "where": "The container port. Please stand clear.",
+		"counts": "Red buttons pressed", "trick": "Every machine has a red button. This one has four, one on each leg. Shoot out its lamps first.", "clock": "The container port. 13:15.",
+		"end": "THE STACKER IS SWITCHED OFF", "story": "It's folded up behind the lunch garden now.\nOnce a day it still says sorry for any inconvenience.",
+		"model": "crane", "scale": 1.0, "wide": 4.0, "hp": 17000.0, "walk": 3.1, "run": 5.0, "turn": 0.85, "stand": 15.0,
+		"skin": 0.04, "hard": 0.10, "weak": 1.0, "throat": 1.0, "bang": 0.4, "roar": "roar_crane",
+		"weak_name": "its four lamps, and the core in its belly", "stun": 8.0, "lamp": 420.0, "claw_speed": 4.3,          # lamp: what one takes; claw_speed: m/s (you run 6.2)
+		"toy": {"scale": 0.029, "turn": 205.0, "st": {"brow": 0.4, "lamps": [0.6, 0.6, 0.5, 0.5]}},
+		"attacks": {
+			"drop": {"kind": "lob", "near": 7.0, "far": 90.0, "face": 0.9, "wind": 1.1, "rest": 1.4, "cd": 4.5, "dmg": 150.0, "push": 6.0, "r": 3.4, "n": [1, 2, 3], "w": 2.4, "walls": [4.0, 330.0],
+				"say": ["Box! Look up! LOOK UP!", "It's dropping a container on somebody! Out of the shadow!", "Special delivery! Get out from under it!"]},
+			"claw": {"kind": "chase", "near": 5.0, "far": 38.0, "face": 1.2, "wind": 0.9, "time": 3.4, "rest": 0.6, "cd": 11.0, "dmg": 60.0, "r": 2.3, "w": 2.0,
+				"say": ["The claw! Run! Don't stop!", "It's after somebody with that claw! Keep running!", "Claw! It's like the machine at the fair!"]},
+			"steam": {"kind": "circle", "near": 0.0, "far": 11.0, "face": 4.0, "wind": 1.35, "time": 1.5, "rest": 0.6, "cd": 5.0, "dmg": 85.0, "r": 9.0, "w": 6.0,
+				"say": ["Steam! Get out from under it!", "It's going to boil us! Out!", "Hot! Hot! Get away from its feet!"]},
+			"swing": {"kind": "fan", "near": 6.0, "far": 19.0, "face": 0.7, "from": 2, "wind": 1.5, "rest": 1.0, "cd": 7.0, "dmg": 140.0, "push": 10.0, "r": 17.0, "half": 0.95, "w": 2.2, "walls": [5.0, 420.0],
+				"say": ["It's swinging a box! Get back!", "Wrecking ball! Out of the way!", "Duck! No, don't duck! RUN!"]}}},
 	{"n": 8, "id": "dragon", "name": "The Ember Queen", "title": "the dragon of the volcano", "level": "fortress", "where": "The fortress, and what lives above it."},
 ]
 ## How much it can take, how fast it is again, how much each of your team's shots counts next to yours. patience: after so many seconds
