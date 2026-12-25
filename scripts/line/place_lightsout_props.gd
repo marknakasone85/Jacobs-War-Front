@@ -445,6 +445,7 @@ func _towers() -> void:
 		var m := geo(x, y)
 		place = g.place_at(x, y)
 		take(x, y, 1.7)
+		var from := mark()
 		m.day = Night.CLEAR
 		var r0 := 1.05
 		var r1 := 0.62
@@ -470,6 +471,7 @@ func _towers() -> void:
 				m.tube(c + a + Vector3(0, TOWER_H, 0), c + a + Vector3(0, TOWER_H + 0.87, 0), 0.026, 0.026, 5, YELLOW, false, true)
 		m.day = Vector2(1.0, 0.0)
 		cover_boxes.append([c, Vector3(2.4, 1.2, 2.4), 0.0, place])
+		breakable(from, "steel_tower", {"legs": TOWER_H, "name": "the searchlight tower", "beam": beams.size()})
 		beams.append({"at": c + Vector3(0, TOWER_H + 0.75, 0), "third": int(e[2]), "yaw": -deg_to_rad(float(e[3])), "swing": deg_to_rad(float(e[4])), "far": float(e[5]), "speed": float(e[6]), "t": x * 0.7 + y, "broken": false})
 
 

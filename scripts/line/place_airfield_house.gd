@@ -319,7 +319,11 @@ func _gable_roof() -> void:
 	inn.lit = null
 
 
+var loose: Array = []                                           # parts of it that explosions bring down by themselves (breakables.gd)
+
 func _veranda(side: String, deep: float) -> void:
+	var tag := id * 1000 + 900 + loose.size()
+	var was := [shell.v.size(), shell.i.size(), det.v.size(), det.i.size()]
 	var f := _frame(side)
 	var ln := w if side in ["S", "N"] else d
 	var h1 := minf(fh * floors - 0.12, 2.95)
@@ -335,7 +339,7 @@ func _veranda(side: String, deep: float) -> void:
 	shell.day = Vector2(0.42, 0.0)
 	shell.face(a, b, c, e, Kit.C(Kit.BOARDS, 0.40, 0.32, 0.23), Vector3.DOWN)
 	shell.day = Vector2(1.0, 0.0)
-	sol.hull(PackedVector3Array([a, b, c, e, a + up * 2.0, b + up * 2.0, c + up * 2.0, e + up * 2.0]), "metal")
+	sol.hull(PackedVector3Array([a, b, c, e, a + up * 2.0, b + up * 2.0, c + up * 2.0, e + up * 2.0]), "metal", tag)
 	fbox(det, f, -0.1, ln + 0.1, h0 - 0.10, h0 + 0.02, -deep - 0.06, -deep + 0.06, POLE)
 	var n := maxi(2, roundi(ln / 3.4))
 	for q in n + 1:
@@ -351,7 +355,8 @@ func _veranda(side: String, deep: float) -> void:
 		var t := fp(f, x_, h0 - 0.06, -deep)
 		shell.tube(p, t, 0.085, 0.07, 7, POLE, false, false)
 		shell.tube(t - Vector3(0, 0.55, 0), t + (f["A"] as Vector3) * 0.5, 0.035, 0.035, 5, POLE, false, false)
-		sol.box(p.x - 0.09, p.y, p.z - 0.09, p.x + 0.09, t.y, p.z + 0.09, "wood")
+		sol.box(p.x - 0.09, p.y, p.z - 0.09, p.x + 0.09, t.y, p.z + 0.09, "wood", tag)
+	loose.append({"kind": "porch", "tag": tag, "ranges": [[0, was[0], shell.v.size() - int(was[0]), was[1], shell.i.size() - int(was[1])], [2, was[2], det.v.size() - int(was[2]), was[3], det.i.size() - int(was[3])]]})
 
 
 ## Earth against a wall, up to the edge of the roof. People can run up it.

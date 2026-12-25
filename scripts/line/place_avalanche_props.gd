@@ -415,6 +415,7 @@ func _fence(a: Vector2, b: Vector2) -> void:
 		var pa := W(p.x, p.y, g.ground(p.x, p.y))
 		var pb := W(r.x, r.y, g.ground(r.x, r.y))
 		var m := geo(p.x, p.y)
+		var from := mark()
 		for v: Vector3 in ([pa, pb] if q == n - 1 else [pa]):
 			m.box(v.x - 0.055, v.y - 0.2, v.z - 0.055, v.x + 0.055, v.y + 1.12, v.z + 0.055, TIMBER, 1)
 			m.dome(v + Vector3(0, 1.10, 0), Vector3(0.10, 0.10, 0.10), 6, 2, Snow.WHITE)
@@ -426,6 +427,7 @@ func _fence(a: Vector2, b: Vector2) -> void:
 			m.obox(Transform3D(bs, mid), Vector3(0.05, 0.12, pa.distance_to(pb)), TIMBER, 0)
 			m.obox(Transform3D(bs, mid + Vector3(0, 0.085, 0)), Vector3(0.10, 0.06, pa.distance_to(pb) - 0.1), Snow.WHITE, 0)
 		walls.append([(pa + pb) * 0.5 + Vector3(0, 0.7, 0), Vector3(0.14, 1.5, pa.distance_to(pb)), atan2(pb.x - pa.x, pb.z - pa.z)])
+		breakable(from, "fence")
 		take(p.x, p.y, 0.3)
 		take((p.x + r.x) * 0.5, (p.y + r.y) * 0.5, 0.3)
 

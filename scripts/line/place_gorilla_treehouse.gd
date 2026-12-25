@@ -6,6 +6,10 @@ const LEAF_A := Color(0.13, 0.21, 0.07)
 const LEAF_B := Color(0.34, 0.30, 0.15)
 
 
+func breaks() -> Dictionary:
+	return {"kind": "treehouse"}
+
+
 func make() -> void:
 	super.make()
 	var hi := fh + 2.62

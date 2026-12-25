@@ -25,6 +25,7 @@ const Ground := preload("res://scripts/line/place_ground.gd")
 const Rooms := preload("res://scripts/line/town_rooms.gd")
 const House := preload("res://scripts/line/town_house.gd")
 const Trees := preload("res://scripts/battle/props_trees.gd")
+const Breaks := preload("res://scripts/line/breakables.gd")
 
 const CHUNK := 64.0
 const WHITE := Color(0.86, 0.84, 0.79, 0.0)
@@ -49,6 +50,7 @@ var trees := {}            # kind -> Array[Transform3D]
 var taken: Array = []      # [x, y, radius] of things already standing about
 var doors: Array = []      # [x, y] just outside every door
 var place := ""
+var breaks: Array = []     # what explosions can bring down: see mark() and breakable()
 var ways: Array = []       # {kind, a: [x, y, h], b: [x, y, h], dir: the way it goes, w}: worked out by place_base.gd
 
 
@@ -162,6 +164,67 @@ func _reserve() -> void:
 		take(p[0], p[1], 2.0)
 
 
+# ================================================================ what explosions can bring down
+## Before drawing something: how much there is so far.
+func mark() -> Array:
+	var geos := {}
+	for near: bool in [false, true]:
+		var d: Dictionary = small if near else big
+		for key: Vector2i in d:
+			var m: Kit.Geo = d[key]
+			geos[[key, near]] = [m.v.size(), m.i.size()]
+	var n := {}
+	for s: String in sol.boxes:
+		n["b" + s] = (sol.boxes[s] as Array).size()
+	for s: String in sol.hulls:
+		n["h" + s] = (sol.hulls[s] as Array).size()
+	for s: String in sol.faces:
+		n["f" + s] = (sol.faces[s] as PackedVector3Array).size()
+	return [geos, n, walls.size()]
+
+
+## After it: all that has been drawn since `from` with geo() and sol belongs to one thing that can be blown up. kind: breakables.gd KINDS;
+## more: any of its keys ("legs": how high its floor is, "takes", "name" ...). Shapes from sol.tri_quad() can't go: use boxes and hulls.
+## Edges people stop at (`walls`: a railing, a fence) go with it.
+func breakable(from: Array, kind: String, more := {}) -> void:
+	var b := {"kind": kind, "ranges": [], "tag": Breaks.TAG + breaks.size(), "geos": [], "draws": [], "nodes": [], "bodies": []}
+	var lo := Vector3(1.0e9, 1.0e9, 1.0e9)
+	var hi := -lo
+	for near: bool in [false, true]:
+		var d: Dictionary = small if near else big
+		for key: Vector2i in d:
+			var m: Kit.Geo = d[key]
+			var was: Array = (from[0] as Dictionary).get([key, near], [0, 0])
+			if m.i.size() > int(was[1]):
+				b["ranges"].append([key, near, was[0], m.v.size() - int(was[0]), was[1], m.i.size() - int(was[1])])
+				for k in range(int(was[0]), m.v.size()):
+					lo = lo.min(m.v[k])
+					hi = hi.max(m.v[k])
+	if (b["ranges"] as Array).is_empty():
+		return
+	b["box"] = AABB(lo, hi - lo)
+	var c := (lo + hi) * 0.5
+	b["foot"] = Vector3(c.x, g.ground(g.px(c.x), g.py(c.z)), c.z)
+	if absf(lo.y - (b["foot"] as Vector3).y) > 1.3:                 # it stands on a roof: its pieces wouldn't know where to fall
+		return
+	for s: String in sol.faces:
+		if (sol.faces[s] as PackedVector3Array).size() > int((from[1] as Dictionary).get("f" + s, 0)):
+			push_warning("%s can't be blown up: it has shapes made of triangles" % kind)
+			return
+	for s: String in sol.boxes:
+		for k in range(int((from[1] as Dictionary).get("b" + s, 0)), (sol.boxes[s] as Array).size()):
+			sol.boxes[s][k][3] = b["tag"]
+	for s: String in sol.hulls:
+		for k in range(int((from[1] as Dictionary).get("h" + s, 0)), (sol.hulls[s] as Array).size()):
+			sol.hulls[s][k][1] = b["tag"]
+	for k in range(int(from[2]), walls.size()):
+		(walls[k] as Array).resize(3)
+		(walls[k] as Array).append(b["tag"])
+		b["edge"] = true
+	b.merge(more, true)
+	breaks.append(b)
+
+
 # ================================================================ what the plan asks for
 func sandbag_walls() -> void:
 	for p: Array in plan.get("sandbags", []):
@@ -180,7 +243,21 @@ func sandbag_wall(x: float, y: float, h: float, ln: float, yaw: float) -> void:
 func things() -> void:
 	for e: Array in plan.get("things", []):
 		place = g.place_at(e[1], e[2])
-		thing(str(e[0]), e[1], e[2], deg_to_rad(float(e[3])) if e.size() > 3 else 0.0)
+		put_thing(str(e[0]), e[1], e[2], deg_to_rad(float(e[3])) if e.size() > 3 else 0.0)
+
+
+var _listed := false                                         # put_thing() has it on the list of what breaks: _stack() needn't
+
+## thing(), and on the list of what explosions can bring down if it's one of those (breakables.gd THINGS).
+func put_thing(kind: String, x: float, y: float, yaw: float) -> void:
+	if not Breaks.THINGS.has(kind):
+		thing(kind, x, y, yaw)
+		return
+	var from := mark()
+	_listed = true
+	thing(kind, x, y, yaw)
+	_listed = false
+	breakable(from, Breaks.THINGS[kind])
 
 
 ## One thing by name. A place's own props can know more kinds: extend this, and call super for the rest.
@@ -422,6 +499,16 @@ func _fishing_boat(x: float, y: float, yaw: float, k: int) -> void:
 
 
 func _stack(x: float, y: float, kind: String, check: bool = true) -> bool:
+	if _listed or not Breaks.THINGS.has(kind):
+		return _stack_it(x, y, kind, check)
+	var from := mark()
+	if not _stack_it(x, y, kind, check):
+		return false
+	breakable(from, Breaks.THINGS[kind])
+	return true
+
+
+func _stack_it(x: float, y: float, kind: String, check: bool = true) -> bool:
 	var rad: float = {"boat": 2.6, "boat2": 2.6, "truck": 2.6, "stall": 1.7, "cart": 1.5, "wall": 1.5, "nets": 1.2, "crates": 1.0, "pots": 0.9, "barrels": 0.9, "planter": 0.95, "sacks": 0.8, "wood": 1.2, "bench": 0.9, "car": 2.4, "trough": 1.1}.get(kind, 1.0)
 	if check and not clear_of(x, y, rad):
 		return false

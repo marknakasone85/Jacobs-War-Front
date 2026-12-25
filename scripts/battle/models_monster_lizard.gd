@@ -18,6 +18,10 @@ extends RefCounted
 ## tilts down by half the jaw), tail (turns its body one way, then whips the tail across: "hit" mid-sweep at w),
 ## stomp (lifts the right foot high, leaning back; stamps at w), roar (head thrown up, jaws wide, arms out, spikes
 ## flare). Death: staggers, then rolls onto its side.
+## Hold the Line's hunt (scripts/line/beast_lizard.gd) adds the actions bite (head down to the ground, jaws shut on something at w)
+## and gulp (head thrown back), and in st: lie (0..1 flat on its belly), curl (0..1 the tail round itself), stun (0..1 its chin on
+## the ground, jaws open, bottom in the air), chew (0..1 something big between its teeth), cough (0..1 bent over, its back towards you), droop (0..1 worn out), swim (0..1),
+## deck (0..1 how much higher than its feet the thing it bites or lies down on is), lid (0 wide awake .. 1 eyes shut), trail (six angles: how far the tail bends to either side, to follow round a corner).
 
 const M := preload("res://scripts/battle/models_monster.gd")
 
@@ -48,6 +52,8 @@ const BONES := [
 	["LegR", 1, Vector3(3.4, -0.6, 0.0)],
 	["KneeR", 23, Vector3(0, -6.0, -1.6)],
 	["FootR", 24, Vector3(0, -5.4, 1.4)],
+	["LidL", 6, Vector3(-1.62, 1.05, -2.55)],
+	["LidR", 6, Vector3(1.62, 1.05, -2.55)],
 ]
 const TAIL_TIP := Vector3(0, 0.9, 39.6)
 ## The body tube: from the tail tip to the base of the head (points) with radii (half-width, back, belly).
@@ -211,6 +217,14 @@ static func build_tree() -> Node3D:
 		b.push_at(H + Vector3(sx * 1.95, 1.05, -2.65), Basis(Vector3.UP, sx * 0.9))
 		b.bbox(Vector3.ZERO, Vector3(0.14, 0.72, 0.16), 0.04)
 		b.pop()
+	# eyelids: up under the brow, until it's sleepy
+	b.use("scale")
+	b.raw(BACK.lerp(FLANK, 0.35), 0.5)
+	for side: String in ["L", "R"]:
+		b.rigid(bi["Lid" + side])
+		M.blob(b, g["Lid" + side], Vector3(0.56, 0.62, 0.68), Basis.IDENTITY, 14, 8)
+	b.rigid(bi["Head"])
+	b.use("horn")
 	# horns, crest, nostrils, teeth
 	b.raw(CLAW, 0.4)
 	for sx: float in [-1.0, 1.0]:
@@ -485,7 +499,66 @@ static func _action(a: Dictionary, c: Dictionary, P0: Dictionary) -> Dictionary:
 			if t > w and t < L - 0.5:
 				P["head"] = (P["head"] as Vector3) + Vector3(0.03 * sin(t * 11.0), 0.08 * sin(t * 7.0), 0.05 * sin(t * 13.0))
 			return P
+		"bite":
+			var over_it := M.over(P0, {"hips": Vector3(0, 12.0, 2.2), "hipsr": Vector3(-0.35, 0, 0), "spine": Vector3(-0.2, 0, 0), "chest": Vector3(-0.15, 0, 0),
+				"neck1": Vector3(-0.1, 0, 0), "neck2": Vector3(0.0, 0, 0), "head": Vector3(0.35, 0, 0), "jaw": 0.7,
+				"hl": Vector3(-4.6, 9.5, -9.0), "hr": Vector3(4.6, 9.5, -9.0)})
+			var down := M.over(P0, {"hips": Vector3(0, 11.2, 3.0), "hipsr": Vector3(-0.88, 0, 0), "spine": Vector3(-0.32, 0, 0), "chest": Vector3(-0.28, 0, 0),
+				"neck1": Vector3(-0.30, 0, 0), "neck2": Vector3(-0.08, 0, 0), "head": Vector3(1.50, 0, 0), "jaw": 0.95, "tail": _tail(0.62),
+				"hl": Vector3(-5.0, 3.2, -9.5), "hr": Vector3(5.0, 3.2, -9.5), "pl": Vector3(-1, 0.2, 0.6), "pr": Vector3(1, 0.2, 0.6)})
+			var shut := M.over(down, {"jaw": 0.40})
+			var deck := float((c["st"] as Dictionary).get("deck", 0.0))
+			if deck > 0.0:
+				down = _up_to(P0, down, deck)
+				shut = _up_to(P0, shut, deck)
+			return M.keys([[0.0, P0], [0.55 * w, over_it], [0.9 * w, down, 1], [w, shut, 1], [w + 0.35, shut], [L, P0]], t)
+		"gulp":
+			var back := M.over(P0, {"hips": Vector3(0, 12.9, 1.2), "chest": Vector3(0.12, 0, 0), "neck1": Vector3(0.4, 0, 0), "neck2": Vector3(0.3, 0, 0),
+				"head": Vector3(0.45, 0, 0), "jaw": 0.6})
+			var gone := M.over(back, {"jaw": 0.05, "neck1": Vector3(0.28, 0, 0), "flare": 1.6, "heat": 1.0})
+			return M.keys([[0.0, P0], [w, back, 2], [w + 0.25, gone, 1], [w + 0.8, gone], [L, P0]], t)
 	return P0
+
+
+## The tail when the hips are pitched forward by `pitch`: it stays where it was, low behind.
+static func _tail(pitch: float) -> PackedVector3Array:
+	var t := _zero6()
+	for i in 6:
+		t[i] = Vector3(pitch if i == 0 else -0.07, 0, 0)
+	return t
+
+
+## Flat on its belly, its chin on its hands. curl: the tail comes round to its nose.
+static func _lie(P0: Dictionary, clock: float, curl: float) -> Dictionary:
+	var up := sin(clock * 0.9)                    # it breathes
+	var P := M.over(P0, {"hips": Vector3(0, 4.5 + 0.12 * up, 1.0), "hipsr": Vector3(-0.60, 0.10 * curl, 0), "spine": Vector3(-0.25 + 0.015 * up, 0.12 * curl, 0), "chest": Vector3(-0.15 + 0.02 * up, 0.14 * curl, 0),
+		"neck1": Vector3(-0.50, 0.20 * curl, 0), "neck2": Vector3(0.12, 0.18 * curl, 0), "head": Vector3(1.36, 0.0, 0.06 * curl), "jaw": 0.02 + 0.02 * up, "heat": 0.0, "flare": 0.0,
+		"hl": Vector3(-5.6, 0.9, -9.0), "hr": Vector3(5.6, 0.9, -9.0), "pl": Vector3(-1, 0.35, 0.8), "pr": Vector3(1, 0.35, 0.8),
+		"fl": Vector3(-6.0, 1.0, -1.6), "fr": Vector3(6.0, 1.0, -1.6), "kl": Vector3(-1, 0.8, -0.8), "kr": Vector3(1, 0.8, -0.8), "ftl": 0.0, "ftr": 0.0})
+	var tail := PackedVector3Array()
+	var pitch := [0.48, -0.075, -0.07, -0.03, 0.02, 0.07]
+	for i in 6:
+		tail.append(Vector3(float(pitch[i]), curl * [0.24, 0.40, 0.48, 0.52, 0.55, 0.55][i], 0.0))
+	P["tail"] = tail
+	return P
+
+
+## The same pose, less deep: for something that lies higher than its feet (a quay, when it stands in the sea). deck 0..1.
+static func _up_to(P0: Dictionary, P: Dictionary, deck: float) -> Dictionary:
+	var out := M.mix(P, P0, deck)
+	for k in ["jaw", "heat", "flare"]:
+		if P.has(k):
+			out[k] = P[k]
+	return out
+
+
+## Knocked silly: its chin hits the ground, its jaws hang open, its legs still stand.
+static func _stunned(P0: Dictionary, clock: float) -> Dictionary:
+	var sway := sin(clock * 1.7)
+	return M.over(P0, {"hips": Vector3(0.25 * sway, 8.4, 3.0), "hipsr": Vector3(-0.95, 0, 0.03 * sway), "spine": Vector3(-0.06, 0, 0), "chest": Vector3(-0.10, 0, 0),
+		"neck1": Vector3(-0.18, 0.05 * sway, 0), "neck2": Vector3(-0.08, 0.05 * sway, 0), "head": Vector3(1.55, 0.06 * sway, 0.10 * sin(clock * 1.1)), "jaw": 0.52, "heat": 0.9, "flare": 0.8,
+		"hl": Vector3(-6.4, 0.9, -7.5), "hr": Vector3(6.4, 0.9, -7.5), "pl": Vector3(-1, 0.3, 0.8), "pr": Vector3(1, 0.3, 0.8),
+		"fl": Vector3(-4.4, 1.0, 0.4), "fr": Vector3(4.4, 1.0, 0.4), "kl": Vector3(-0.8, 0.2, -1), "kr": Vector3(0.8, 0.2, -1), "ftl": 0.0, "ftr": 0.0, "tail": _tail(0.72)})
 
 
 ## Dies: staggers, then rolls onto its right side (the body turns about the hips, which come down to the ground).
@@ -521,6 +594,45 @@ static func pose(a: Dictionary, c: Dictionary, dt: float, ev: Array) -> void:
 		lk = 1.0 + 0.5 * float(c["aw"])
 	M.look(P, c, "neck2", "head", lk)
 	M.flinch(P, c, "chest", "head")
+	var more: Dictionary = c["st"]
+	var low := 0.0                                # how far it's down on the ground
+	if more.has("lid"):
+		var clock: float = c["clock"]
+		var chew := float(more.get("chew", 0.0))
+		if chew > 0.0:
+			P = M.mix(P, M.over(P, {"jaw": 0.40 + 0.03 * sin(clock * 9.0), "neck1": Vector3(0.16, 0.10 * sin(clock * 2.3), 0), "neck2": Vector3(0.10, 0.12 * sin(clock * 2.3 - 0.5), 0),
+				"head": Vector3(0.02, 0.22 * sin(clock * 2.3 - 1.0), 0.16 * sin(clock * 3.1)), "heat": 0.15}), chew)
+		var droop := float(more.get("droop", 0.0))
+		if droop > 0.0:
+			P = M.mix(P, M.over(P, {"hips": (P["hips"] as Vector3) + Vector3(0, -1.0, 0.4), "hipsr": (P["hipsr"] as Vector3) + Vector3(-0.22, 0, 0), "chest": Vector3(-0.12, 0, 0),
+				"neck1": Vector3(-0.45, 0, 0), "neck2": Vector3(-0.25, 0, 0), "head": Vector3(0.62, 0.05 * sin(clock * 1.3), 0), "jaw": 0.16, "heat": 0.0, "flare": 0.0}), droop)
+		var swim := float(more.get("swim", 0.0))
+		if swim > 0.0:
+			var sw := M.over(_lie(P, clock, 0.0), {"neck1": Vector3(-0.15, 0.06 * sin(clock * 1.6), 0), "head": Vector3(0.90, 0, 0),
+				"hl": Vector3(-5.0, 2.0, 2.0), "hr": Vector3(5.0, 2.0, 2.0), "pl": Vector3(-1, 0, 0), "pr": Vector3(1, 0, 0),
+				"fl": Vector3(-4.6, 2.2, 10.0), "fr": Vector3(4.6, 2.2, 10.0), "kl": Vector3(-1, 0.2, 0), "kr": Vector3(1, 0.2, 0)})
+			var st6: PackedVector3Array = sw["tail"]
+			for i in 6:
+				st6[i] += Vector3(0, 0.20 * sin(clock * 3.2 - 0.8 * i), 0)
+			sw["tail"] = st6
+			P = M.mix(P, sw, swim)
+			low = maxf(low, swim)
+		var lie := float(more.get("lie", 0.0))
+		if lie > 0.0:
+			P = M.mix(P, _lie(P, clock, float(more.get("curl", 0.0))), lie)
+			low = maxf(low, lie)
+		var cough := float(more.get("cough", 0.0))
+		if cough > 0.0:
+			var hack := pow(maxf(0.0, sin(clock * 5.2)), 3.0)          # three hacks and a breath
+			var bent := _stunned(P, clock)
+			bent = M.over(bent, {"hips": Vector3(0, 8.6 - 0.35 * hack, 2.8), "chest": Vector3(-0.10 - 0.10 * hack, 0, 0), "neck1": Vector3(-0.14 - 0.16 * hack, 0, 0),
+				"head": Vector3(1.42 + 0.22 * hack, 0.04 * sin(clock), 0), "jaw": 0.12 + 0.34 * hack, "heat": 0.35 * hack, "flare": 1.3})
+			P = M.mix(P, _up_to(P, bent, float(more.get("deck", 0.0)) * 0.8), cough)
+			low = maxf(low, cough)
+		var stun := float(more.get("stun", 0.0))
+		if stun > 0.0:
+			P = M.mix(P, _up_to(P, _stunned(P, clock), float(more.get("deck", 0.0))), stun)
+			low = maxf(low, stun)
 	if c["dead"]:
 		P = _dead(c, P)
 		if float(c["dead_t"]) >= 2.2 and not a["fell"]:
@@ -537,12 +649,20 @@ static func pose(a: Dictionary, c: Dictionary, dt: float, ev: Array) -> void:
 	var tail: PackedVector3Array = P["tail"]
 	# keep the tail off the ground when the hips come down (negative x lifts the tail)
 	var lift := -0.09 * clampf(12.6 - (P["hips"] as Vector3).y, -0.5, 2.0) if not c["dead"] else 0.0
+	var trail: Array = more.get("trail", [])
+	lift *= 1.0 - low
 	for i in 6:
 		var e := tail[i]
+		if i < trail.size():
+			e.y += float(trail[i])
 		if i == 0:
 			e.x += lift
 		elif i == 2:
 			e.x -= lift * 0.5
 		M.pose_bone(a, tb[i], rest[tb[i]], Quaternion.from_euler(e))
 	M.jaw(a, "Jaw", float(P["jaw"]))
+	var lid := clampf(float(more.get("lid", 0.0)), 0.0, 1.0)
+	for nm: String in ["LidL", "LidR"]:
+		var lb: int = a["bi"][nm]
+		M.pose_bone(a, lb, rest[lb] + Vector3(0, 0.72, 0.30) * (1.0 - lid), Quaternion.IDENTITY)
 	M.limbs(a, P)

@@ -294,6 +294,8 @@ func _paint() -> void:
 		return
 	if game.mission.film():
 		map.shrink()
+		if game.mission.has_method("paint_film"):          # a monster hunt
+			game.mission.paint_film(self, sz)
 		_paint_subtitles(sz)
 		_paint_banner(sz)
 		if _fade > 0.0:
@@ -336,6 +338,8 @@ func _paint() -> void:
 	_paint_tip(sz)
 	_paint_under_map(sz, me)
 	_paint_orders(sz, me)
+	if game.mission.has_method("paint_over"):          # a monster hunt: its health, its weak spot, the red on the ground
+		game.mission.paint_over(self, sz)
 	if _answers:
 		_paint_answers(sz)
 	if _fade > 0.0:
@@ -701,7 +705,7 @@ func _paint_cross(sz: Vector2, me: Node) -> void:
 	_look_who(me)
 	if _over:
 		var foe: bool = int(_over.team) == 0
-		var label: String = str(G.KIT[_over.kit_id]["name"]) if foe else str(_over.call_sign)
+		var label: String = str(_over.kit["name"]) if foe else str(_over.call_sign)
 		if foe and _over.kit.has("plates") and _over.armor > 0.0:
 			label += ": aim for the head" if Settings.blood else ": aim for the helmet"
 		_txt(c + Vector2(0, sz.y * 0.1), label, 16, RED if foe else Color(0.62, 0.82, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
@@ -1261,9 +1265,12 @@ func _show_numbers() -> void:
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	story.add_theme_font_size_override("font_size", 19)
 	v.add_child(story)
-	var acc := 100.0 * float(st["hits"]) / maxf(1.0, float(st["shots"]))
-	for r in [["Time", "%d:%02d" % [int(game.clock) / 60, int(game.clock) % 60]], ["Enemies you stopped", str(st["kills"])], ["Head shots" if Settings.blood else "Bullseyes", str(st["heads"])], ["Shots that hit", "%d%%" % int(acc)],
-			["People you picked up", str(st["revives"])], ["Fuel drums blown up", str(st["drums"])], ["Times you went down", str(st["downs"])]]:
+	var acc := minf(100.0, 100.0 * float(st["hits"]) / maxf(1.0, float(st["shots"])))          # (every pellet of a shotgun counts as a hit)
+	var rows: Array = [["Time", "%d:%02d" % [int(game.clock) / 60, int(game.clock) % 60]], ["Enemies you stopped", str(st["kills"])], ["Head shots" if Settings.blood else "Bullseyes", str(st["heads"])], ["Shots that hit", "%d%%" % int(acc)],
+		["People you picked up", str(st["revives"])], ["Fuel drums blown up", str(st["drums"])], ["Times you went down", str(st["downs"])]]
+	if game.mission.has_method("numbers"):
+		rows = game.mission.numbers(acc)
+	for r in rows:
 		var h := HBoxContainer.new()
 		var a := Label.new()
 		a.text = r[0]

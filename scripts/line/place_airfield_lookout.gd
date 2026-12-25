@@ -6,6 +6,11 @@ extends "res://scripts/line/place_airfield_house.gd"
 const RAIL := 1.02
 
 
+## Explosions bring it down (breakables.gd): two grenades, or one rocket.
+func breaks() -> Dictionary:
+	return {"kind": "tower"}
+
+
 func plan_openings() -> void:
 	for side: String in ["S", "N"]:
 		openings[0].append({"side": side, "bay": 0, "at": w * 0.5, "kind": "gate", "w": 2.9})

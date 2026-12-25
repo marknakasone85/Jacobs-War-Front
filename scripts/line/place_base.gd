@@ -8,6 +8,7 @@ extends Node3D
 ##   map_shapes(), map_names()                           what the map (M) draws
 ##   BARRIER (bit 256): invisible edges (sea, cliffs, map ends). Fighters' collision_mask must have it; bullets' must not.
 ##   stats: what was built and how long it took
+##   breakables: the towers, stalls, fences ... that explosions and big animals bring down (breakables.gd)
 ##
 ## What a place can fill in (all of them have a working version here, driven by the plan):
 ##   nav_file(), nav_version()   its walking map. The posts, the covers and the map are worked out once and kept in that file;
@@ -19,6 +20,7 @@ extends Node3D
 ##   _own_solids(src)            their shapes, for the walking map
 ##   _own_links()                ways only people can use: _add_link(from, to, both ways)
 ##   _own_spots()                more `spots` than the plan's own (see _fill_spots)
+##   _own_breaks()               more for `breakables` than the houses and the props put on its list
 ##   _home_spots()               where people start: only what can be reached from there counts as walkable
 ##   _light()                    the script with environment(q), sun(q), sea_material()
 
@@ -32,11 +34,16 @@ const House := preload("res://scripts/line/town_house.gd")
 const Props := preload("res://scripts/line/site_props.gd")
 const Rooms := preload("res://scripts/line/town_rooms.gd")
 const Look := preload("res://scripts/battle/look.gd")
+const Breaks := preload("res://scripts/line/breakables.gd")
+const Cracks := preload("res://scripts/line/wall_cracks.gd")
 
 const NAV_CELL := 0.125
 const NAV_CELL_H := 0.05
 const BARRIER := 256
-const WALL_HP := {"concrete": 195.0, "stone": 300.0, "inner": 110.0}      # damage that knocks a wall bay out (it adds up)
+## Damage that knocks a wall bay out (it adds up): one good grenade (190 where it goes off) for an inner wall, boards or tin; two
+## for concrete; three for stone. A single hit harder than any grenade (a rocket, a bomb pack) counts for more: see _wall_hurt().
+const WALL_HP := {"thin": 105.0, "inner": 110.0, "concrete": 235.0, "stone": 400.0}
+const CRACKS := 20                      # never more cracked walls than this drawn at once
 
 var places: Array = []
 var posts: Array = []
@@ -45,6 +52,7 @@ var spots: Dictionary = {}
 var props: Dictionary = {}
 var stats: Dictionary = {}
 var plan: Dictionary = {}
+var breakables: Breaks
 
 var quality := 1
 var force_bake := false                 # the check's --bake
@@ -225,6 +233,11 @@ func _own_spots() -> void:
 	pass
 
 
+## More that explosions can bring down (breakables.add()), or what else has to happen when something falls (breakables.fell.connect()).
+func _own_breaks() -> void:
+	pass
+
+
 func _home_spots() -> Array:
 	return [place_of(plan["route"][0])]
 
@@ -301,6 +314,9 @@ func build(p: Dictionary, q: int) -> void:
 	_fill_places()
 	_navigation()
 	_fill_spots()
+	var tb := Time.get_ticks_msec()
+	_set_breaks()
+	stats["breaks_ms"] = Time.get_ticks_msec() - tb
 	if not keep_shapes:                 # the graphics card and the physics have their own copies now
 		for h: House in _houses:
 			for geo: Kit.Geo in [h.shell, h.inn, h.things, h.det, h.glass]:
@@ -441,6 +457,10 @@ func _commit() -> void:
 		var ow := edges.create_shape_owner(edges)
 		edges.shape_owner_set_transform(ow, Transform3D(Basis(Vector3.UP, w[2]), w[0]))
 		edges.shape_owner_add_shape(ow, Kit.box_shape(w[1]))
+		if w.size() > 3:                                       # (a fence that can be blown up)
+			if not _owners.has(w[3]):
+				_owners[w[3]] = []
+			_owners[w[3]].append([edges, ow])
 	yard.add_child(edges)
 	shapes += _out.walls.size()
 	# and the end of the sea bed and the hills, far outside: whoever gets past the edges can't fall off the world
@@ -550,7 +570,10 @@ func _process(_dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	while not _todo.is_empty() and Time.get_ticks_usec() - t0 < 2500:
 		var e: Array = _todo.pop_front()
-		_dress_hole(e[0], e[1], e[2])
+		if e.size() > 3:
+			_draw_cracks(e[0], e[1], e[2], e[3])
+		else:
+			_dress_hole(e[0], e[1], e[2])
 
 
 ## After the bang: leaves one of the mission's props broken.
@@ -763,6 +786,7 @@ func _navigation() -> void:
 	NavigationServer3D.region_set_use_async_iterations(_region, false)
 	NavigationServer3D.region_set_map(_region, _map)
 	NavigationServer3D.region_set_navigation_mesh(_region, nm)
+	_nav = nm
 	_way_links()
 	_own_links()
 	NavigationServer3D.map_force_update(_map)
@@ -853,6 +877,60 @@ func _add_link(a: Vector3, b: Vector3, both: bool = true) -> void:
 
 func open_gate(_which: String) -> void:
 	pass
+
+
+var _nav: NavigationMesh
+var _nav_gone := {}                     # pieces of it that aren't there any more
+
+## Which pieces of the walking map lie in a box (their middles).
+static func ways_in(nm: NavigationMesh, boxes: Array) -> Array:
+	var out := boxes.map(func(_b: AABB) -> PackedInt32Array: return PackedInt32Array())
+	if boxes.is_empty():
+		return out
+	var all: AABB = boxes[0]
+	for b: AABB in boxes:
+		all = all.merge(b)
+	var vs := nm.get_vertices()
+	var near := PackedByteArray()
+	near.resize(vs.size())
+	for k in vs.size():
+		near[k] = 1 if all.has_point(vs[k]) else 0
+	for k in nm.get_polygon_count():
+		var p := nm.get_polygon(k)
+		if near[p[0]] == 0 and near[p[1]] == 0:
+			continue
+		var c := Vector3.ZERO
+		for i: int in p:
+			c += vs[i]
+		c /= p.size()
+		for q in boxes.size():
+			if (boxes[q] as AABB).has_point(c):
+				var l: PackedInt32Array = out[q]
+				l.append(k)
+				out[q] = l
+	return out
+
+
+## A floor that has come down (a watchtower's platform and its steps): nobody plans a walk over it any more. The map takes it in
+## during the next moments.
+func close_ways(pieces: PackedInt32Array) -> void:
+	if _nav == null or not _region.is_valid() or pieces.is_empty():
+		return
+	for k: int in pieces:
+		_nav_gone[k] = true
+	var polys: Array = _nav.get("polygons")
+	var ks := _nav_gone.keys()
+	ks.sort()
+	ks.reverse()
+	for k: int in ks:
+		polys.remove_at(k)
+	var nm := NavigationMesh.new()                         # (the old one belongs to the file it came from)
+	nm.cell_size = NAV_CELL
+	nm.cell_height = NAV_CELL_H
+	nm.set_vertices(_nav.get_vertices())
+	nm.set("polygons", polys)
+	NavigationServer3D.region_set_use_async_iterations(_region, true)
+	NavigationServer3D.region_set_navigation_mesh(_region, nm)
 
 
 # ================================================================ where to stand and shoot
@@ -1060,10 +1138,120 @@ func _try_cover(pos: Vector3, normal: Vector3, high: bool, place: String, other:
 
 
 # ================================================================ breaking things
-## power = the bomb's damage where it goes off, falling to nothing at `radius`: a grenade (190) breaks glass and inner walls, two
-## of them an outer wall; a rocket, a fuel drum or a satchel charge opens one at once. Stone walls take a satchel.
+## Everything explosions can bring down: the houses that are one thing (a watchtower, a tent: their script has breaks()), and what the
+## props have put on the list.
+func _set_breaks() -> void:
+	breakables = Breaks.new()
+	breakables.name = "Breakables"
+	breakables.place = self
+	add_child(breakables)
+	covers = covers.duplicate(true)                          # (those that go get changed: the file they came from may still be in use)
+	for h: House in _houses:
+		if not h.has_method("breaks"):
+			continue
+		var b: Dictionary = h.call("breaks")
+		if b.is_empty():
+			continue
+		var keep: Array = b.get("keep", [])                 # what stays standing in it (furniture), by what it's made of
+		b["house"] = h.nm
+		b["foot"] = h.P(h.w * 0.5, h.d * 0.5, 0.0)
+		b["inner"] = AABB(Vector3(h.o.x, h.z0, h.o.z - h.d), Vector3(h.w, 1.0, h.d))
+		b["legs"] = h.fh
+		b["nodes"] = []
+		b["bodies"] = []
+		var box := AABB()
+		for c: Node in (_nodes[h.id] as Node3D).get_children():
+			if c is StaticBody3D:
+				if not str(c.get_meta("surface", "")) in keep:
+					b["bodies"].append(c)
+			elif c is VisualInstance3D and (keep.is_empty() or c.name != "Things"):
+				b["nodes"].append(c)
+				if c is MeshInstance3D:
+					box = (c as MeshInstance3D).mesh.get_aabb() if box.size == Vector3.ZERO else box.merge((c as MeshInstance3D).mesh.get_aabb())
+		var low: float = (b["foot"] as Vector3).y
+		b["box"] = AABB(Vector3(box.position.x, low, box.position.z), Vector3(box.size.x, box.end.y - low, box.size.z))
+		b["geos"] = []
+		for geo: Kit.Geo in [h.shell, h.inn, h.things, h.det]:
+			if not geo.i.is_empty():
+				b["geos"].append([geo.v, geo.n, geo.c, geo.t, geo.i])
+		breakables.add(b)
+	var yard := get_node_or_null("Outside")
+	for b: Dictionary in _out.breaks:
+		for r: Array in b["ranges"]:                          # [chunk, only from close by, first corner, corners, first index, indices]
+			var geo: Kit.Geo = (_out.small if r[1] else _out.big)[r[0]]
+			var v0: int = r[2]
+			var v1: int = v0 + int(r[3])
+			b["geos"].append([geo.v.slice(v0, v1), geo.n.slice(v0, v1), geo.c.slice(v0, v1), geo.t.slice(v0, v1), geo.i.slice(r[4], int(r[4]) + int(r[5])), v0])
+			var mi := yard.get_node_or_null("%s_%d_%d" % ["Small" if r[1] else "Outside", (r[0] as Vector2i).x, (r[0] as Vector2i).y]) as MeshInstance3D
+			if mi:
+				b["draws"].append([mi.mesh, r[4], r[5]])
+		b["shapes"] = _owners.get(b["tag"], [])
+		if b.get("edge", false) and not _both_sides(b["box"]):
+			continue                                          # there's nothing for anybody behind it: it's the end of the map
+		breakables.add(b)
+	for h: House in _houses:
+		if h.get("loose") == null:
+			continue
+		for b: Dictionary in h.get("loose"):                    # parts of a house: a porch
+			b["draws"] = []
+			b["geos"] = []
+			for r: Array in b["ranges"]:                      # [which mesh, first corner, corners, first index, indices]
+				var geo: Kit.Geo = [h.shell, h.inn, h.det][r[0]]
+				var v0: int = r[1]
+				var v1: int = v0 + int(r[2])
+				if v1 > v0:
+					b["geos"].append([geo.v.slice(v0, v1), geo.n.slice(v0, v1), geo.c.slice(v0, v1), geo.t.slice(v0, v1), geo.i.slice(r[3], int(r[3]) + int(r[4])), v0])
+					if _meshes[h.id][r[0]]:
+						b["draws"].append([_meshes[h.id][r[0]], r[3], r[4]])
+			b["shapes"] = _owners.get(b["tag"], [])
+			breakables.add(b)
+	_own_breaks()
+	breakables.prepare_all()
+
+
+## Can people walk on both sides of a fence? (That there's a way round it as well, so that nothing leads off the map: break_check.gd.)
+func _both_sides(box: AABB) -> bool:
+	var c := box.get_center()
+	var d := Vector3(1, 0, 0) if box.size.x < box.size.z else Vector3(0, 0, 1)
+	for s: float in [-1.0, 1.0]:
+		var p := c + d * s * (minf(box.size.x, box.size.z) * 0.5 + 0.8)
+		p.y = ground_at(p.x, p.z)
+		if near(p).distance_to(p) > 0.9:
+			return false
+	return true
+
+
+static func _wall_takes(h: House, pd: Dictionary) -> float:
+	if pd["side"] == "":
+		return WALL_HP["inner"]
+	var feel := str(h.cfg.get("feel", h._wall_surface()))
+	return WALL_HP["thin" if feel in ["wood", "metal", "sand"] else ("stone" if h._wall_surface() == "stone" or feel == "stone" else "concrete")]
+
+
+## A wall against a hillside or a terrace (those that have no windows for that reason): there's nothing behind it but earth, and whoever
+## went through a hole in it would be under the ground. It stays, and doesn't look as if it wouldn't.
+func _earth_behind(h: House, pd: Dictionary) -> bool:
+	if not pd.has("earth"):
+		pd["earth"] = false
+		if pd["side"] != "":
+			for k: float in [0.12, 0.5, 0.88]:
+				for out: float in [0.3, 1.0]:
+					var p := House.fp(pd["f"], lerpf(pd["a0"], pd["a1"], k), pd["h0"], -out)
+					if ground_at(p.x, p.z) > h.z0 + float(pd["h0"]) + 0.55:
+						pd["earth"] = true
+	return pd["earth"]
+
+
+## What a hit of so much does to a wall. No grenade gives more than 190; whatever hits harder than that (a rocket right on it, a bomb pack)
+## goes deeper.
+static func _wall_hurt(hurt: float) -> float:
+	return hurt * (1.0 + 0.75 * clampf((hurt - 192.0) / 50.0, 0.0, 1.0))
+
+
+## power = the bomb's damage where it goes off, falling to nothing at `radius`: a grenade (190) breaks glass, inner walls and boards, two of
+## them concrete, three stone; a rocket or a bomb pack opens any of them at once. A wall that's hurt shows it (wall_cracks.gd).
 func blast(p: Vector3, radius: float, power: float) -> int:
-	var broke := 0
+	var broke := breakables.blast(p, radius, power) if breakables else 0
 	for h: House in _houses:
 		var box := AABB(Vector3(h.o.x, h.z0 - 1.0, h.o.z - h.d), Vector3(h.w, h.floors * h.fh + 3.0, h.d)).grow(radius)
 		if not box.has_point(p):
@@ -1075,11 +1263,18 @@ func blast(p: Vector3, radius: float, power: float) -> int:
 			var d := ((p - (pd["c"] as Vector3)).abs() - (pd["half"] as Vector3)).max(Vector3.ZERO).length()
 			if d >= radius:
 				continue
-			var hurt := power * (1.0 - d / radius)
-			var need: float = WALL_HP["inner"] if pd["side"] == "" else WALL_HP[h._wall_surface()]
+			var hurt := _wall_hurt(power * (1.0 - d / radius))
+			if hurt < 45.0 or _earth_behind(h, pd):        # too far away to do more than rattle it, or a cellar wall
+				continue
+			var need := _wall_takes(h, pd)
 			pd["hurt"] = float(pd.get("hurt", 0.0)) + hurt
-			if hurt > need * 0.35 and float(pd["hurt"]) >= need:
+			if float(pd["hurt"]) >= need:
 				hit.append(pd)
+			elif float(pd["hurt"]) >= need * 0.3:
+				var stage := 2 if float(pd["hurt"]) >= need * 0.55 else 1
+				if stage > int(pd.get("cracks", 0)):
+					pd["cracks"] = stage
+					_todo.append([h, pd, p, stage])
 		var out_ := []
 		if hit.size() > 0:                           # changing a shape rebuilds the whole body: do them all in one go
 			for b in (_nodes[h.id] as Node3D).get_children():
@@ -1097,6 +1292,33 @@ func blast(p: Vector3, radius: float, power: float) -> int:
 		for e: Array in out_:
 			PhysicsServer3D.body_set_space(e[0], e[1])
 	return broke
+
+
+var _cracked: Array = []                # walls with cracks drawn on them, the oldest first
+
+func _draw_cracks(h: House, pd: Dictionary, p: Vector3, stage: int) -> void:
+	if pd["broken"] or int(pd["cracks"]) != stage:
+		return
+	breakables.cracked(p)
+	if DisplayServer.get_name() == "headless":
+		return
+	_no_cracks(pd)
+	var mi := MeshInstance3D.new()
+	mi.mesh = Cracks.draw(h, pd, p, stage, _rng).mesh(Kit.material())
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 70.0
+	(_nodes[h.id] as Node3D).add_child(mi)
+	pd["crack_node"] = mi
+	_cracked.append(pd)
+	if _cracked.size() > CRACKS:
+		_no_cracks(_cracked[0])
+
+
+func _no_cracks(pd: Dictionary) -> void:
+	_cracked.erase(pd)
+	if pd.get("crack_node") != null and is_instance_valid(pd["crack_node"]):
+		(pd["crack_node"] as Node).queue_free()
+	pd["crack_node"] = null
 
 
 func break_glass(body: Object, p: Vector3) -> void:
@@ -1172,6 +1394,7 @@ var _todo: Array = []           # holes still to be dressed: [house, panel, blow
 ## are made in the next frames, so a big bang doesn't make the picture stutter.
 func _break_wall(h: House, pd: Dictionary, from: Vector3) -> void:
 	pd["broken"] = true
+	_no_cracks(pd)
 	for r: Array in pd["ranges"]:
 		_blank(_meshes[h.id][r[0]], r[1], r[2])
 	for e: Array in _owners.get(pd["tag"], []):

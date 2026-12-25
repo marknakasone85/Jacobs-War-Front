@@ -162,6 +162,13 @@ func _think() -> void:
 		tactic = "run"
 		_go(me.global_position + away.normalized() * 8.0, true)
 		return
+	if me.team == 1 and game.mission.has_method("dodge"):          # a monster is about to hit something: out of the red
+		var out: Vector3 = game.mission.dodge(me)
+		if out != Vector3.INF:
+			tactic = "run"
+			_leave_cover()
+			_go(out, true)
+			return
 	if me.team == 1:
 		_think_squad()
 	else:
@@ -785,5 +792,5 @@ func _trigger(dt: float, d: float, off: float) -> void:
 		elif me.kit_id == "sniper":
 			want = 1 if d < 16.0 and sees else 0
 		elif me.kit_id == "heavy":
-			want = 1 if target and is_instance_valid(target) and target.kit_id in ["e_car", "e_truck"] and _has_rockets() else 0
+			want = 1 if target and is_instance_valid(target) and (target.kit_id in ["e_car", "e_truck"] or target.kit_id == "beast" and target.wants_rocket()) and _has_rockets() else 0
 		c["slot"] = want

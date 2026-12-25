@@ -147,7 +147,7 @@ func _look_for_foes() -> void:
 	var f: Node = foes[_i]
 	if f.downed or not (game.is_marked(f) or _anybody_sees(f)):
 		return
-	seen[f.uid] = {"who": f, "pos": f.global_position, "t": game.clock, "car": f.kit_id in ["e_car", "e_truck", "e_heli"]}
+	seen[f.uid] = {"who": f, "pos": f.global_position, "t": game.clock, "car": f.kit_id in ["e_car", "e_truck", "e_heli", "beast"]}
 
 
 func _anybody_sees(f: Node) -> bool:

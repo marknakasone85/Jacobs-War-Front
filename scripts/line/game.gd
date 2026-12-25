@@ -17,6 +17,7 @@ const Hud := preload("res://scripts/line/hud.gd")
 const Calls := preload("res://scripts/line/calls.gd")
 const Orders := preload("res://scripts/line/orders.gd")
 const Finds := preload("res://scripts/line/finds.gd")
+const Beasts := preload("res://scripts/line/beasts.gd")
 const STUB := "res://scripts/line/level_stub.gd"
 const VIEW := "res://scripts/line/viewmodel.gd"
 
@@ -108,6 +109,12 @@ func render_scale() -> void:
 	var vp := get_viewport()
 	var sharp := DisplayServer.screen_get_scale() >= 1.5 or DisplayServer.window_get_size().y >= 1500
 	var k: float = [0.5, 0.58, 0.67][clampi(Settings.quality, 0, 2)] if sharp else [0.62, 0.70, 0.80 if _metalfx() else 1.0][clampi(Settings.quality, 0, 2)]
+	# however sharp the screen is, not more pixels than this are drawn (measured 2026-12-25 on an M5, 3420 x 1930: at 3 million level 1
+	# needs 25 ms a frame, at 1.9 million 18). It used to start at 3 and step down after a slow quarter of a minute.
+	var at_most: float = [1.15e6, 1.6e6, 2.15e6][clampi(Settings.quality, 0, 2)]
+	var px := DisplayServer.window_get_size()
+	k = minf(k, sqrt(at_most / maxf(1.0, float(px.x) * float(px.y))))
+	_extras(sharp)
 	if Settings.has_arg("render-scale"):
 		k = clampf(float(Settings.arg("render-scale")), 0.3, 1.0)
 	_scale = maxf(0.4, k - _scale_down)
@@ -122,6 +129,16 @@ func render_scale() -> void:
 	vp.fsr_sharpness = 0.3
 
 
+## What costs a lot and is hardly seen on a sharp screen: four samples a pixel (3 to 5 ms; two: half of that), and the light that
+## bounces off things, worked out more finely than anybody notices (2.5 ms). scripts/dev/fps_hunt.gd measures all of them.
+func _extras(sharp: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var vp := get_viewport()
+	vp.msaa_3d = Viewport.MSAA_4X if Settings.quality >= 2 and not sharp else Viewport.MSAA_2X
+	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_LOW if sharp or Settings.quality < 2 else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 3, 50.0, 300.0)
+
+
 ## Apple's own way of making a small picture big (measured on 2026-12-25 in the heaviest scene of level 3: 27 frames a second drawn
 ## in full, 44 with FSR at 0.67, 47 with this, and it looks nearly like the full one). Other computers keep FSR.
 static func _metalfx() -> bool:
@@ -133,7 +150,7 @@ func _watch_speed(dt: float) -> void:
 	if not playing or get_tree().paused or DisplayServer.get_name() == "headless" or Settings.has_arg("upscale"):
 		return
 	_slow_t = _slow_t + dt if Engine.get_frames_per_second() < 50.0 else maxf(0.0, _slow_t - dt * 2.0)
-	if _slow_t > 2.5 and _scale > 0.42 and clock > 8.0:
+	if _slow_t > 2.0 and _scale > 0.42 and clock > 5.0:
 		_slow_t = 0.0
 		_scale_down += 0.07
 		render_scale()
@@ -142,10 +159,12 @@ func _watch_speed(dt: float) -> void:
 
 func _exit_tree() -> void:
 	get_viewport().scaling_3d_scale = 1.0          # menus are drawn in full
+	get_viewport().msaa_3d = Viewport.MSAA_4X
 
 
 func _ready() -> void:
 	render_scale()
+	get_window().size_changed.connect(render_scale)
 	difficulty = Settings.arg("difficulty", str(Profile.data.get("line_difficulty", "easy")))
 	if not G.LEVELS.has(difficulty):
 		difficulty = "easy"
@@ -161,7 +180,12 @@ func _ready() -> void:
 	var n := Levels.by_id(Settings.arg("line-level")) if Settings.has_arg("line-level") else int(Profile.data.get("line_level", 1))
 	if not Levels.ready(n, Settings.has_arg("line-level")):
 		n = 1
+	var hunt := Beasts.picked()                    # a monster hunt brings its own map
+	if hunt > 0:
+		n = Levels.by_id(str(Beasts.row(hunt)["level"]))
 	level_info = Levels.row(n)
+	if hunt > 0:
+		level_info["mission"] = Beasts.story(hunt)
 	if Settings.arg("line-mode", str(Profile.data.get("line_mode", "story"))) in ["force", "flags"]:          # a quick battle on this map
 		level_info["mission"] = "res://scripts/line/mission_quick.gd"
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(level_info["plan"]))

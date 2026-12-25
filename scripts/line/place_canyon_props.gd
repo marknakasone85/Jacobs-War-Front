@@ -37,7 +37,7 @@ func things() -> void:
 		var yaw := deg_to_rad(float(e[3])) if e.size() > 3 else 0.0
 		place = g.place_at(x, y)
 		if not _own(e, x, y, yaw):
-			thing(str(e[0]), x, y, yaw)
+			put_thing(str(e[0]), x, y, yaw)
 
 
 func _own(e: Array, x: float, y: float, yaw: float) -> bool:

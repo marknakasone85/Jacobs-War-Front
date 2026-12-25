@@ -61,7 +61,7 @@ func things() -> void:
 			"flag": _flag(x, y)
 			"pallets": _pallets(x, y)
 			"silo": _silo(x, y, float(e[4]) if e.size() > 4 else 12.0)
-			_: thing(str(e[0]), x, y, yaw)
+			_: put_thing(str(e[0]), x, y, yaw)
 
 
 func _steel(x: float, y: float) -> Steel:

@@ -131,6 +131,10 @@ func _bullet(who: Node, g: Dictionary, from: Vector3, dir: Vector3, tip: Vector3
 			if "pierced" in body:              # the 5.7 mm goes through armour
 				body.pierced = float(g.get("pierce", 0.0))
 			body.take_hit(float(g["dmg"]) * G.falloff(g, d), from, int(who.uid), p, "bullet")
+			if body.kit_id == "beast":          # monsters don't bleed, in no version
+				if game.fx:
+					game.fx.impact(p, hit["normal"], "rock", 0.35)
+				break
 			bleed_at(p, dir, 1.0)
 			break
 		end = p
@@ -273,7 +277,7 @@ func _fly(dt: float) -> void:
 		var b := a + v * dt
 		_q.from = a
 		_q.to = b + v.normalized() * 0.06
-		_q.collision_mask = 1 | 64 | 512 | (4 if str(f["kind"]) in ["rocket", "shell40"] else 0)
+		_q.collision_mask = 1 | 64 | 512 | 1024 | (4 if str(f["kind"]) in ["rocket", "shell40"] else 0)          # (1024: a monster; grenades bounce off it)
 		var who = f["who"]
 		_q.exclude = [who.get_rid()] as Array[RID] if is_instance_valid(who) else [] as Array[RID]
 		var hit := space.intersect_ray(_q)
@@ -327,6 +331,9 @@ func explode(p: Vector3, dmg: float, r: float, who: Node, team: int, big := fals
 			continue
 		if int(u.team) == team and u != who:
 			continue                      # your own side's bombs don't kill friends (but they do hurt whoever threw them)
+		if u.has_method("blast_hit"):      # bigger than any bang: it counts from its hide, not from its middle
+			u.blast_hit(p, dmg, r, shooter)
+			continue
 		var c: Vector3 = u.chest()
 		var d := c.distance_to(p)
 		if d > r:

@@ -13,6 +13,7 @@ const G := preload("res://scripts/line/guns.gd")
 const Soldiers := preload("res://scripts/line/soldier_model.gd")
 const Animals := preload("res://scripts/battle/models_animal.gd")
 const Kit := preload("res://scripts/line/town_kit.gd")
+const Trophies := preload("res://scripts/line/trophies.gd")
 const GOLD := Color(1.0, 0.82, 0.38)
 const INK := Color(0.93, 0.93, 0.9)
 ## Who comes to live here after which level: kind, where, which way it looks (degrees), what it does.
@@ -24,6 +25,7 @@ var _view: SubViewport
 var _world: Node3D
 var _men: Array = []               # [node, st]
 var _pets: Array = []              # [node, st]
+var _toys: Array = []              # the monsters you've beaten, on their shelf
 var _t := 0.0
 var _cam: Camera3D
 var _list: VBoxContainer
@@ -261,6 +263,7 @@ func _people() -> void:
 		var st := {"speed": 0.0}
 		st.merge(q[4], true)
 		_pets.append([a, st])
+	_toys = Trophies.put_up(_world)
 	for m in _men:                         # the medic strokes the dog
 		if m[1].has("pet"):
 			m[1]["pet_at"] = (m[0] as Node3D).to_local(_world.to_global(Vector3(-0.38, 0.93, -1.05)))
@@ -278,6 +281,7 @@ func _process(dt: float) -> void:
 		Soldiers.animate(m[0], m[1], dt)
 	for a in _pets:
 		Animals.animate(a[0], a[1], dt)
+	Trophies.animate(_toys, dt)
 	_cam.position = Vector3(1.75 + sin(_t * 0.11) * 0.5, 1.85 + sin(_t * 0.17) * 0.06, 6.0)
 	_cam.look_at(Vector3(1.85 + sin(_t * 0.11) * 0.18, 1.12, -2.6), Vector3.UP)
 

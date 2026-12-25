@@ -245,6 +245,12 @@ func _shine(b: Dictionary, v: float) -> void:
 	(b["glass"] as StandardMaterial3D).albedo_color = Color(3.2, 3.6, 3.8) * v + Color(0.03, 0.035, 0.04)
 
 
+## Its tower has come down (place_lightsout.gd _own_breaks).
+func fallen(i: int) -> void:
+	_shine(_beams[i], 0.0)
+	(_beams[i]["pivot"] as Node3D).position.y -= 300.0
+
+
 func shot(body: Object) -> bool:
 	if not is_instance_valid(body) or not body.has_meta("beam"):
 		return false

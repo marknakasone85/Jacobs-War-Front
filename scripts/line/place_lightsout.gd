@@ -159,6 +159,15 @@ func _own_nodes() -> void:
 		life.setup(self, quality)
 
 
+## A searchlight goes out when its tower comes down.
+func _own_breaks() -> void:
+	breakables.fell.connect(func(b: Dictionary) -> void:
+		if b.has("beam"):
+			(_out as OwnProps).beams[int(b["beam"])]["broken"] = true
+			if life:
+				life.fallen(int(b["beam"])))
+
+
 # ================================================================ the walking map
 func _own_solids(src: NavigationMeshSourceGeometryData3D) -> void:
 	var s := Kit.Sol.new()

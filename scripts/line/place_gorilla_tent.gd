@@ -6,6 +6,11 @@ const EAVE := 1.55
 const RIDGE_H := 2.95
 
 
+## A good bang and it sinks onto what stands in it.
+func breaks() -> Dictionary:
+	return {"kind": "tent", "keep": ["wood", "metal", "stone", "concrete", "gravel"]}
+
+
 func plan_openings() -> void:
 	for side: String in ["S", "N"]:
 		openings[0].append({"side": side, "bay": 0, "at": w * 0.5, "kind": "door", "w": 1.5})

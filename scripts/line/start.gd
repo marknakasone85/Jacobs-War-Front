@@ -4,6 +4,7 @@ extends Control
 const Arms := preload("res://scripts/line/arms.gd")
 const Icons := preload("res://scripts/line/gun_icons.gd")
 const Quick := preload("res://scripts/line/mission_quick.gd")
+const Beasts := preload("res://scripts/line/beasts.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Hud := preload("res://scripts/line/hud.gd")
 const Levels := preload("res://scripts/line/levels.gd")
@@ -20,7 +21,7 @@ var _modes := {}
 var _armies := {}
 var _against: VBoxContainer
 var _go: Button
-const MODES := [["story", "THE STORY"], ["force", "QUICK BATTLE"], ["flags", "CAPTURE THE FLAG"]]
+const MODES := [["story", "THE STORY"], ["force", "QUICK BATTLE"], ["flags", "CAPTURE THE FLAG"], ["hunt", "MONSTER HUNT"]]
 var _places: Array = []
 var _about: Label
 var _back: Control
@@ -89,14 +90,14 @@ func _build() -> void:
 		_modes[id] = _choice(how, q[1], func() -> void:
 			Profile.data["line_mode"] = id
 			_refresh())
-		_modes[id].custom_minimum_size.x = 190.0
+		_modes[id].custom_minimum_size.x = 176.0
 	var pick := HBoxContainer.new()
 	pick.add_theme_constant_override("separation", 5)
 	v.add_child(pick)
 	for r in Levels.ROWS:
 		var n := int(r["n"])
 		var b := _choice(pick, str(n), func() -> void:
-			Profile.data["line_level"] = n
+			Profile.data["line_hunt" if str(Profile.data.get("line_mode", "story")) == "hunt" else "line_level"] = n
 			_refresh())
 		b.custom_minimum_size = Vector2(56, 44)
 		b.disabled = not Levels.ready(n)
@@ -315,8 +316,17 @@ func _refresh() -> void:
 	if not Levels.ready(at):
 		at = 1
 		Profile.data["line_level"] = 1
+	var hunting := str(Profile.data.get("line_mode", "story")) == "hunt"          # then the numbers are the monsters
+	var prey := clampi(int(Profile.data.get("line_hunt", 1)), 1, Beasts.ROWS.size())
+	if not Beasts.ready(prey):
+		prey = 1
+	Profile.data["line_hunt"] = prey
 	for i in _places.size():
-		(_places[i] as Button).button_pressed = i == at - 1
+		var pb := _places[i] as Button
+		pb.visible = not hunting or i < Beasts.ROWS.size()
+		pb.disabled = not (Beasts.ready(i + 1) if hunting else Levels.ready(i + 1))
+		pb.tooltip_text = (str(Beasts.ROWS[i]["name"]) if hunting and i < Beasts.ROWS.size() else str(Levels.row(i + 1)["name"])) + (" (coming)" if pb.disabled else "")
+		pb.button_pressed = i == (prey if hunting else at) - 1
 	var lv: Dictionary = Levels.row(at)
 	var mode := str(Profile.data.get("line_mode", "story"))
 	if not _modes.has(mode):
@@ -328,10 +338,14 @@ func _refresh() -> void:
 		foe = "rifles"
 	for i in _armies:
 		(_armies[i] as Button).button_pressed = i == foe
-	_against.visible = mode != "story"
-	_go.text = "START THE MISSION" if mode == "story" else "START THE BATTLE"
+	_against.visible = mode in ["force", "flags"]
+	_go.text = {"story": "START THE MISSION", "hunt": "START THE HUNT"}.get(mode, "START THE BATTLE")
 	if mode == "story":
 		_about.text = "Level %d: %s.  %s" % [at, lv["name"], lv["where"]]
+	elif mode == "hunt":
+		var bt: Dictionary = Beasts.ROWS[prey - 1]
+		var best := str(Beasts.best(str(bt["id"])))
+		_about.text = "%s, %s.  %s%s" % [bt["name"], bt["title"], bt["where"], "  Beaten: %s." % best if best != "" else ""]
 	else:
 		_about.text = "%s.  %s  %s" % [lv["name"], "Stand on a flag to take it. Hold more of them than they do." if mode == "flags" else "Beat the whole army.", Quick.ARMIES[foe]["about"]]
 	for q in _quality.size():

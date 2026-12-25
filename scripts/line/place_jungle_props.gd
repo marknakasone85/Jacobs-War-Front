@@ -866,7 +866,7 @@ func things() -> void:
 			_washing(a, b)
 			continue
 		place = g.place_at(e[1], e[2])
-		thing(str(e[0]), e[1], e[2], deg_to_rad(float(e[3])) if e.size() > 3 else 0.0)
+		put_thing(str(e[0]), e[1], e[2], deg_to_rad(float(e[3])) if e.size() > 3 else 0.0)
 
 
 func thing(kind: String, x: float, y: float, yaw: float) -> void:

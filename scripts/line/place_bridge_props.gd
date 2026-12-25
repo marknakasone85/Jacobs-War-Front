@@ -216,7 +216,9 @@ func _market() -> void:
 func _stalls() -> void:
 	for e: Array in plan.get("stalls", []):
 		place = g.place_at(e[1], e[2])
+		var from := mark()
 		_stall(str(e[0]), e[1], e[2], deg_to_rad(float(e[3])) if e.size() > 3 else 0.0)
+		breakable(from, "stall")
 
 
 ## A table full of what's for sale. People stopped in the middle of it: the scales still swing.

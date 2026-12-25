@@ -13,7 +13,7 @@ extends RefCounted
 ##   Hit_<part> Node3D hitboxes: meta "r" (radius m), "h" (capsule total height along local Y, 0 = sphere),
 ##   "weak" (bool: the glowing weak spot).
 ## st (missing keys = defaults): speed, turn, action, t, wind, length, time, air, rest, flap, rise (worm), rage, hurt,
-## dead, dead_t, look (world point). Events: "hit" (t crosses wind: see HIT_ACTS), "release" (RELEASE_ACTS), "step"
+## dead, dead_t, look (world point). Hold the Line's hunts add ember (0..: how bright the weak spot is) and what each file says. Events: "hit" (t crosses wind: see HIT_ACTS), "release" (RELEASE_ACTS), "step"
 ## (a foot lands, a landing, the body hitting the ground when it dies); extras the game may ignore: "land" (after a
 ## leap or flight), "roar" (a roar's wind-up is over), "beat" (the ape beating its chest).
 ##
@@ -265,10 +265,11 @@ const STYLES := {
 	SPECULAR = 0.55;
 	EMISSION = lin(COLOR.rgb) * cm.a * 4.0;
 """,
-	# lizard scales: cells with dark grooves (bigger cells where m2 = belly)
+	# lizard scales: cells with dark grooves (wide plates across where m2 = belly); from near by every scale has small ones, wrinkles
+	# and worn edges of its own (a soldier stands beside it)
 	"scale": """
 	float fine = 1.0 - smoothstep(0.05, 0.28, px);
-	vec3 sp = rp * mix(1.05, 0.62, cm.b);
+	vec3 sp = rp * (cm.b > 0.5 ? vec3(0.34, 1.0, 1.0) : vec3(1.05));
 	vec3 ip = floor(sp);
 	vec3 fp = fract(sp);
 	float f1 = 9.0;
@@ -301,6 +302,37 @@ const STYLES := {
 	bk = 0.035 * fine;
 	rough = mix(rough, 0.85, groove);
 	SPECULAR = 0.5;
+	if (px < 0.07) {
+		float near = 1.0 - smoothstep(0.02, 0.07, px);
+		vec3 q = rp * 6.5 + cid * 7.0;
+		vec3 iq = floor(q);
+		vec3 fq = fract(q);
+		float e1 = 9.0;
+		float e2 = 9.0;
+		for (int z = -1; z <= 1; z++) {
+			for (int y = -1; y <= 1; y++) {
+				for (int x = -1; x <= 1; x++) {
+					vec3 g = vec3(float(x), float(y), float(z));
+					vec3 r = g + vec3(hash13(iq + g), hash13(iq + g + 19.19), hash13(iq + g + 47.7)) * 0.7 + 0.15 - fq;
+					float d = dot(r, r);
+					if (d < e1) {
+						e2 = e1;
+						e1 = d;
+					} else if (d < e2) {
+						e2 = d;
+					}
+				}
+			}
+		}
+		float small = smoothstep(0.0, 0.35, sqrt(e2) - sqrt(e1));
+		float wrinkle = vnoise(rp * vec3(14.0, 5.0, 14.0) + 3.0);
+		float worn = smoothstep(0.62, 0.95, dome) * smoothstep(0.35, 0.75, vnoise(rp * 3.1 + 9.0));
+		h = mix(h, h * 0.62 + small * 0.26 + wrinkle * 0.12, near * (1.0 - groove));
+		bk = mix(bk, 0.05, near);
+		base *= mix(1.0, 0.72 + 0.34 * small, near);
+		base = mix(base, base * 1.7 + 0.012, worn * near * 0.55);
+		rough = mix(rough, 0.42 + 0.35 * (1.0 - small), near * (1.0 - groove));
+	}
 	EMISSION = lin(COLOR.rgb) * cm.a * 4.0;
 """,
 	# granite blocks: speckles, cracks, snow (m1) and moss (m2)
@@ -546,7 +578,7 @@ static func chain_w(pts: PackedVector3Array, own: PackedInt32Array, p: Vector3, 
 			bt = tt
 	var L := pts[bk].distance_to(pts[bk + 1])
 	var b0 := own[bk]
-	if bt > 1.0:
+	if bt > 1.0 and bk == n - 2:                    # (a ring exactly on a joint can come out a hair beyond 1: it hung half on the last bone)
 		var w := 0.5 + 0.5 * smoothstep(0.0, wnd, (bt - 1.0) * L)
 		return [b0, own[n - 1], w] if own[n - 1] != b0 else [b0, b0, 0.0]
 	bt = clampf(bt, 0.0, 1.0)
@@ -636,6 +668,8 @@ static func tube(b: SB, path: PackedVector3Array, rad: PackedVector3Array, up: V
 		if chain.size() == 2:
 			w = chain_w(chain[0], chain[1], cents[i], wnd)
 		ws.append(w)
+		if not w.is_empty() and (i == 0 or i == cents.size() - 1):
+			b.pskin[b.xf * K.MB.centroid(rg)] = w          # the middle of the end cap bends along, too (it stayed on the ground, and pulled the tail's tip down to it)
 		for p in rg:
 			var wp := b.xf * p
 			if not w.is_empty():
@@ -850,7 +884,7 @@ static func limb(a: Dictionary, upper: String, lower: String, end: String, tkey:
 ## Read st once; work out the action envelope and the "hit" / "release" / "roar" / landing events.
 static func _ctx(m: Node3D, a: Dictionary, st: Dictionary, dt: float, ev: Array) -> Dictionary:
 	var id: String = a["id"]
-	var c := {}
+	var c := {"st": st}
 	var act := str(st.get("action", ""))
 	var t := float(st.get("t", 0.0))
 	var wind := float(st.get("wind", DEF_WIND.get(act, 1.0)))
@@ -926,6 +960,7 @@ static func _ctx(m: Node3D, a: Dictionary, st: Dictionary, dt: float, ev: Array)
 static func _post(a: Dictionary, c: Dictionary, dt: float) -> void:
 	var clock: float = c["clock"]
 	var g := (0.86 + 0.14 * sin(clock * 2.6)) * (1.0 + 0.7 * float(c["rage"])) * (1.0 + float(a["flare"]))
+	g *= float((c["st"] as Dictionary).get("ember", 1.0))          # Hold the Line: how far the weak spot is open
 	var hurt: float = c["hurt"]
 	if hurt < 0.2:
 		g += 3.2 * (1.0 - hurt / 0.2)

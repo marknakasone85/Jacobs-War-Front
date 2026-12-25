@@ -109,6 +109,9 @@ func _things() -> Array:
 	for w in (level.get("weak") if level.get("weak") is Array else []):
 		if not bool(w["broken"]) and not bool(w.get("later", false)):          # (later: not while they're shooting from it)
 			out.append({"kind": "wall", "ref": w, "pos": w["pos"], "name": str(w.get("name", "the wall")), "wide": 2.8, "w": 1.6})
+	if level.get("breakables") != null:                  # watchtowers, water tanks: they push them over (breakables.gd)
+		for w in level.breakables.offers(game.cam.global_position, SEEN):
+			out.append({"kind": "wall", "ref": w, "pos": (w["pos"] as Vector3) + Vector3(0, 2.2, 0), "name": str(w["name"]), "wide": 3.2, "w": 1.1})
 	for t in level.spots.get("lookouts", []):
 		var up: Array = _up_there(t["pos"])
 		if not up.is_empty():
@@ -447,10 +450,16 @@ func _wall_hit(w: Dictionary, n: int) -> void:
 	game.bank.play("break/rock", p, 0.0 if n < 3 else 9.0, 0.9 if n < 3 else 0.6)
 	game.shake(p, 7.0 + 3.0 * n)
 	if n < 3:
-		game.level.crack(id, n)
+		if w.has("breaks"):
+			game.level.breakables.rattle(id)
+		else:
+			game.level.crack(id, n)
 		_dust(p + Vector3(0, 1.2, 0), 6 + 4 * n, 1.0, Color(0.66, 0.60, 0.50, 0.5))
 		return
-	game.level.break_wall(id)
+	if w.has("breaks"):
+		game.level.breakables.smash(id, game.me, w["look"])
+	else:
+		game.level.break_wall(id)
 	w["broken"] = true
 	game.bank.play("big/howitzer_short", p, -6.0, 0.7)
 	_dust(p + Vector3(0, 1.4, 0), 34, 2.4, Color(0.66, 0.60, 0.50, 0.6))
