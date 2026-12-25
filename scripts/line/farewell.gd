@@ -185,27 +185,9 @@ func _make() -> void:
 	var yaw := atan2(-_front.x, -_front.z)
 	var lift := float(_w.get("on", 0.0))
 	if lift > 0.0:                         # the small ones sit on a crate, so you can see them
-		var box := MeshInstance3D.new()
-		var b := BoxMesh.new()
-		b.size = Vector3(0.95, lift, 0.75)
-		var wood := StandardMaterial3D.new()
-		wood.albedo_color = Color(0.34, 0.37, 0.22)
-		wood.roughness = 0.85
-		b.material = wood
-		box.mesh = b
-		add_child(box)
-		box.global_position = _at + Vector3(0, lift * 0.5, 0)
+		var box := _crate(lift)
+		box.global_position = _at
 		box.rotation.y = yaw + 0.12
-		for y in [-0.32, 0.32]:
-			var strip := MeshInstance3D.new()
-			var sb := BoxMesh.new()
-			sb.size = Vector3(0.98, 0.05, 0.78)
-			var y2 := StandardMaterial3D.new()
-			y2.albedo_color = Color(0.86, 0.68, 0.16)
-			sb.material = y2
-			strip.mesh = sb
-			strip.position.y = y * lift
-			box.add_child(strip)
 	_pet = Animals.build(kind, 0 if kind == "gorilla" else 1)
 	add_child(_pet)
 	_pet.global_position = _at + Vector3(0, lift, 0)
@@ -254,6 +236,43 @@ func _make() -> void:
 		_men.append({"node": man, "st": st, "kit": k, "yaw": man.rotation.y, "v": 0.0})
 	for q in _men + []:
 		_layers(q["node"])
+
+
+## A wooden crate of planks, h high, standing on its origin.
+func _crate(h: float) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	var wood: Array = []
+	for c in [Color(0.38, 0.30, 0.21), Color(0.32, 0.25, 0.18), Color(0.43, 0.35, 0.26), Color(0.20, 0.15, 0.10)]:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 0.9
+		wood.append(m)
+	var w := 0.92
+	var d := 0.72
+	var part := func(at: Vector3, size: Vector3, m: Material) -> void:
+		var q := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = size
+		b.material = m
+		q.mesh = b
+		q.position = at
+		n.add_child(q)
+	part.call(Vector3(0, h * 0.5, 0), Vector3(w - 0.06, h - 0.04, d - 0.06), wood[3])          # the dark between the planks
+	var rows := maxi(2, roundi(h / 0.15))
+	var ph := (h - 0.02) / rows
+	for i in rows:
+		var y := 0.01 + ph * (i + 0.5)
+		for s in [-1.0, 1.0]:
+			part.call(Vector3(0, y, s * (d * 0.5 - 0.025)), Vector3(w - 0.04, ph - 0.014, 0.025), wood[(i * 2 + int(s > 0.0)) % 3])
+			part.call(Vector3(s * (w * 0.5 - 0.025), y, 0), Vector3(0.025, ph - 0.014, d - 0.04), wood[(i + 1 + int(s > 0.0)) % 3])
+	for i in 5:                            # the lid
+		part.call(Vector3(-w * 0.5 + w * (i + 0.5) / 5.0, h - 0.012, 0), Vector3(w / 5.0 - 0.012, 0.026, d), wood[i % 3])
+	for sx in [-1.0, 1.0]:                 # posts at the corners
+		for sz in [-1.0, 1.0]:
+			part.call(Vector3(sx * (w * 0.5 - 0.035), h * 0.5 - 0.01, sz * (d * 0.5 - 0.006)), Vector3(0.075, h - 0.03, 0.028), wood[1])
+			part.call(Vector3(sx * (w * 0.5 - 0.006), h * 0.5 - 0.01, sz * (d * 0.5 - 0.035)), Vector3(0.028, h - 0.03, 0.075), wood[1])
+	return n
 
 
 func _layers(n: Node) -> void:

@@ -41,6 +41,7 @@ var _said := {}
 var _pics := {}
 var _lands: Array = []           # triangulated outlines in map units
 var bank: Node = null            # for the thud of a pin (the game's)
+var _rolled := false             # the last line has gone off the top
 var credits: Array = []          # lines for the very end
 
 
@@ -117,7 +118,7 @@ func _process(dt: float) -> void:
 	if _all:
 		if _t > (6.2 if _n < LAST else 9.0) and _n < LAST:
 			_next()
-		elif _n == LAST and _t > 9.0 + 2.2 * credits.size() + 6.0:
+		elif _n == LAST and (_rolled or _t > 9.0 + 2.2 * credits.size() + 6.0):
 			_finish()
 	elif _t > 11.0:
 		_finish()
@@ -379,9 +380,18 @@ func _words(sz: Vector2, k: float) -> void:
 
 func _credits(sz: Vector2, k: float) -> void:
 	draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, 0.62 * smoothstep(9.0, 10.5, _t)))
+	var pic = Engine.get_meta("line_photo", null)          # the picture with everybody in it (finale.gd)
+	if pic is Texture2D:
+		var w := minf(sz.x * 0.42, 760.0 * k)
+		var r := Rect2(sz.x * 0.055, sz.y * 0.5 - w * 0.34, w, w * pic.get_height() / pic.get_width())
+		var a := smoothstep(10.0, 11.5, _t)
+		draw_rect(r.grow(12 * k), Color(0.96, 0.95, 0.91, a))
+		draw_texture_rect(pic, r, false, Color(1, 1, 1, a))
+	var mid := sz.x * (0.74 if pic is Texture2D else 0.5)
 	var y := sz.y + 40.0 * k - (_t - 9.0) * 62.0 * k
 	for l in credits:
 		var big := str(l).begins_with("#")
 		if y > -60.0 and y < sz.y + 60.0:
-			_mid(Vector2(sz.x * 0.5, y), str(l).trim_prefix("# "), int((44 if big else 26) * k), GOLD if big else Color(1, 1, 1, 0.94))
+			_mid(Vector2(mid, y), str(l).trim_prefix("# "), int((44 if big else 26) * k), GOLD if big else Color(1, 1, 1, 0.94))
 		y += (84.0 if big else 46.0) * k
+	_rolled = y < -30.0

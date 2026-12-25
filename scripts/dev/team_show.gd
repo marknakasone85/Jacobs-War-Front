@@ -92,7 +92,7 @@ func _run() -> void:
 	ok("a revolver", press.call("Side_wheel") and Arms.side() == "wheel" and Gear.cash() == 450, str(Gear.cash()))
 	for i in 3:
 		await process_frame
-	ok("too dear is too dear", not Arms.buy_side("p50") and Gear.cash() == 450)
+	ok("too dear is too dear", not Arms.buy_side("p57") and Gear.cash() == 450)
 	await snap("team_4")
 	room._close()
 	for i in 4:

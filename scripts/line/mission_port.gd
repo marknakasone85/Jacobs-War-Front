@@ -286,19 +286,27 @@ func _matilda(dt: float, me: Vector3) -> void:
 		_hop_about(dt, me)
 
 
+## Behind you and to one side, never in your sights.
+func _beside_me(me: Vector3) -> Vector3:
+	var b: Vector3 = game.cam.global_basis.z
+	var s: Vector3 = game.cam.global_basis.x
+	return _by(me, Vector3(b.x, 0, b.z).normalized() * randf_range(1.0, 4.0) + Vector3(s.x, 0, s.z).normalized() * randf_range(3.5, 5.5) * (1.0 if randf() < 0.5 else -1.0))
+
+
 ## A kangaroo doesn't stand about: she bounds after you, and hops here and there while you're busy.
 func _hop_about(dt: float, me: Vector3) -> void:
 	var far: float = animal.global_position.distance_to(me)
 	_idle_t -= dt
 	if far > 7.5:
 		if _idle == Vector3.INF or _idle.distance_to(me) > 5.0:
-			_idle = _by(me, Vector3(randf_range(-2.5, 2.5), 0, randf_range(1.5, 3.0)))
+			_idle = _beside_me(me)
 			_idle_way = level.path(animal.global_position, _idle)
 			_idle_i = 1
-	elif _idle_t <= 0.0 and _idle == Vector3.INF:
-		_idle_t = randf_range(4.0, 9.0)
-		if randf() < 0.5:
-			_idle = _by(me, Vector3(randf_range(-5, 5), 0, randf_range(-5, 5)))
+	elif (_idle_t <= 0.0 or far < 3.0 and _idle_t < 7.0 and game.near_camera(animal.global_position, 6.0)) and _idle == Vector3.INF:
+		var close := _idle_t > 0.0             # right in front of you: out of the way
+		_idle_t = randf_range(4.0, 9.0) if not close else 9.0
+		if close or randf() < 0.5:
+			_idle = _beside_me(me)
 			_idle_way = level.path(animal.global_position, _idle)
 			_idle_i = 1
 	var v := 0.0

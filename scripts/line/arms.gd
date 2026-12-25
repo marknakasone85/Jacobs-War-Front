@@ -9,9 +9,9 @@ const G := preload("res://scripts/line/guns.gd")
 
 ## place: muzzle, optic, under, laser, mag. mul: multiplies numbers of guns.gd; set: replaces them.
 const PARTS := {
-	"suppressor": {"name": "Suppressor", "place": "muzzle", "for": ["rifle", "smg", "sniper", "pistol", "p45"], "cost": 400,
+	"suppressor": {"name": "Suppressor", "place": "muzzle", "for": ["rifle", "smg", "sniper", "pistol", "p45", "p57"], "cost": 400,
 		"text": "Enemies only hear you from close by, and don't see the flash. A touch less punch.", "mul": {"loud": 0.28, "dmg": 0.94}, "set": {"quiet": true}},
-	"brake": {"name": "Muzzle brake", "place": "muzzle", "for": ["rifle", "mg", "sniper", "p50", "wheel"], "cost": 250,
+	"brake": {"name": "Muzzle brake", "place": "muzzle", "for": ["rifle", "mg", "sniper", "wheel"], "cost": 250,
 		"text": "The gun jumps a third less. A bit louder.", "mul": {"loud": 1.12, "kick": 0.66}},
 	"holo": {"name": "Open red dot", "place": "optic", "for": ["rifle", "smg", "mg", "shotgun"], "cost": 250,
 		"text": "A big clear window with a ring and a dot. Quick for things close by.", "mul": {"aim": 0.9}, "set": {"zoom": 1.35}},
@@ -19,13 +19,13 @@ const PARTS := {
 		"text": "Three times closer. For long streets and far windows.", "mul": {"aim": 0.7}, "set": {"zoom": 3.2}},
 	"x10": {"name": "10x scope", "place": "optic", "for": ["sniper"], "cost": 600,
 		"text": "Ten times closer. You could read his newspaper.", "set": {"zoom": 10.0}},
-	"dot": {"name": "Little red dot", "place": "optic", "for": ["pistol", "p45", "p50", "wheel"], "cost": 250,
+	"dot": {"name": "Little red dot", "place": "optic", "for": ["pistol", "p45", "p57", "wheel"], "cost": 250,
 		"text": "A tiny window on top. Put the dot on it and press.", "mul": {"aim": 0.6}},
 	"grip": {"name": "Front grip", "place": "under", "for": ["rifle", "smg"], "cost": 300,
 		"text": "Something to hold on to: long bursts stay together.", "mul": {"kick": 0.72, "hip": 0.85}},
 	"gl40": {"name": "40 mm launcher", "place": "under", "for": ["rifle"], "cost": 900,
 		"text": "Under the barrel. Press 3: it lobs a grenade a long way. Three of them, and green boxes have more."},
-	"laser": {"name": "Laser", "place": "laser", "for": ["rifle", "smg", "shotgun", "pistol", "p45"], "cost": 300,
+	"laser": {"name": "Laser", "place": "laser", "for": ["rifle", "smg", "shotgun", "pistol", "p45", "p57"], "cost": 300,
 		"text": "A green dot where the gun points. You hit much better without aiming.", "mul": {"hip": 0.5}},
 	"longmag": {"name": "Long magazine", "place": "mag", "for": ["rifle", "smg", "pistol"], "cost": 350,
 		"text": "A third more in the gun before you reload. You don't carry more bullets altogether.", "mul": {"mag": 1.34}},
@@ -33,7 +33,7 @@ const PARTS := {
 const PLACES := ["optic", "muzzle", "under", "laser", "mag"]
 const PLACE_NAMES := {"optic": "On top", "muzzle": "At the front", "under": "Underneath", "laser": "At the side", "mag": "Magazine"}
 ## The pistols: [id, cost]. The first one everybody has.
-const SIDES := {"pistol": 0, "p45": 500, "p50": 900, "wheel": 1000}
+const SIDES := {"pistol": 0, "p45": 500, "p57": 900, "wheel": 1000}
 
 
 static func _d() -> Dictionary:

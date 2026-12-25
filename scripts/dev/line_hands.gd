@@ -262,6 +262,18 @@ func _run() -> void:
 	ok("face to face it takes two", hurt3 > 10.0 and hurt3 < g3.max_hp and not g3.alive, "%.0f of %.0f" % [hurt3, g3.max_hp])
 	calm()
 	me.hp = me.max_hp
+	# 1 is the pistol, 2 the main gun, and the wheel goes through them in that order
+	await tap("weapon1")
+	await wait(0.3)
+	ok("1 is your pistol", str(me.gun()["id"]) == "pistol", str(me.gun()["id"]))
+	await tap("weapon2")
+	await wait(0.3)
+	ok("2 is your main gun", me.slot == 0, str(me.gun()["id"]))
+	await tap("weapon_next")
+	await wait(0.3)
+	ok("the wheel brings the next one", me.slot != 0, str(me.gun()["id"]))
+	await tap("weapon2")
+	await wait(0.3)
 	# armour: the body takes a lot, the head takes one
 	var g4: Node = m._put("e_armor", "guard", m.at(66, 110), Vector3(1, 0, 0))
 	await wait(0.1)

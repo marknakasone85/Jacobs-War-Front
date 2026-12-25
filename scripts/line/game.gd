@@ -64,6 +64,7 @@ var _scale := 1.0
 var _scale_down := 0.0
 var _slow_t := 0.0
 var _want_slot := 0
+const PISTOLS := ["pistol", "p45", "p57", "wheel"]
 var _knife_t := 0.0                 # until the next stab
 var _stab_t := -1.0                 # until this one lands
 var _air := false
@@ -828,6 +829,16 @@ func shake(p: Vector3, r: float) -> void:
 
 
 # ---------------------------------------------------------------- your hands
+## Which of your guns is on key 1 (pistol), 2 (the main one) or 3 (rocket launcher, 40 mm, submachine gun...)? -1: none.
+func gun_at(key: int) -> int:
+	if key == 2:
+		return 0
+	for i in range(1, me.guns.size()):
+		if (str(me.guns[i]["id"]) in PISTOLS) == (key == 1):
+			return i
+	return -1
+
+
 func on_my_weapon() -> void:
 	sight_on = false
 	if view and me:
@@ -835,7 +846,7 @@ func on_my_weapon() -> void:
 		if view.get_method_argument_count("show_weapon") > 1:
 			view.show_weapon(str(s["id"]), s.get("fit", {}))
 		else:
-			view.show_weapon(str({"p45": "pistol", "p50": "pistol", "wheel": "pistol", "gl40": "rifle"}.get(s["id"], s["id"])))
+			view.show_weapon(str({"p45": "pistol", "p57": "pistol", "wheel": "pistol", "gl40": "rifle"}.get(s["id"], s["id"])))
 	if hud and me:
 		hud.on_weapon()
 
@@ -886,13 +897,14 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("crouch"):
 		_crouch_on = not _crouch_on
 	elif e.is_action_pressed("weapon_next") and not (night.have and e is InputEventJoypadButton) or e.is_action_pressed("weapon_prev"):
-		_want_slot = posmod(_want_slot + 1, me.guns.size())
-	elif e.is_action_pressed("weapon1"):
-		_want_slot = 0
+		var row := [1, 2, 3].map(func(k): return gun_at(k)).filter(func(i): return i >= 0)          # in the order of the keys
+		_want_slot = row[posmod(row.find(_want_slot) + (-1 if e.is_action_pressed("weapon_prev") else 1), row.size())]
+	elif e.is_action_pressed("weapon1") and gun_at(1) >= 0:          # 1 pistol, 2 your main gun, 3 your special one
+		_want_slot = gun_at(1)
 	elif e.is_action_pressed("weapon2"):
-		_want_slot = mini(1, me.guns.size() - 1)
-	elif e.is_action_pressed("weapon3") and me.guns.size() > 2 and not orders.on:
-		_want_slot = 2                   # the launcher under the rifle
+		_want_slot = gun_at(2)
+	elif e.is_action_pressed("weapon3") and gun_at(3) >= 0 and not orders.on:
+		_want_slot = gun_at(3)
 	elif e.is_action_pressed("night") and night.have:
 		night.next()
 	elif e.is_action_pressed("line_drone") and pixel:

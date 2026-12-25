@@ -16,8 +16,7 @@ const ROWS := [
 	[["fire"], "Click", "R trigger", "shoot"],
 	[["zoom"], "Q", "L trigger", "aim through the sights"],
 	[["reload"], "R", "X", "reload"],
-	[["weapon1", "weapon2", "weapon_next"], "1  2", "R bumper", "change your gun"],
-	[["weapon3"], "3", "", "your third weapon"],
+	[["weapon1", "weapon2", "weapon3", "weapon_next"], "1  2  3", "R bumper", "pistol, main, special"],
 	[["grenade"], "G", "B", "throw a grenade"],
 	[["melee"], "V", "L bumper", "quiet, from behind"],
 	[["boom"], "B", "Pad down", "bomb pack, then boom"],
@@ -118,9 +117,6 @@ func here() -> Array:
 						continue
 				"line_drone":
 					if not game.pixel:
-						continue
-				"weapon3":
-					if game.me.guns.size() < 3:
 						continue
 				"animal":
 					if m.animal == null and m.get("troop") == null and m.get("flash") == null:

@@ -7,6 +7,7 @@ const Version := preload("res://scripts/line/version.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Map := preload("res://scripts/line/map.gd")
 const Keys := preload("res://scripts/line/keys.gd")
+const Icons := preload("res://scripts/line/gun_icons.gd")
 const WallMap := preload("res://scripts/line/wall_map.gd")
 
 const INK := Color(0.94, 0.95, 0.92)
@@ -565,6 +566,41 @@ func _paint_subtitles(sz: Vector2) -> void:
 		y += 27.0
 
 
+## Everything you carry, as little pictures over your ammo: 1 pistol, 2 main gun, 3 special, G grenades, B bomb packs. The one in your
+## hand is lit, an empty one is red.
+func _paint_guns(r: Vector2, me: Node) -> void:
+	var h := 46.0
+	var y := r.y - 144.0
+	var x := r.x
+	if me.satchels > 0:
+		x = _tile(x, y, 58.0, h, "B", str(me.satchels), false, false)
+		Icons.pack(draw, Vector2(x + 22, y + 9), 21.0, Color(INK, 0.8))
+		x -= 6.0
+	x = _tile(x, y, 58.0, h, "Pad B" if Keys.pad() else "G", str(me.grenades), false, me.grenades <= 0)
+	Icons.grenade(draw, Vector2(x + 23, y + 8), 23.0, Color(INK, 0.8 if me.grenades > 0 else 0.25))
+	x -= 6.0
+	for key in [3, 2, 1]:
+		var i: int = game.gun_at(key)
+		if i < 0:
+			continue
+		var s: Dictionary = me.guns[i]
+		var here: bool = me.slot == i
+		var all := int(s["ammo"]) + int(s["spare"])
+		x = _tile(x, y, 104.0, h, str(key), str(all) if all < 900 else "", here, all <= 0)
+		Icons.paint(draw, str(s["id"]), Vector2(x + 20, y + 7), 80.0, Color(GOLD if here else INK, (1.0 if here else 0.62) if all > 0 else 0.25), s.get("fit", {}))
+		x -= 6.0
+
+
+## One of them; returns its left edge.
+func _tile(right: float, y: float, w: float, h: float, key: String, n: String, lit: bool, empty: bool) -> float:
+	var b := Rect2(right - w, y, w, h)
+	draw.draw_rect(b, Color(0.02, 0.03, 0.03, 0.62 if lit else 0.42))
+	draw.draw_rect(b, Color(GOLD, 0.95) if lit else Color(1, 1, 1, 0.16), false, 2.0 if lit else 1.0)
+	_txt(b.position + Vector2(5, 15), key if key.length() < 3 else "", 14, GOLD if lit else INK)
+	_txt(b.end - Vector2(5, 5), n, 13, RED if empty else (INK if lit else DIM), HORIZONTAL_ALIGNMENT_RIGHT)
+	return b.position.x
+
+
 ## Coins you've just earned rise beside the crosshair (what they're worth: gear.gd reward).
 func coin(n: int, why := "") -> void:
 	_coins.append(["+%d%s" % [n, "  " + why if why != "" else ""], 1.5])
@@ -598,11 +634,12 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 		_txt(r, spare, 22, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 		_txt(r - Vector2(sw + 2, 0), str(int(s["ammo"])), 46, RED if low else INK, HORIZONTAL_ALIGNMENT_RIGHT)
 		if int(s["ammo"]) == 0 and int(s["spare"]) == 0:
-			_txt(Vector2(sz.x * 0.5, sz.y * 0.62), "OUT OF AMMO: press 1 or 2 for your other gun", 22, RED, HORIZONTAL_ALIGNMENT_CENTER)
+			_txt(Vector2(sz.x * 0.5, sz.y * 0.62), "OUT OF AMMO: 1 is your pistol, 2 your main gun, 3 your special one", 22, RED, HORIZONTAL_ALIGNMENT_CENTER)
 		elif low and int(s["spare"]) > 0:
 			_txt(Vector2(sz.x * 0.5, sz.y * 0.62), "R: reload", 20, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_txt(r - Vector2(0, 48), str(g["name"]), 18, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	var extra := "G: grenades %d" % me.grenades
+	_paint_guns(r, me)
+	var extra := ""
 	var out: Array = game.shots.packs_of(me)
 	var packs: int = out.size()
 	if packs > 0:
@@ -610,17 +647,15 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 		for k in out:
 			near = minf(near, me.global_position.distance_to(k["pos"]))
 		var ok: bool = near > float(G.SATCHEL["blast"])
-		extra = "B: SET OFF THE PACK     " + extra
+		extra = "B: SET OFF THE PACK"
 		_txt(Vector2(sz.x * 0.5, sz.y * 0.76), "SAFE: press B" if ok else "TOO CLOSE: get %d m further away" % maxi(1, int(float(G.SATCHEL["blast"]) - near) + 1), 24, GREEN if ok else RED, HORIZONTAL_ALIGNMENT_CENTER)
-	elif me.satchels > 0:
-		extra = "B: bomb pack %d     " % me.satchels + extra
 	if game.pixel and game.pixel.line() != "":
-		extra = game.pixel.line() + "     " + extra
+		extra = game.pixel.line() + ("     " + extra if extra != "" else "")
 	if game.mission.f_line() != "":
-		extra = game.mission.f_line() + "     " + extra
+		extra = game.mission.f_line() + ("     " + extra if extra != "" else "")
 	_txt(r - Vector2(0, 74), extra, 17, GOLD if packs > 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	if _wep_t > 0.0 and Settings.line_help:
-		_txt(r - Vector2(0, 104), str(g["how"]), 17, Color(INK, minf(1.0, _wep_t)), HORIZONTAL_ALIGNMENT_RIGHT)
+		_txt(r - Vector2(0, 158), str(g["how"]), 17, Color(INK, minf(1.0, _wep_t)), HORIZONTAL_ALIGNMENT_RIGHT)
 	# health, and how you're standing
 	var hw := 150.0
 	draw.draw_rect(Rect2(r.x - hw, r.y + 18, hw, 7), Color(0, 0, 0, 0.5))
@@ -1125,7 +1160,23 @@ func show_end() -> void:
 	wall.play(int(game.level_info["n"]))
 	if not (game.auto and Settings.has_arg("probe")):
 		await wall.finished
+		if int(game.level_info["n"]) == WallMap.LAST:          # the end of the story: every place again, in order, and everybody's names
+			wall.credits = _credits()
+			wall.play_all()
+			await wall.finished
 	_show_numbers()
+
+
+func _credits() -> Array:
+	var o := ["# HOLD THE LINE", "", "# The fire team"]
+	for u in [game.me] + game.squad():
+		o.append("%s, %s" % [u.call_sign, str(G.KIT[u.kit_id]["name"]).to_lower()])
+	o += ["", "# The ones who did the real work", "Barnaby, who asked for carrots", "Pip, who asked for bread", "Bruno, who asked for nothing", "Peanut, who asked for peanuts", "Tumbo, Mama Safi, Knuckles, Pepper, Moto and Biscuit",
+		"Duchess, who was never asked", "Flash, who is still on his way", "Carmen, who does not like you", "Matilda, and the little one in the pouch", "The quokkas, one grenade at a time", "Lotus, who remembers",
+		"Momo, who still has your keys", "Snowball, who only wanted a hug"]
+	o += ["", "# Who came back to help", "The harbour", "The rooftops", "Avalanche Station", "The rangers", "The village on stilts", "and everybody with a boat"]
+	o += ["", "Every animal in this story got home.", "", "# Made for Jacob and his friends", "by his family, with Claude", "", "The sounds are from people all over the world:", "their names are in the file CREDITS", "", "", "# Thank you for playing"]
+	return o
 
 
 func _show_numbers() -> void:

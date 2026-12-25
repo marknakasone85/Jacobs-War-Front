@@ -9,7 +9,7 @@ const RANGE := 300.0
 const TRACERS := 56
 const POOLS := 48                 # blood on the ground
 const GIB_LIFE := 26.0
-const THUMP := {"rifle": "rifle", "smg": "smg", "mg": "mg", "sniper": "sniper", "shotgun": "hmg", "pistol": "smg", "p45": "smg", "p50": "sniper", "wheel": "sniper", "gl40": "hmg"}
+const THUMP := {"rifle": "rifle", "smg": "smg", "mg": "mg", "sniper": "sniper", "shotgun": "hmg", "pistol": "smg", "p45": "smg", "p57": "rifle", "wheel": "sniper", "gl40": "hmg"}
 
 var game: Node
 var _q := PhysicsRayQueryParameters3D.new()
@@ -126,6 +126,8 @@ func _bullet(who: Node, g: Dictionary, from: Vector3, dir: Vector3, tip: Vector3
 				continue
 			end = p
 			var d := from.distance_to(p)
+			if "pierced" in body:              # the 5.7 mm goes through armour
+				body.pierced = float(g.get("pierce", 0.0))
 			body.take_hit(float(g["dmg"]) * G.falloff(g, d), from, int(who.uid), p, "bullet")
 			bleed_at(p, dir, 1.0)
 			break

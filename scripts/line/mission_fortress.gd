@@ -458,6 +458,8 @@ func _after_film(_dt: float) -> void:
 		for w in level.spots.get("horde_ways", []):
 			for p in w:
 				_horde.fall(p, 30.0)
+	if level.has_method("dawn"):                # and the sun is up
+		level.dawn(1.0, 5.0)
 	game.playing = true
 	_phase = 6
 	_t = 0.0
@@ -478,14 +480,23 @@ func _after_film(_dt: float) -> void:
 
 
 func _away() -> void:
-	_phase = 7
-	_t = 0.0
+	_phase = 8
 	title = ""
 	hint = ""
 	counter = ""
 	aim = Vector3.INF
 	if _scorn:
 		_scorn.board(_bird, Vector3(0.0, 0.05, 0.4))
+	if not game.auto or Settings.has_arg("farewell"):          # everybody together, before you go (finale.gd)
+		game.playing = false
+		farewell = (load("res://scripts/line/finale.gd") as GDScript).new()
+		game.add_child(farewell)
+		farewell.play(game, "", "")
+		await farewell.finished
+		farewell = null
+		game.playing = true
+	_phase = 7
+	_t = 0.0
 	var p: Vector3 = _bird.global_position
 	_bird.go([p, p + Vector3(0, 16, 0), p + Vector3(60, 30, 70), p + Vector3(190, 60, 220), p + Vector3(420, 90, 460)], 15.0)
 	say("medic", "Everybody's here. Everybody's fine. I'm almost disappointed.", "z5")

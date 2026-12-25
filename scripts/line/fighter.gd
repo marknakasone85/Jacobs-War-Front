@@ -363,6 +363,9 @@ func spread() -> float:
 
 
 # ---------------------------------------------------------------- getting hurt
+var pierced := 0.0                 # how much of the armour the bullet that's hitting now goes through (shots.gd)
+
+
 func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String) -> void:
 	if not alive or dmg <= 0.0 or game.is_protected(self):
 		return
@@ -378,7 +381,7 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 	last_shooter = shooter
 	suppressed = minf(1.0, suppressed + 0.5)
 	if armor > 0.0 and not downed and (how == "bullet" or how == "blast"):
-		var soak := minf(armor, dmg * float((G.SOAK_PLATES if kit.has("plates") else G.SOAK)[how]))
+		var soak := minf(armor, dmg * float((G.SOAK_PLATES if kit.has("plates") else G.SOAK)[how]) * (1.0 - pierced if how == "bullet" else 1.0))
 		armor -= soak
 		dmg -= soak
 		game.on_armor(self, shooter, at, from, armor <= 0.0)

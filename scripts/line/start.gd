@@ -1,6 +1,8 @@
 extends Control
 ## The start screen: who you are, how hard, and go.
 
+const Arms := preload("res://scripts/line/arms.gd")
+const Icons := preload("res://scripts/line/gun_icons.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Hud := preload("res://scripts/line/hud.gd")
 const Levels := preload("res://scripts/line/levels.gd")
@@ -12,6 +14,7 @@ var _kits := {}
 var _levels := {}
 var _quality: Array = []
 var _desc: Label
+var _carries: Control
 var _places: Array = []
 var _about: Label
 var _back: Control
@@ -123,6 +126,11 @@ func _build() -> void:
 			Profile.data["line_kit"] = k
 			_refresh())
 	_desc = _label(v, "", 18, Color(0.9, 0.9, 0.88))
+	_carries = Control.new()                 # what this one carries, with the keys, as in the game (hud.gd _paint_guns)
+	_carries.custom_minimum_size = Vector2(560, 62)
+	_carries.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_carries.draw.connect(_paint_carries)
+	v.add_child(_carries)
 	_label(v, "How hard", 18, GOLD)
 	var lr := HBoxContainer.new()
 	v.add_child(lr)
@@ -214,6 +222,45 @@ func _choice(r: Control, t: String, cb: Callable) -> Button:
 	return b
 
 
+const PISTOLS := ["pistol", "p45", "p57", "wheel"]
+
+
+func _paint_carries() -> void:
+	var k := str(Profile.data.get("line_kit", "rifleman"))
+	var kit: Dictionary = G.KIT.get(k, G.KIT["rifleman"])
+	var on := {}                               # key -> [gun, what's on it]
+	for id in kit["guns"]:
+		var g: String = Arms.side() if id == "pistol" else str(id)
+		on[1 if g in PISTOLS else (2 if not on.has(2) else 3)] = [g, Arms.fitted(g)]
+	if on.has(2) and str(on[2][1].get("under", "")) == "gl40" and not on.has(3):
+		on[3] = ["gl40", {}]
+	var f := ThemeDB.fallback_font
+	var x := 0.0
+	for key in [1, 2, 3]:
+		if not on.has(key):
+			continue
+		var b := Rect2(x, 0, 128, 58)
+		_carries.draw_rect(b, Color(0.02, 0.03, 0.03, 0.55))
+		_carries.draw_rect(b, Color(GOLD, 0.9) if key == 2 else Color(1, 1, 1, 0.22), false, 2.0 if key == 2 else 1.0)
+		_carries.draw_string(f, Vector2(x + 7, 19), str(key), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, GOLD)
+		Icons.paint(_carries, on[key][0], Vector2(x + 24, 8), 96.0, Color(0.93, 0.93, 0.9), on[key][1])
+		_carries.draw_string(f, Vector2(x + 7, 52), str(G.GUNS[on[key][0]]["name"]).get_slice(",", 0), HORIZONTAL_ALIGNMENT_LEFT, 116, 12, Color(0.8, 0.8, 0.78))
+		x += 136.0
+	for q in [["G", int(kit.get("grenades", 0)), "grenades"], ["B", int(kit.get("satchels", 0)), "bomb packs"]]:
+		if int(q[1]) <= 0:
+			continue
+		_carries.draw_rect(Rect2(x, 0, 84, 58), Color(0.02, 0.03, 0.03, 0.55))
+		_carries.draw_rect(Rect2(x, 0, 84, 58), Color(1, 1, 1, 0.22), false, 1.0)
+		_carries.draw_string(f, Vector2(x + 7, 19), str(q[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, GOLD)
+		if q[0] == "G":
+			Icons.grenade(_carries, Vector2(x + 28, 6), 28.0, Color(0.93, 0.93, 0.9))
+		else:
+			Icons.pack(_carries, Vector2(x + 28, 8), 26.0, Color(0.93, 0.93, 0.9))
+		_carries.draw_string(f, Vector2(x + 60, 30), "x%d" % int(q[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.93, 0.93, 0.9))
+		_carries.draw_string(f, Vector2(x + 7, 52), str(q[2]), HORIZONTAL_ALIGNMENT_LEFT, 74, 12, Color(0.8, 0.8, 0.78))
+		x += 92.0
+
+
 func _refresh() -> void:
 	var k := str(Profile.data.get("line_kit", "rifleman"))
 	if not _kits.has(k):
@@ -234,5 +281,6 @@ func _refresh() -> void:
 	for q in _quality.size():
 		(_quality[q] as Button).button_pressed = q == Settings.quality
 	_desc.text = str(G.KIT[k]["desc"])
-	_buttons.text = "W A S D  walk      Shift  run\nC  crouch      Space  jump\nMouse  look      Click  fire\nQ or right click  sights on and off\n1 2  your two guns      R  reload\nG  grenade      V  %s\nE (hold)  help, plant, open\nB  bomb pack down, again: boom\nF  send the animal\nT  talk to your squad      X  send your fire team\nM  big map, small map      Esc  pause\nH  every button, while you play\nU  stuck? back to the checkpoint" % ("knife" if Settings.blood else "quiet tag")
+	_carries.queue_redraw()
+	_buttons.text = "W A S D  walk      Shift  run\nC  crouch      Space  jump\nMouse  look      Click  fire\nQ or right click  sights on and off\n1  pistol      2  main gun      3  special      R  reload\nG  grenade      V  %s\nE (hold)  help, plant, open\nB  bomb pack down, again: boom\nF  send the animal\nT  talk to your squad      X  send your fire team\nM  big map, small map      Esc  pause\nH  every button, while you play\nU  stuck? back to the checkpoint" % ("knife" if Settings.blood else "quiet tag")
 	Profile.save()

@@ -283,3 +283,23 @@ the cut sounds are in `sounds/`. Godot skips that folder until `sounds/.gdignore
 - "Guard towers and parts of buildings could be destroyed if they get hit with something that explodes. Otherwise just bullet holes. The
   animals can smash them as well": `breakables.gd`.
 - "I agree with the limited ammo." "We shouldn't need to add too much more": no more features before the levels are finished.
+
+## Asked for on 2026-12-25, in the evening
+Built:
+- "A little icon of the weapon systems you're carrying: 1 is pistol, 2 is primary, 3 is your special", "with the numbers too, because otherwise
+  the player may not recall what they're carrying", also in the choice of soldier: `gun_icons.gd`, `hud._paint_guns`, `start._paint_carries`.
+- Pistols that look like the real thing without anybody's name: a square polymer 9 mm, an old-school steel .45, a very big revolver, and a
+  5.7 mm whose small fast bullets go through armour (`pierce`) instead of the .50 ("kind of useless").
+- "Don't forget about the ending. A pretty nice scene with all the animals, people, and like the team, capturing the evil guy": `finale.gd`,
+  and then the whole campaign on the wall with everybody's names (`wall_map.play_all`).
+
+After the campaign, in this order:
+1. **The campaign together over the home Wi-Fi** ("like Goat Wars, this definitely should work over Wi-Fi, so you can play with your friends
+   across the campaign"). Friends take the seats of the fire team, bots the others. Goat War Front's notes (its CLAUDE.md on GitHub, versions
+   2.0 to 2.1.4) hold what went wrong before: finding a game without broadcasts, a join code, bad Wi-Fi, nobody thrown out between levels,
+   the host's Mac asking for local network access.
+2. **Monster Hunt with the fire team** ("taking an existing map slightly, with buildings you can go in, and your fire team's fighting different
+   monsters... I think we usually have like 8 of them"). Eight, all our own: the vehicle game's Thunderback (ape), Scorchjaw (fire lizard), the
+   Burrower (worm), Duskwing (moth) and Old Granite (rock giant) are there already; new: a dragon, a giant anaconda, and one more.
+3. **Quick campaign** ("the same maps, but doing campaigns against like a force", "a quick campaign from like Goat Wars"): pick a map and an army.
+4. **Capture the flag** ("different areas of the map against bots").
