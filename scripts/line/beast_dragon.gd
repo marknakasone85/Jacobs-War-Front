@@ -8,11 +8,13 @@ extends "res://scripts/line/beast.gd"
 ##   tanks              the ones she can land at (water_tank.gd)      by_tank      the one she's standing at
 ##   splash(tank)       it opened: is she under it?      fly_to(p, then)   off she goes, whatever happens
 ##   carried            whom she has in her claws
-## What anybody who only watches needs to know: where she is and how she's turned, air, doing, action + act_t, by_tank, wet_t, carried, holding.
+## With friends (CONTRACT.md): what she decides happens in _live() on the host's computer; _seen() is what every computer draws by itself, from
+## shares(). Whoever hangs in her claws: the host says so (carriers).
 
 const Dragon := preload("res://scripts/battle/models_monster_dragon.gd")
 const SPEED := 13.0
 const HIGH := 11.5                 # her feet over the ground when she flies round (her chest is 4 m higher)
+const STRAFE := 20.0               # m/s along a line of fire
 const REACH := 7.6                 # a tank opens so near to her chest: she's wet
 
 class Seat extends Node3D:          # whoever hangs in her claws sits on this (as with the Stacker's)
@@ -65,13 +67,66 @@ var _grab_d := {}
 
 func setup(g: Node, r: Dictionary) -> void:
 	super.setup(g, r)
+	max_hp *= float({"easy": 1.0, "normal": 1.25, "hard": 0.85}[g.difficulty])          # (she's the last one: on Normal she may take her time)
+	hp = max_hp
 	_links = [1.6, 2.03, 2.17, 2.2, 2.09, 1.95, 1.6]
 	seat = Seat.new()
 	(model.get_node("Claws") as Node3D).add_child(seat)
+	seat.top_level = true
 
 
 func _exit_tree() -> void:
 	let_go()
+
+
+var landing := false               # she brakes
+var diving := false                # her wings half in
+var clutched := false              # somebody hangs in her claws
+var look_spot := Vector3.INF       # she looks at this, whatever else she does (her egg, one of you)
+
+
+func shares() -> Array:
+	return ["air", "doing", "tired", "waits", "holding", "landing", "diving", "clutched", "_beat", "look_spot", "roost"]
+
+
+func more_shows() -> Array:
+	return ["_soak_look", "_gust_look"]
+
+
+## What goes on for a while (every computer, every step): fire, steam, and how her wings go from one thing to the next.
+func _seen(dt: float) -> void:
+	_fly_k = move_toward(_fly_k, 1.0 if air else 0.0, dt * 2.2)
+	_land_k = move_toward(_land_k, 1.0 if landing else 0.0, dt * 3.0)
+	_dive_k = move_toward(_dive_k, 1.0 if diving else 0.0, dt * 3.0)
+	seat.global_position = (model.get_node("Claws") as Node3D).global_position          # (whoever hangs there doesn't roll about with her)
+	seat.global_rotation = Vector3.ZERO
+	if action in ["breath", "strafe"] and act_t >= act_wind and act_t < act_wind + act_time:
+		var r := red()
+		if not r.is_empty():
+			var mouth := eye()
+			var p: Vector3 = _breath_end(r, mouth) if action == "breath" else _strafe_front(r)
+			Sfx.loop3d("queen_fire", "fire_breath", mouth.lerp(p, 0.6), 4.0)
+			game._heat = 1.0
+			if game.fx:
+				flame(mouth, (p - mouth).normalized(), mouth.distance_to(p), dt)
+				if action == "strafe" and game.near_camera(p, 110.0):
+					for i in 3:
+						var o := Vector3(randf_range(-2, 2), 0.2, randf_range(-2, 2))
+						game.fx._fire(p + o, Vector3(0, randf_range(1.5, 5.0), 0) + (r["dir"] as Vector3) * 3.0, 1.0, randf_range(2.0, 3.4), randf_range(0.5, 1.1), 1.4, 1.0, randf_range(2.0, 3.4))
+	if mood == "stun" and game.fx and randf() < dt * 4.0 and game.near_camera(global_position, 90.0):          # she steams
+		game.fx._puff(weak_point() + Vector3(randf_range(-1, 1), randf_range(-1, 2), randf_range(-1, 1)), Vector3(0, 1.6, 0), Color(0.93, 0.95, 0.98, 0.4), 0.5, randf_range(1.6, 2.8), randf_range(1.2, 2.2), 1.0, 1.0, 0.0, 2.0)
+
+
+## Where her fire ends now: in front of her, or on the line along the ground.
+func _breath_end(r: Dictionary, mouth: Vector3) -> Vector3:
+	var reach := float(r["r"])
+	return mouth + ((r["dir"] as Vector3) * reach + Vector3(0, -mouth.y + global_position.y + 1.0, 0)).normalized() * reach
+
+
+func _strafe_front(r: Dictionary) -> Vector3:
+	var p: Vector3 = (r["pos"] as Vector3) + (r["dir"] as Vector3) * (act_t - act_wind) * STRAFE
+	p.y = floor_at(p)
+	return p
 
 
 # ---------------------------------------------------------------- in the air
@@ -121,11 +176,10 @@ func _take_off() -> void:
 	doing = "round"
 	_vel = look() * 3.0 + Vector3(0, 7.0, 0)
 	_land_yaw = INF
-	Sfx.play3d("wing_beat", global_position, 8.0, 0.8)
-	Sfx.play3d("monster_whoosh", global_position + Vector3(0, 3, 0), 3.0, 0.6)
+	game.big_sound("wing_beat", global_position, 8.0, 0.8)
+	game.big_sound("monster_whoosh", global_position + Vector3(0, 3, 0), 3.0, 0.6)
 	game.shake(global_position, 6.0)
-	if game.fx and game.near_camera(global_position, 110.0):
-		dust(global_position, 8.0, 26)
+	dust(global_position, 8.0, 26)
 
 
 func _walk(dt: float) -> void:
@@ -241,20 +295,19 @@ func chest() -> Vector3:
 func _own_hit(h: Dictionary, dmg: float, shooter: int, _at: Vector3, how: String) -> bool:
 	if not air or mood != "fight" or how == "blast":
 		return false
-	var mine: bool = game.is_person(shooter)
+	var mine: bool = is_you(shooter)
 	var good := str(h["part"]) in ["Head", "Chest", "NeckA", "NeckB"]
-	if game.me and shooter == game.me.uid:
-		game.stats["hits"] += 1
-		game.hud.on_hit(good, false)
+	if mine:
+		_feels(shooter, 2 if good else 1)
 	_lose(dmg * (0.42 if good else 0.20) * (1.0 if mine else float(hard["team"])), "me" if mine else "team")
 	return true
 
 
 func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String) -> void:
 	super.take_hit(dmg, from, shooter, at, how)
-	if mood != "fight" or not air or dmg <= 0.0 or calm_t > 0.0:
+	if only_seen() or mood != "fight" or not air or dmg <= 0.0 or calm_t > 0.0:
 		return
-	var mine: bool = game.is_person(shooter)
+	var mine: bool = is_you(shooter)
 	var k := dmg / float(row["puff"]) * float({"easy": 1.35, "normal": 1.0, "hard": 0.75}[game.difficulty]) * (1.0 if mine else 0.22) * (1.5 if how == "blast" else 1.0)
 	if carried:
 		_held_hurt += k
@@ -268,7 +321,7 @@ func splash(tank: Node, by: Node) -> void:
 	if air or not active() or mood != "fight" or Vector2(tank.global_position.x - c.x, tank.global_position.z - c.z).length() > REACH + 1.5:
 		game.mission.on_wasted(tank, by)
 		return
-	soak(float({"easy": 0.30, "normal": 0.28, "hard": 0.30}[game.difficulty]))
+	soak(float({"easy": 0.30, "normal": 0.20, "hard": 0.22}[game.difficulty]))
 	game.mission.on_soaked(by)
 
 
@@ -276,11 +329,8 @@ func splash(tank: Node, by: Node) -> void:
 func soak(share: float) -> void:
 	missed = 0
 	aim_spot = Vector3.INF
-	Sfx.play3d("dust_cloud", weak_point(), 7.0, 0.6)
-	if game.fx:
-		for i in 34:                      # up and to the sides: you want to see her chest
-			var d := Vector3(randf_range(-1, 1), randf_range(0.6, 1.4), randf_range(-1, 1))
-			game.fx._puff(weak_point() - look() * 1.5 + d * 1.2, d * randf_range(3.0, 8.0) - look() * 3.0 + Vector3(0, 4, 0), Color(0.93, 0.95, 0.98, 0.5), 0.8, randf_range(2.2, 4.2), randf_range(0.8, 1.6), 2.4, 1.2, 0.0, 2.5)
+	game.big_sound("dust_cloud", weak_point(), 7.0, 0.6)
+	everywhere("_soak_look", [weak_point()])
 	doing = "wet"
 	var secs := float(row["stun"]) * float({"easy": 1.25, "normal": 1.05, "hard": 0.9}[game.difficulty])
 	if phase < 3:
@@ -290,7 +340,19 @@ func soak(share: float) -> void:
 		_lose(max_hp / 3.0 * share, "trick")
 
 
+func _soak_look(p: Vector3) -> void:
+	if game.fx:
+		for i in 34:                      # up and to the sides: you want to see her chest
+			var d := Vector3(randf_range(-1, 1), randf_range(0.6, 1.4), randf_range(-1, 1))
+			game.fx._puff(p - look() * 1.5 + d * 1.2, d * randf_range(3.0, 8.0) - look() * 3.0 + Vector3(0, 4, 0), Color(0.93, 0.95, 0.98, 0.5), 0.8, randf_range(2.2, 4.2), randf_range(0.8, 1.6), 2.4, 1.2, 0.0, 2.5)
+
+
 func stun(secs: float) -> void:
+	if air:                               # she doesn't stop in the middle of the sky: she has had enough, and lands
+		_stop_act()
+		tired = 1.0
+		_air_n = maxi(_air_n, 1)
+		return
 	super.stun(secs)
 	ask("stun", 0.0, 0.01)
 	ask("sit", 1.0, 0.6)
@@ -347,6 +409,8 @@ func _fight(dt: float) -> void:
 func _fight_from_above(dt: float) -> void:
 	if waits:
 		return
+	if doing != "round" and action == "" and carried == null and _legs.is_empty():          # whatever came between: nothing left to fly to, so round and round again
+		doing = "round"
 	if carried == null and doing == "round":
 		tired = minf(1.0, tired + dt / float({"easy": 14.0, "normal": 16.0, "hard": 18.0}[game.difficulty]))
 	if action != "" or doing != "round" or calm_t > 0.0:
@@ -412,7 +476,7 @@ func _begin_strafe() -> void:
 	var from := t - d * L * 0.5
 	from.y = y
 	var wind := float(a["wind"]) * float(hard["wind"])
-	var pace_ := 20.0
+	var pace_ := STRAFE
 	_own_act("strafe", wind, L / pace_, 0.5)
 	act_point = t
 	_strafe = {"from": from, "dir": d, "len": L, "speed": pace_, "hit": {}, "burnt": -4.0}
@@ -422,7 +486,7 @@ func _begin_strafe() -> void:
 	_leg(p1, d * pace_, wind)
 	_leg(from + d * (L + 4.0) + Vector3(0, 9.0, 0), d * pace_, (L + 15.0) / pace_)
 	_leg(from + d * (L + 18.0) + Vector3(0, 15.0, 0), (d + Vector3(d.z, 0.3, -d.x) * 0.8).normalized() * SPEED, 1.0)
-	Sfx.play3d("monster_whoosh", eye(), 4.0, 0.5)
+	game.big_sound("monster_whoosh", eye(), 4.0, 0.5)
 
 
 func _strafing(dt: float) -> void:
@@ -431,14 +495,6 @@ func _strafing(dt: float) -> void:
 	var p: Vector3 = (_strafe["from"] as Vector3) + d * s
 	p.y = floor_at(p)
 	var mouth := eye()
-	Sfx.loop3d("queen_fire", "fire_breath", p, 4.0)
-	game._heat = 1.0
-	if game.fx:
-		flame(mouth, (p - mouth).normalized(), mouth.distance_to(p), dt)
-		if game.near_camera(p, 110.0):
-			for i in 3:
-				var o := Vector3(randf_range(-2, 2), 0.2, randf_range(-2, 2))
-				game.fx._fire(p + o, Vector3(0, randf_range(1.5, 5.0), 0) + d * 3.0, 1.0, randf_range(2.0, 3.4), randf_range(0.5, 1.1), 1.4, 1.0, randf_range(2.0, 3.4))
 	for u in [game.me] + game.squad():
 		if not u.active() or u.riding or (_strafe["hit"] as Dictionary).has(u.uid) or not game.mission.inside(_danger, u.global_position, 0.1):
 			continue
@@ -482,7 +538,7 @@ func _begin_grab() -> void:
 	_grab_d = {"kind": "circle", "pos": t, "r": float(a["r"]), "t": secs, "all": secs, "stay": 0.2, "what": "grab"}
 	game.mission.dangers.append(_grab_d)
 	doing = "path"
-	Sfx.play3d("roar_dragon", eye(), 2.0, 1.25)
+	game.big_sound("roar_dragon", eye(), 2.0, 1.25)
 
 
 ## Every step while she dives: the circle follows you, but slower than you run, and not at the very end.
@@ -510,10 +566,9 @@ func _snatch() -> void:
 	_grab_d = {}
 	_legs = []
 	var a: Dictionary = row["attacks"]["grab"]
-	Sfx.play3d("monster_whoosh", c, 7.0, 0.9)
+	game.big_sound("monster_whoosh", c, 7.0, 0.9)
 	game.shake(c, 6.0)
-	if game.fx and game.near_camera(c, 90.0):
-		dust(c, 4.0, 14)
+	dust(c, 4.0, 14)
 	var got: Node = null
 	for u in [game.me] + game.squad():
 		if not u.active() or u.riding or Vector2(u.global_position.x - c.x, u.global_position.z - c.z).length() > float(a["r"]) + 0.2 or absf(u.global_position.y - c.y) > 3.0:
@@ -535,7 +590,6 @@ func _snatch() -> void:
 	got.riding = seat
 	got.seat = Vector3(0, -2.7, 0)
 	seat.riders = [got]
-	seat.top_level = true                 # (it hangs under her, but doesn't roll about with her)
 	game.mission.on_grabbed(got)
 	# up, half a round, and down again beside the middle of it all
 	var side := Vector3(-way.z, 0, way.x).normalized() * (1.0 if randf() < 0.5 else -1.0)
@@ -576,6 +630,8 @@ func let_go() -> void:
 			g = room_by(roost)
 		u.global_position = g + Vector3(0, 0.1, 0)
 		u._fall = 0.0
+		if game.wire:                      # (a friend's own computer has to know where he stands now)
+			game.wire.put(u)
 
 
 ## The nearest place where somebody can stand and walk away from (as the Stacker's _room_by): the walking map alone doesn't know what a hunt
@@ -601,8 +657,6 @@ func room_by(p: Vector3) -> Vector3:
 func _carrying(dt: float) -> void:
 	if carried == null:
 		return
-	seat.global_position = (model.get_node("Claws") as Node3D).global_position
-	seat.global_rotation = Vector3.ZERO
 	_held_t += dt
 	if not is_instance_valid(carried) or not carried.active():
 		let_go()
@@ -625,7 +679,7 @@ func _begin_spit() -> void:
 	var a: Dictionary = row["attacks"]["spit"]
 	_bolts = 0
 	_own_act("spit", float(a["wind"]) * float(hard["wind"]), 0.9, 0.5)
-	Sfx.play3d("monster_whoosh", eye(), 1.0, 0.8)
+	game.big_sound("monster_whoosh", eye(), 1.0, 0.8)
 
 
 func _bolt() -> void:
@@ -636,11 +690,19 @@ func _bolt() -> void:
 		to += Vector3(u.velocity.x, 0, u.velocity.z) * 1.1
 	to += Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
 	to.y = floor_at(to)
-	var n := MeshInstance3D.new()
-	n.mesh = _ball()
+	var n := look_node(["ball"])
 	var from := eye()
 	lob(n, from, to, clampf(from.distance_to(to) / 22.0, 1.1, 2.4), a)
-	Sfx.play3d("spit", from, 4.0, 0.8)
+	game.big_sound("spit", from, 4.0, 0.8)
+
+
+func look_node(l: Array) -> Node3D:
+	if l.size() != 1 or str(l[0]) != "ball":
+		return super.look_node(l)
+	var n := MeshInstance3D.new()
+	n.mesh = _ball()
+	n.set_meta("look", ["ball"])
+	return n
 
 
 static var _ball_mesh: SphereMesh
@@ -664,10 +726,9 @@ static func _ball() -> SphereMesh:
 
 func _lob_lands(p: Vector3, a: Dictionary) -> void:
 	super._lob_lands(p, a)
-	game.bank.play("boom/cannon", p, 1.0, 0.85)
+	game.sound("boom/cannon", p, 1.0, 0.85)
 	game.shake(p, 6.0)
-	if game.fx:
-		game.fx.explosion(p, Vector3.UP, 2.4, "he", "concrete")
+	bang_look(p, 2.4, "he", "concrete")
 	game.mission.burn(p, 4.5)
 
 
@@ -738,10 +799,9 @@ func _touch_down(p: Vector3) -> void:
 	stay = float({"easy": 19.0, "normal": 15.0, "hard": 12.5}[game.difficulty]) + 2.5 * mini(missed, 3)
 	game.mission.dangers.erase(_danger)
 	_danger = {}
-	Sfx.play3d("monster_slam", p, 3.0)
+	game.big_sound("monster_slam", p, 3.0)
 	game.shake(p, 10.0)
-	if game.fx and game.near_camera(p, 110.0):
-		dust(p, 6.0, 24)
+	dust(p, 6.0, 24)
 	_lay_rope()
 	var a: Dictionary = row["attacks"]["land"]
 	for u in game.mission.inside_all({"kind": "circle", "pos": p, "r": float(a["r"])}):
@@ -786,7 +846,7 @@ func _may(id: String, _a: Dictionary) -> bool:
 func begin(id: String, at := Vector3.INF) -> void:
 	super.begin(id, at)
 	if id == "breath":
-		Sfx.play3d("monster_whoosh", eye(), 2.0, 0.5)
+		game.big_sound("monster_whoosh", eye(), 2.0, 0.5)
 
 
 func _lands() -> bool:
@@ -800,18 +860,22 @@ func _lands() -> bool:
 			return true
 		"wings":
 			var p: Vector3 = _danger["pos"]
-			Sfx.play3d("wing_beat", p, 9.0, 0.7)
-			Sfx.play3d("monster_slam", p, 0.0, 1.2)
+			game.big_sound("wing_beat", p, 9.0, 0.7)
+			game.big_sound("monster_slam", p, 0.0, 1.2)
 			game.shake(p, 8.0)
-			if game.fx and game.near_camera(p, 100.0):
-				for i in 40:
-					var a := yaw + randf_range(-1.1, 1.1)
-					var d := Vector3(-sin(a), 0, -cos(a))
-					game.fx._puff(global_position + d * randf_range(3.0, 7.0) + Vector3(0, 0.5, 0), d * randf_range(9.0, 20.0) + Vector3(0, 1.0, 0), Color(0.55, 0.48, 0.42, 0.42), 1.0, randf_range(3.0, 5.0), randf_range(0.7, 1.4), 0.4, 1.6, 0.0, 3.0)
+			everywhere("_gust_look", [global_position, yaw])
 			return false
 		"tail":
-			Sfx.play3d("monster_whoosh", global_position, 5.0, 0.8)
+			game.big_sound("monster_whoosh", global_position, 5.0, 0.8)
 	return false
+
+
+func _gust_look(p: Vector3, turn: float) -> void:
+	if game.fx and game.near_camera(p, 100.0):
+		for i in 40:
+			var a := turn + randf_range(-1.1, 1.1)
+			var d := Vector3(-sin(a), 0, -cos(a))
+			game.fx._puff(p + d * randf_range(3.0, 7.0) + Vector3(0, 0.5, 0), d * randf_range(9.0, 20.0) + Vector3(0, 1.0, 0), Color(0.55, 0.48, 0.42, 0.42), 1.0, randf_range(3.0, 5.0), randf_range(0.7, 1.4), 0.4, 1.6, 0.0, 3.0)
 
 
 func _going_on(dt: float) -> void:
@@ -829,12 +893,7 @@ func _breathing(dt: float) -> void:
 		_danger["dir"] = look()
 		_danger["pos"] = _ahead(0.0)
 	var from := eye()
-	var reach := float(_danger["r"])
-	var dir := (look() * reach + Vector3(0, -from.y + global_position.y + 1.0, 0)).normalized()
-	Sfx.loop3d("queen_fire", "fire_breath", from + dir * 5.0, 3.0)
-	game._heat = 1.0
-	if game.fx:
-		flame(from, dir, reach, dt)
+	var dir := (_breath_end(_danger, from) - from).normalized()
 	_tick -= dt
 	if _tick > 0.0:
 		return
@@ -884,7 +943,7 @@ func _act_over(id: String) -> void:
 		_wait = 0.5
 
 
-func _physics_process(dt: float) -> void:
+func _live(dt: float) -> void:
 	if action == "grab" and not _grab_d.is_empty() and mood == "fight":
 		_diving(dt)
 	if _bolts > 0:
@@ -893,29 +952,29 @@ func _physics_process(dt: float) -> void:
 			_bolt_t = 0.38
 			_bolts -= 1
 			_bolt()
-	super._physics_process(dt)
+	super._live(dt)
 	_carrying(dt)
-	_fly_k = move_toward(_fly_k, 1.0 if air else 0.0, dt * 2.2)
-	_land_k = move_toward(_land_k, 1.0 if air and _land_yaw != INF else 0.0, dt * 3.0)
-	_dive_k = move_toward(_dive_k, 1.0 if action == "grab" and carried == null and _vel.y < -1.0 else 0.0, dt * 3.0)
-	if mood == "stun" and game.fx and randf() < dt * 4.0 and game.near_camera(global_position, 90.0):          # she steams
-		game.fx._puff(weak_point() + Vector3(randf_range(-1, 1), randf_range(-1, 2), randf_range(-1, 1)), Vector3(0, 1.6, 0), Color(0.93, 0.95, 0.98, 0.4), 0.5, randf_range(1.6, 2.8), randf_range(1.2, 2.2), 1.0, 1.0, 0.0, 2.0)
+	landing = air and _land_yaw != INF
+	diving = action == "grab" and carried == null and _vel.y < -1.0
+	clutched = carried != null
 
 
 func _event(e: String) -> void:
 	if e == "beat" and air:
-		Sfx.play3d("wing_beat", global_position + Vector3(0, 5, 0), 2.0 if _land_yaw == INF else 6.0, 0.9)
+		Sfx.play3d("wing_beat", global_position + Vector3(0, 5, 0), 6.0 if landing else 2.0, 0.9)          # (every computer hears its own)
 		var h := global_position.y - floor_at(global_position)
 		if h < 8.0 and game.fx and game.near_camera(global_position, 90.0):
-			dust(Vector3(global_position.x, floor_at(global_position), global_position.z), 6.0, 10)
+			_dust(Vector3(global_position.x, floor_at(global_position), global_position.z), 6.0, 10)
 
 
 func _own_pose(st: Dictionary) -> void:
 	st["fly"] = _fly_k
+	if look_spot != Vector3.INF:
+		st["look"] = look_spot
 	st["beat"] = _beat
 	st["land"] = _land_k
 	st["dive"] = _dive_k
-	st["hold"] = 1.0 if carried else holding
+	st["hold"] = 1.0 if clutched else holding
 	if action == "spit":
 		st["action"] = "strafe"
 		st["time"] = 0.9

@@ -1289,6 +1289,15 @@ func _dragon() -> void:
 			b.hurt(g.me, 1.0, p - Vector3(cos(a), 0, sin(a)) * 3.0, 14.0, "wings")
 			await wait(2.6)
 			var l := lost(g.me)
+			if l.begins_with("in a wall"):          # pressed against something: can he walk off?
+				for q in 4:
+					g._yaw = q * PI * 0.5
+					press("forward", true)
+					await wait(0.7)
+					press("forward", false)
+					if lost(g.me) == "":
+						l = ""
+						break
 			if l != "":
 				thrown += l + "; "
 		ok("phase %d: thrown about by her wings you still find your way home" % (n + 1), thrown == "", thrown)
@@ -1322,7 +1331,7 @@ func _dragon() -> void:
 	ok("dry, she's up again after a while", b.air and not b.tricked)
 	# water over nobody
 	t.fill = 1.0
-	t.dump(g.me)
+	m._spilled(t, g.me)
 	await wait(1.0)
 	ok("water that misses her does nothing", b.mood == "fight" and not b.tricked)
 	var t0 := 0.0

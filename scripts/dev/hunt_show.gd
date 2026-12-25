@@ -762,7 +762,7 @@ func _dragon() -> void:
 	await pic("n_breath")
 	await film(1.8)
 	b._stop_act()
-	b.by_tank.dump(g.me)
+	m._spilled(b.by_tank, g.me)
 	face(b.global_position.lerp(b.by_tank.global_position, 0.6) + Vector3(0, 3.5, 0))
 	await film(0.62)
 	await pic("o_splash")

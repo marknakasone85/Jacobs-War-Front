@@ -5,6 +5,8 @@ extends "res://scripts/line/mission_hunt.gd"
 ## elephant brings the last bucket. Then she only sits there and looks at the Keep. Scorn stole her egg: it's in his great hall, on a
 ## cushion. Carry it out and give it back.
 ##   fin     "" "dry" (no water, Lotus is on her way) "egg" (she sits there: fetch it) "carry" "given"          egg_with     who has the egg
+## With friends (mission_hunt.gd, CONTRACT.md): _each() is the host's; _each_seen() is what every computer does. Who has the egg is decided by
+## the host, everybody draws it in his arms (egg_by, egg_at).
 
 const Tank := preload("res://scripts/line/water_tank.gd")
 const Dragon := preload("res://scripts/battle/models_monster_dragon.gd")
@@ -33,6 +35,41 @@ var _lotus_i := 0
 var _lotus_v := 0.0
 var _lotus_at := Vector3.ZERO
 var _lotus_st := {"speed": 0.0}
+var _lotus_was := Vector3.ZERO
+var egg_by := 0                    # the uid of whoever has it; 0: it stands at egg_at
+var egg_at := Vector3.ZERO
+var egg_seen := true
+var eyes := 0.0                    # how far the eyes in the smoke are open
+
+
+func more_shared() -> Array:
+	return ["fin", "egg_by", "egg_at", "egg_seen", "eyes", "fills"]
+
+
+func more_shows() -> Array:
+	return ["_tank_falls", "_tanks_dry", "_send_shadow", "_lotus_comes", "_squirts", "_hold_egg", "_quiet_mountain"]
+
+
+## How full they all are: whoever comes in late sees the empty ones empty, too.
+var fills: Array:
+	get: return _tanks.map(func(t): return snappedf(t.fill, 0.1))
+	set(v):
+		for i in mini(v.size(), _tanks.size()):
+			if (v[i] is float or v[i] is int) and absf(_tanks[i].fill - float(v[i])) > 0.16:
+				_tanks[i].fill = clampf(float(v[i]), 0.0, 1.0)
+				_tanks[i]._show_fill()
+
+
+## A tank opens, on every computer; the host knows who was under it.
+func _tank_falls(i: int) -> void:
+	if i >= 0 and i < _tanks.size():
+		_tanks[i].dump()
+
+
+func _tanks_dry() -> void:
+	for t in _tanks:
+		t.fill = 0.0
+		t.refill = 1e6
 var _jet_t := -1.0
 var _jet_from := Vector3.ZERO
 
@@ -59,16 +96,18 @@ func _place() -> void:
 			game.add_child(t)
 			t.setup(game, "tank_%d_%d" % [n, _tanks.size()])
 			t.global_position = at(q[0], q[1])
-			t.rotation.y = randf() * 0.6
+			t.rotation.y = 0.17 * (_tanks.size() % 4)          # (nothing by chance here: every computer builds its own)
 			t.takes = float({"easy": 85.0, "normal": 120.0, "hard": 160.0}[game.difficulty])
 			t.refill = float({"easy": 24.0, "normal": 30.0, "hard": 34.0}[game.difficulty])
 			t.set_meta("zone", n)
-			t.spilled.connect(_spilled)
+			t.opens.connect(_spilled)
 			game.blocks.append([t, 1.7, 1.7])
 			beast.ways.shut(t.global_position, 3.4)
 			_tanks.append(t)
 	_burnt()
 	_put_egg()
+	if game.wire:                     # whoever hangs in her claws rides on it (wire.gd "sit")
+		carriers.append(beast.seat)
 
 
 ## What she has been at: black patches, and what's left of some of Scorn's boxes.
@@ -89,7 +128,7 @@ func _burnt() -> void:
 		d.cull_mask = 1
 		game.add_child(d)
 		d.global_position = at(q[0], q[1])
-		d.rotation.y = randf() * TAU
+		d.rotation.y = q[0]
 
 
 # ---------------------------------------------------------------- her egg: in Scorn's great hall, on a red cushion
@@ -98,6 +137,7 @@ func _put_egg() -> void:
 	var g: Dictionary = game.ground_under(Vector3(p.x, 28.0 + 1.6, p.z))
 	p.y = (g["position"] as Vector3).y if not g.is_empty() else 28.0
 	_egg_home = p + Vector3(0, 0.62, 0)
+	egg_at = _egg_home
 	var stand := StaticBody3D.new()
 	stand.collision_layer = 1
 	stand.set_meta("surface", "stone")
@@ -221,20 +261,28 @@ func _soon(secs: float, what: Callable) -> void:
 	_after.append([secs, what])
 
 
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
-	if step == 0 or done:
-		return
+func _each(dt: float) -> void:
 	for q in _after.duplicate():
 		q[0] = float(q[0]) - dt
 		if float(q[0]) <= 0.0:
 			_after.erase(q)
 			(q[1] as Callable).call()
 	_hint_t -= dt
-	_shadow_flies(dt)
 	_lotus_walks(dt)
 	_carry(dt)
+	if _jet_t > 1.1 and fin == "dry":
+		_soaked_for_good()
+
+
+func _each_seen(dt: float) -> void:
+	_shadow_flies(dt)
 	_squirt(dt)
+	_lotus_moves(dt)
+	if eyes > 0.0 or not _eyes.is_empty():
+		_make_eyes()
+		for e in _eyes:
+			(e[1] as ShaderMaterial).set_shader_parameter("open", eyes)
+	_egg_goes()
 	if is_instance_valid(_egg):
 		(_egg.get_child(0) as GeometryInstance3D).set_instance_shader_parameter("glow", 0.7 + 0.5 * pow(maxf(0.0, sin(game.clock * 2.4)), 6.0) + 0.3 * pow(maxf(0.0, sin(game.clock * 2.4 - 0.6)), 6.0))          # (a small heart)
 
@@ -264,15 +312,15 @@ func _hunting(_dt: float, me: Vector3) -> void:
 func _way_in(me: Vector3, q: Vector2) -> void:
 	if q.y > 14.5 and not _told.has("sh1"):
 		_told["sh1"] = true
-		_send_shadow(at(120, 6), at(214, 44), 2.4)
+		all_do("_send_shadow", [at(120, 6), at(214, 44), 2.4], false)
 		say("medic", "Did a cloud just go by?", "t1", Vector3.INF, 0.4)
 		say("sniper", "There are no clouds.", "t2")
 	if q.y > 21.5 and not _told.has("sh2"):
 		_told["sh2"] = true
 		say("engineer", "This was a landing boat. Now it's a puddle.", "t3", at(158, 27))
 		_soon(1.6, func() -> void:
-			_send_shadow(at(206, 48), at(108, 10), 2.0)
-			game.shake(game.me.global_position, 3.0))
+			all_do("_send_shadow", [at(206, 48), at(108, 10), 2.0], false)
+			game.shake(lead.global_position, 3.0))
 	if q.y > 28.0 or me.distance_to(at(160, 33)) < 5.0:
 		_meet_her()
 
@@ -296,17 +344,19 @@ func _send_shadow(a: Vector3, b: Vector3, secs: float) -> void:
 		_shadow.size = Vector3(30, 24, 26)
 		_shadow.cull_mask = 1 | 4
 		game.add_child(_shadow)
-	_shadow_way = [a, b, secs]
+	_shadow_way = [a, b, clampf(secs, 0.5, 6.0)]
 	_shadow_t = 0.0
 	_shadow.visible = true
 	Sfx.play3d("wing_beat", (a + b) * 0.5 + Vector3(0, 30, 0), 8.0, 0.7)
-	_soon(secs * 0.45, func() -> void: Sfx.play3d("monster_whoosh", game.me.global_position + Vector3(0, 12, 0), 6.0, 0.6))
 
 
 func _shadow_flies(dt: float) -> void:
 	if _shadow_t < 0.0:
 		return
+	var was := _shadow_t
 	_shadow_t += dt / float(_shadow_way[2])
+	if was < 0.45 and _shadow_t >= 0.45 and game.me:
+		Sfx.play3d("monster_whoosh", game.me.global_position + Vector3(0, 12, 0), 6.0, 0.6)          # (every computer hears its own)
 	var a: Vector3 = _shadow_way[0]
 	var b: Vector3 = _shadow_way[1]
 	_shadow.global_position = a.lerp(b, _shadow_t) + Vector3(0, 4, 0)
@@ -363,8 +413,7 @@ void fragment() {
 
 
 func _eye_open(k: float) -> void:
-	for e in _eyes:
-		(e[1] as ShaderMaterial).set_shader_parameter("open", k)
+	eyes = k
 
 
 func _meet_her() -> void:
@@ -374,7 +423,6 @@ func _meet_her() -> void:
 	tasks[0][1] = true
 	beast.mood = "film"
 	game.calls._queue.clear()
-	_make_eyes()
 	var c := _crater() + Vector3(26, 42, 26)
 	var spot := at(160, 28)
 	var cam := at(160, 24) + Vector3(0, 1.8, 0)
@@ -385,7 +433,7 @@ func _meet_her() -> void:
 			_soon(1.1, func() -> void:
 				beast.rumble(3.0, 6.0)
 				game.shake(cam, 5.0)
-				Sfx.play3d("roar_dragon", cam + Vector3(-8, 30, -40), 2.0, 0.7))},
+				game.big_sound("roar_dragon", cam + Vector3(-8, 30, -40), 2.0, 0.7))},
 		{"secs": 3.4, "from": at(152, 21) + Vector3(0, 1.5, 0), "to": at(152, 20) + Vector3(0, 1.6, 0), "at": func() -> Vector3: return beast.global_position + Vector3(0, 4.5, 0), "fov": 60.0, "run": func() -> void:
 			_eye_open(0.0)
 			beast.visible = true
@@ -393,7 +441,7 @@ func _meet_her() -> void:
 			beast._leg(at(154, 34) + Vector3(0, 9, 0), Vector3(7, -2, 30), 2.7)
 			beast._leg(at(170, -14) + Vector3(0, 22, 0), Vector3(10, 8, 22), 1.5)
 			_soon(2.2, func() -> void:
-				Sfx.play3d("monster_whoosh", cam + Vector3(0, 8, 0), 9.0, 0.6)
+				game.big_sound("monster_whoosh", cam + Vector3(0, 8, 0), 9.0, 0.6)
 				game.shake(cam, 7.0))},
 		{"secs": 4.9, "from": at(146, 14) + Vector3(0, 1.3, 0), "to": at(147.5, 15.5) + Vector3(0, 1.5, 0), "at": func() -> Vector3: return beast.global_position + Vector3(0, 5.6, 0), "fov": 66.0, "name": true, "run": func() -> void:
 			put_us(at(CHECKS[0][0], CHECKS[0][1]), 0.0)
@@ -416,7 +464,7 @@ func _meet_her() -> void:
 			beast.look_at_me = true
 			beast.downed = false
 			beast.mood = "fight"
-			beast.target = game.me
+			beast.target = lead
 			beast._take_off()
 			beast._wait = 3.0
 			beast.calm_t = 3.0
@@ -425,17 +473,17 @@ func _meet_her() -> void:
 
 
 # ---------------------------------------------------------------- water
-func _spilled(tank: Node, by: Node) -> void:
+func _spilled(tank: Node, by_: Node) -> void:
+	all_do("_tank_falls", [_tanks.find(tank)], false)
 	for f in fires.duplicate():                    # it puts fires out, too
 		if (f["pos"] as Vector3).distance_to(tank.global_position) < tank.SPLASH + 1.0:
 			f["t"] = 0.0
 	_soon(0.42, func() -> void:
 		for u in [game.me] + game.squad():
-			if u.active() and u.global_position.distance_to(tank.global_position) < 3.4:
-				if u == game.me:
-					game.hud.note("Brrr! Cold!")
+			if u.is_player and u.active() and u.global_position.distance_to(tank.global_position) < 3.4:
+				game.note_for(u.uid, "Brrr! Cold!")
 		if step >= 2 and step <= 4:
-			beast.splash(tank, by))
+			beast.splash(tank, by_))
 
 
 func on_wasted(_tank: Node, _by_: Node) -> void:
@@ -443,15 +491,18 @@ func on_wasted(_tank: Node, _by_: Node) -> void:
 		now("SHE WASN'T UNDER IT. WAIT UNTIL SHE HAS LANDED BESIDE ONE", 4.0)
 
 
-func on_soaked(by_: Node) -> void:
+func on_soaked(_by_: Node) -> void:
 	tricks += 1
 	for t in _tanks:
 		t.help = 0.0
-	game.hud.coin(25, "splash!")
+	_everybody_gets(25, "splash!")
 	now("HER FIRE IS OUT! SHOOT THE CRACKS IN HER CHEST!", beast.stun_t, true)
 	shout("heavy", ["Bath time! Shoot the cracks in her chest!", "Ha! Soaked! Like a dog in a pond! Fire!", "Sssss! Her fire's out! Now, everybody!"][randi() % 3], beast.weak_point(), func() -> bool: return beast.mood == "stun")
-	if by_ and by_ == game.me and not _told.has("first"):
-		_told["first"] = true
+
+
+func _everybody_gets(n: int, word: String) -> void:
+	for u in game.people():
+		game.reward(u.uid, n, word)
 
 
 func on_landing(_tank: Node) -> void:
@@ -477,25 +528,29 @@ func on_up() -> void:
 
 
 func on_grabbed(who: Node) -> void:
-	if who == game.me:
-		now("SHE'S GOT YOU! SHOOT HER AND SHE LETS GO!", 5.0, true)
+	if Settings.has_arg("probe"):
+		print("QUEEN has peer %d (%s)" % [who.peer, who.call_sign])
+	if who.is_player:
+		now_for(who, "SHE'S GOT YOU! SHOOT HER AND SHE LETS GO!", 5.0, true)
+	if who == game.me and game.people().size() == 1:
 		shout("medic", "She's got you! Hang on! Shoot her, she'll put you down!", Vector3.INF, func() -> bool: return beast.carried != null)
 	else:
 		shout("medic", "She's flying off with %s! Shoot!" % who.call_sign, who.global_position, func() -> bool: return beast.carried != null)
 
 
 func on_ouch(who: Node) -> void:
-	if who == game.me:
-		now("THAT HURT! SHE'S PUTTING YOU DOWN", 2.5, true)
+	if who.is_player:
+		now_for(who, "THAT HURT! SHE'S PUTTING YOU DOWN", 2.5, true)
 
 
 # ---------------------------------------------------------------- between the phases
 func give_up(all := false) -> void:
-	if is_instance_valid(beast):
+	var everybody: bool = game.wire == null or all
+	if is_instance_valid(beast) and everybody:
 		beast.let_go()
 	var was := fin
 	super.give_up(all)
-	if step == 4 and was != "":                    # so near the end: that part goes on
+	if step == 4 and was != "" and everybody:                    # so near the end: that part goes on
 		if was == "dry":
 			beast._legs = []
 			beast.mood = "fight"
@@ -522,7 +577,7 @@ func _fly_on(n: int) -> void:
 	if not beast.air:
 		beast._take_off()
 	_zone(n + 1)
-	var me: Vector3 = game.me.global_position
+	var me: Vector3 = lead.global_position
 	var to: Vector3 = beast.roost + Vector3(-beast.wide * 0.6, beast.HIGH + 4.0, beast.wide * 0.8)
 	var there := at(CHECKS[n][0], CHECKS[n][1])
 	var d: Vector3 = (to - beast.global_position) * Vector3(1, 0, 1)
@@ -557,9 +612,7 @@ func _no_more_water() -> void:
 	beast.stun_t = 0.0
 	beast.open_t = 0.0
 	dangers.clear()
-	for t in _tanks:                               # her last fire has boiled them dry
-		t.fill = 0.0
-		t.refill = 1e6
+	all_do("_tanks_dry")                           # her last fire has boiled them dry
 	beast.tanks = []
 	game.hud.banner("The tanks are empty", "She won't let anybody near the Keep.")
 	beast.fly_to(at(LAST[0], LAST[1]) + Vector3(-3, 8, 14), func() -> void:
@@ -586,18 +639,38 @@ func _sit_down_there() -> void:
 func _call_lotus() -> void:
 	if _lotus:
 		return
-	_lotus = Animals.build("elephant", 1)
-	game.add_child(_lotus)
+	all_do("_lotus_comes")
 	var from := at(160, 128)
 	_lotus_at = at(163.5, 161.2)
-	_lotus.global_position = from
 	_lotus_way = level.path(level.near(from), level.near(_lotus_at))
 	if _lotus_way.is_empty():
 		_lotus_way = PackedVector3Array([from, at(160, 141), at(160, 159), _lotus_at])
 	_lotus_i = 0
-	Sfx.play3d("monster_whoosh", from, -4.0, 1.4)
+	game.big_sound("monster_whoosh", from, -4.0, 1.4)
 	game.hud.banner("Lotus is coming!", "She's bringing the last bucket. Meet her at the top of the grand stair.")
 	say("medic", "Lotus! It's Lotus! She's got a trunk full of water!", "l1", from, 0.9)
+
+
+func _lotus_comes() -> void:
+	if _lotus:
+		return
+	_lotus = Animals.build("elephant", 1)
+	game.add_child(_lotus)
+	_lotus.global_position = at(160, 128)
+	_lotus_was = _lotus.global_position
+	mover("lotus", _lotus)
+
+
+## Her legs and her trunk (every computer).
+func _lotus_moves(dt: float) -> void:
+	if _lotus == null:
+		return
+	if _only_seen():
+		_lotus_v = lerpf(_lotus_v, Vector2(_lotus.global_position.x - _lotus_was.x, _lotus.global_position.z - _lotus_was.z).length() / maxf(dt, 0.001), minf(1.0, dt * 6.0))
+		_lotus_was = _lotus.global_position
+	_lotus_st["speed"] = _lotus_v
+	_lotus_st["trumpet"] = _jet_t >= 0.0
+	Animals.animate(_lotus, _lotus_st, dt)
 
 
 func _lotus_walks(dt: float) -> void:
@@ -624,13 +697,15 @@ func _lotus_walks(dt: float) -> void:
 	if not g.is_empty():
 		_lotus.global_position.y = lerpf(_lotus.global_position.y, (g["position"] as Vector3).y, minf(1.0, dt * 9.0))
 	_lotus_v = move_toward(_lotus_v, want, dt * 4.0)
-	_lotus_st["speed"] = _lotus_v
-	Animals.animate(_lotus, _lotus_st, dt)
+
+
+func _squirts() -> void:
+	_jet_t = 0.0
 
 
 ## All of it, in one go, out of a trunk.
 func _squirt(dt: float) -> void:
-	if _jet_t < 0.0:
+	if _jet_t < 0.0 or _lotus == null:
 		return
 	_jet_t += dt
 	var from := _lotus.global_position + Vector3(0, 3.0, 0) + Vector3(-sin(_lotus.rotation.y), 0, -cos(_lotus.rotation.y)) * 2.2
@@ -643,11 +718,8 @@ func _squirt(dt: float) -> void:
 			game.fx._spark(from + s * 0.12, v + s * 0.9, t * randf_range(0.95, 1.2), 0.20, 1.1, Color(0.72, 0.90, 1.0), 1.0, 0.0, 0.05, 0.4)
 			if i < 8:
 				game.fx._puff(from + s * 0.15, v + s * 0.7, Color(0.72, 0.88, 0.99, 0.75), 0.4, randf_range(1.1, 1.9), t, -9.8, 0.0, 0.0, 2.0)
-	if _jet_t > 1.1 and fin == "dry":
-		_soaked_for_good()
 	if _jet_t > 2.2:
 		_jet_t = -1.0
-		_lotus_st["trumpet"] = false
 
 
 func _soaked_for_good() -> void:
@@ -662,7 +734,7 @@ func _soaked_for_good() -> void:
 	beast.doing = "rest"
 	beast.aim_spot = Vector3.INF
 	game.calm = true
-	game.hud.coin(25, "splash!")
+	_everybody_gets(25, "splash!")
 	now("HER FIRE IS OUT, AND SHE'S TOO TIRED TO FLY", 6.0, true)
 	_soon(3.0, func() -> void:
 		beast.ask("sit", 0.35, 1.5)
@@ -679,7 +751,7 @@ func _soaked_for_good() -> void:
 
 func _egg_job() -> void:
 	job_gone("egg")
-	game.uses.append({"id": "egg", "pos": _egg.global_position + Vector3(0, 0.3, 0), "r": 2.7, "text": "Hold E: pick up the egg", "secs": 1.0, "mark": "The egg", "job": "hold E, then carry it out"})
+	game.uses.append({"id": "egg", "pos": egg_at + Vector3(0, 0.3, 0), "r": 2.7, "text": "Hold E: pick up the egg", "secs": 1.0, "mark": "The egg", "job": "hold E, then carry it out"})
 
 
 func _last_part(me: Vector3) -> void:
@@ -693,7 +765,7 @@ func _last_part(me: Vector3) -> void:
 				else:
 					now("LOTUS HAS THE WATER. GO TO HER AND HOLD E!", 7.0, true)
 		"egg":
-			beast._anim["look"] = _egg_home
+			beast.look_spot = _egg_home
 		"carry":
 			if egg_with and _hint_t <= 0.0:
 				_hint_t = 15.0
@@ -704,9 +776,8 @@ func _used(u: Dictionary) -> void:
 	match str(u["id"]):
 		"lotus":
 			job_gone("lotus")
-			_lotus_st["trumpet"] = true
-			_jet_t = 0.0
-			Sfx.play3d("water_fall", _lotus.global_position + Vector3(0, 3, 0), 2.0, 1.2)
+			all_do("_squirts", [], false)
+			game.big_sound("water_fall", _lotus.global_position + Vector3(0, 3, 0), 2.0, 1.2)
 			shout("heavy", "Now, Lotus! NOW!")
 		"egg":
 			job_gone("egg")
@@ -714,9 +785,11 @@ func _used(u: Dictionary) -> void:
 			fin = "carry"
 			if tasks.size() > 0:
 				tasks[0][1] = true
-			game.bank.play_flat("hit/wood", -8.0, 0.6)
-			if egg_with == game.me:
-				game.hud.note("It's warm. You can feel it knocking")
+			egg_by = int(egg_with.uid)
+			if Settings.has_arg("probe"):
+				print("QUEEN's egg: peer %d has it" % egg_with.peer)
+			game.sound("hit/wood", egg_at, -2.0, 0.6)
+			game.note_for(egg_by, "It's warm. You can feel it knocking")
 			say("medic", "You've got it. Both hands. Walk, don't run.", "c1", Vector3.INF, 0.0)
 			_soon(1.2, func() -> void:
 				beast.ask("sit", 0.0, 1.6)
@@ -733,6 +806,8 @@ func _used(u: Dictionary) -> void:
 			beast.mood = "own"
 			beast.tricked = true
 			egg_with = null
+			egg_by = 0
+			egg_at = _on_floor(_by(beast.global_position + beast.look() * 11.3))
 			beast.phase = 3
 			beast._phase_done()
 
@@ -746,35 +821,54 @@ func _give_job() -> void:
 func _carry(_dt: float) -> void:
 	if fin == "given" or not is_instance_valid(_egg):
 		return
-	if fin == "carry" and (egg_with == null or not is_instance_valid(egg_with) or not egg_with.active()):
+	if fin == "carry" and (egg_with == null or not is_instance_valid(egg_with) or not egg_with.active() or not egg_with.is_player):          # (a friend who has gone home: his soldier plays on by itself, and that one can't give it back)
 		if is_instance_valid(egg_with):
-			_egg.global_position = beast.room_by(egg_with.global_position)          # (where somebody can get at it)
+			egg_at = _on_floor(beast.room_by(egg_with.global_position))          # (where somebody can get at it)
 		egg_with = null
+		egg_by = 0
 		fin = "egg"
 		job_gone("give")
 		_egg_job()
 		return
 	if egg_with == null:
 		return
-	egg_with.ctl["fire"] = false
-	egg_with.ctl["ads"] = false
-	egg_with.ctl["sprint"] = false
-	var y := float(egg_with.ctl["yaw"])
-	var f := Vector3(-sin(y), 0, -cos(y))
-	_egg.global_position = egg_with.global_position + f * 0.95 + Vector3(0, lerpf(0.34, 0.05, egg_with.crouch) + 0.03 * sin(game.clock * 7.0) * minf(1.0, egg_with.speed), 0)
-	_egg.rotation = Vector3(0.10, y, 0.05 * sin(game.clock * 3.5))
 	var near: bool = egg_with.global_position.distance_to(beast.global_position) < 24.0 and absf(egg_with.global_position.y - beast.global_position.y) < 4.0 and (_told.has("sees") or game.clear_line(egg_with.eye(), beast.eye()))          # (once she has seen it, a lamp post in between changes nothing)
 	beast.ask("bow", 1.0 if near else 0.0, 1.6)
-	beast._anim["look"] = _egg.global_position
+	beast.look_spot = egg_with.global_position + Vector3(0, 0.8, 0)
 	if near and not _told.has("sees"):
 		_told["sees"] = true
 		beast.voice("dragon_purr", 4.0)
 		say("sniper", "She's seen it. Don't make any sudden moves.", "c2", Vector3.INF, 0.0)
 
 
-## Both hands full: you don't see your gun.
+## Right on the stones: the walking map lies a hand's breadth higher.
+func _on_floor(p: Vector3) -> Vector3:
+	var g: Dictionary = game.ground_under(p + Vector3(0, 0.6, 0))
+	return g["position"] if not g.is_empty() else p
+
+
+## In whose arms it is, or where it stands (every computer). Both hands full: no shooting, no running; that's for his own computer.
+func _egg_goes() -> void:
+	if not is_instance_valid(_egg):
+		return
+	_egg.visible = egg_seen
+	var u: Node = game.by_uid(egg_by) if egg_by != 0 else null
+	if u == null:
+		_egg.global_position = egg_at
+		_egg.rotation = Vector3.ZERO
+		return
+	if game.wire == null or not game.wire.not_mine(u):
+		for k in ["fire", "ads", "sprint"]:
+			u.ctl[k] = false
+	var y := float(u.ctl["yaw"])
+	var f := Vector3(-sin(y), 0, -cos(y))
+	_egg.global_position = u.global_position + f * 0.95 + Vector3(0, lerpf(0.34, 0.05, u.crouch) + 0.03 * sin(game.clock * 7.0) * minf(1.0, u.speed), 0)
+	_egg.rotation = Vector3(0.10, y, 0.05 * sin(game.clock * 3.5))
+
+
+## You don't see your gun either.
 func _process(_dt: float) -> void:
-	if egg_with != null and egg_with == game.me and game.view:
+	if egg_by != 0 and game.me and egg_by == int(game.me.uid) and game.view:
 		game.view.visible = false
 
 
@@ -796,6 +890,7 @@ func _goodbye() -> void:
 	beast.air = false
 	beast.glow = 0.5
 	beast.look_at_me = false
+	beast.look_spot = Vector3.INF
 	for k in [["sit", 0.0], ["bow", 1.0], ["lid", 0.35]]:
 		beast.ask(k[0], k[1], 0.6)
 	var p := beast.ways.near(at(LAST[0], LAST[1]))
@@ -805,14 +900,13 @@ func _goodbye() -> void:
 	var side := Vector3(-f.z, 0, f.x)
 	var head := b + f * 7.4
 	egg_with = null
-	if is_instance_valid(_egg):
-		_egg.global_position = _by(b + f * 11.3 - side * 0.5)
-		_egg.rotation = Vector3.ZERO
+	egg_by = 0
+	egg_at = _on_floor(_by(b + f * 11.3 - side * 0.5))
 	var line_up := func() -> void:
 		_stand_round(b + f * 14.5 + side * 0.5, side, b + Vector3(0, 3, 0))
 	var watch := {"t": 0.0}
 	play_film([
-		{"secs": 4.8, "from": head - side * 6.4 + f * 4.4 + Vector3(0, 1.5, 0), "to": head - side * 5.4 + f * 4.0 + Vector3(0, 1.3, 0), "at": func() -> Vector3: return beast.eye().lerp(_egg.global_position, 0.4) + Vector3(0, 0.6, 0), "fov": 54.0, "text": "It's warm. It's all right. It's hers.", "run": func() -> void:
+		{"secs": 4.8, "from": at(173.5, 155.0) + Vector3(0, 1.55, 0), "to": at(173.3, 155.7) + Vector3(0, 1.4, 0), "at": func() -> Vector3: return beast.eye().lerp(egg_at, 0.55) + Vector3(0, 0.6, 0), "fov": 60.0, "text": "It's warm. It's all right. It's hers.", "run": func() -> void:
 			line_up.call()
 			beast.voice("dragon_purr", 5.0)
 			_soon(2.2, func() -> void: beast.ask("lid", 0.75, 0.5))
@@ -821,16 +915,16 @@ func _goodbye() -> void:
 			watch["t"] = float(watch["t"]) + dt
 			var us: Array = [game.me] + game.squad()
 			var u: Node = us[clampi(int(k * us.size()), 0, us.size() - 1)]
-			beast._anim["look"] = u.eye()
-			beast.act_point = u.eye(), "run": func() -> void:
+			beast.look_spot = u.eye(), "run": func() -> void:
 			beast.ask("bow", 0.45, 1.2)
 			beast.look_at_me = true
-			beast.target = game.me
-			_egg.visible = false
+			beast.target = lead
+			egg_seen = false
 			beast.holding = 1.0
-			_hold_egg()},
+			all_do("_hold_egg")},
 		{"secs": 5.0, "from": b + f * 18.0 - side * 7.0 + Vector3(0, 1.7, 0), "to": b + f * 18.5 - side * 7.4 + Vector3(0, 2.4, 0), "at": func() -> Vector3: return beast.global_position + Vector3(0, 4.5, 0), "fov": 64.0, "run": func() -> void:
 			beast.look_at_me = false
+			beast.look_spot = Vector3.INF
 			beast.ask("bow", 0.0, 0.5)
 			beast.ask("lid", 0.05)
 			_soon(0.5, func() -> void:
@@ -845,8 +939,8 @@ func _goodbye() -> void:
 			beast._leg(c, Vector3(-3, -3, -5), 4.4)
 			_soon(4.3, func() -> void:
 				beast.visible = false
-				Sfx.play3d("roar_dragon", game.cam.global_position + Vector3(-10, 10, -30), -4.0, 1.1))
-			_quiet_mountain()}],
+				game.big_sound("roar_dragon", game.cam.global_position + Vector3(-10, 10, -30), -4.0, 1.1))
+			all_do("_quiet_mountain")}],
 		func() -> void:
 			beast.mood = "gone"
 			beast.visible = false
@@ -875,10 +969,9 @@ func _quiet_mountain() -> void:
 	if smoke == null:
 		return
 	var n := smoke.multimesh.instance_count
-	for i in 10:                                   # thinner and thinner
-		_soon(1.2 + i * 0.35, func() -> void:
-			if is_instance_valid(smoke):
-				smoke.multimesh.visible_instance_count = int(n * (9 - i) / 10.0))
+	var tw := smoke.create_tween()                 # thinner and thinner
+	tw.tween_interval(1.2)
+	tw.tween_property(smoke.multimesh, "visible_instance_count", 0, 3.6).from(n)
 
 
 # ---------------------------------------------------------------- the screen: how tired she is
@@ -913,9 +1006,13 @@ func _auto_fight(me: Vector3) -> Vector3:
 		return _by(_tanks_mid())
 	if beast.air:
 		return me
+	if beast.aim_spot != Vector3.INF and beast.by_tank and not _in_the_open(beast.aim_spot):          # she's in the line of fire: round to the other side of the tank
+		var t: Vector3 = beast.by_tank.global_position
+		var o: Vector3 = (t - beast.global_position) * Vector3(1, 0, 1)
+		return _by(t + o.normalized() * 11.0)
 	return super._auto_fight(me)
 
 
 func _tanks_mid() -> Vector3:
-	var t: Array = beast.tanks
+	var t: Array = _tanks.filter(func(q): return q.get_meta("zone") == clampi(step - 1, 1, 3))
 	return (t[0].global_position + t[t.size() - 1].global_position) * 0.5 if not t.is_empty() else beast.roost

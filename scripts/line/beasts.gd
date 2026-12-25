@@ -125,7 +125,7 @@ const ROWS := [
 	{"n": 8, "id": "dragon", "name": "The Ember Queen", "title": "the dragon of the volcano", "level": "fortress", "where": "The fortress, and what lives above it.",
 		"counts": "Cold showers", "trick": "Put her fire out: shoot the water tank when she has landed beside it. And find out why she's so angry.", "clock": "Scorn's volcano island. 06:05, sunrise.",
 		"end": "THE EMBER QUEEN IS HOME", "story": "The boats can land again. She waves at them. Sort of.\nSome nights you can hear a second, very small roar.",
-		"model": "dragon", "scale": 1.0, "wide": 2.6, "hp": 27000.0, "walk": 3.2, "run": 5.2, "turn": 1.5, "stand": 13.0,
+		"model": "dragon", "scale": 1.0, "wide": 2.6, "hp": 34000.0, "walk": 3.2, "run": 5.2, "turn": 1.5, "stand": 13.0,
 		"skin": 0.05, "hard": 0.22, "weak": 1.0, "throat": 1.0, "bang": 0.5, "roar": "roar_dragon",
 		"weak_name": "the cracks in her chest, when her fire is out", "stun": 8.0, "faces": true, "puff": 900.0,          # puff: how much she takes in the air before she has to land
 		"toy": {"scale": 0.043, "turn": 202.0, "st": {"trail": [0.5, 0.6, 0.6, 0.55, 0.5, 0.4], "lid": 0.25, "ember": 1.6}},
@@ -160,7 +160,7 @@ static func ready(n: int) -> bool:
 
 
 ## The ones friends can hunt together (every one that wire_check.sh has seen to its end), and what a number from the lobby becomes.
-const TOGETHER := [1, 2, 3, 4, 7]
+const TOGETHER := [1, 2, 3, 4, 7, 8]
 
 static func with_friends(n: int, testing := false) -> bool:
 	return ready(n) and (testing or n in TOGETHER)

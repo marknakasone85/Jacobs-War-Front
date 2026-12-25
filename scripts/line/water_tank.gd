@@ -2,10 +2,10 @@ extends StaticBody3D
 ## A water tank on four legs, with a big hatch in its floor (hunt 8: the Ember Queen can't stand water). Shoot it and the hatch drops open:
 ## everything falls out at once. The blue stripe on its side shows how full it is; pumps fill it up again. Like the bells it has a few fields
 ## of a fighter, so a bullet counts as a hit on it (shots.gd) and the crosshair can say what it is.
-##   setup(game, id)     where() = what to shoot at     full()     dump(by)  it opens     signal spilled(tank, by)
-##   fill       0..1     (all that anybody who only watches needs to know)
+##   setup(game, id)     where() = what to shoot at     full()     dump()  it opens: runs on every computer (the hunt sees to that)
+##   signal opens(tank, by)     somebody has shot it open: only on the host's computer
 
-signal spilled(tank: Node, by: Node)
+signal opens(tank: Node, by: Node)
 
 const HIGH := 5.0                  # the floor of the tank
 const TALL := 2.7
@@ -194,20 +194,22 @@ func _show_fill() -> void:
 var help := 0.0
 
 func take_hit(dmg: float, _from: Vector3, shooter: int, at: Vector3, how: String) -> void:
+	if game.wire and not game.wire.host:          # (a friend's computer: the host says whether it opens)
+		return
 	var f: Node = game.by_uid(shooter)
 	if f == null or int(f.team) != 1 or not full():
 		return
 	hurt += dmg * (1.0 if f.is_player else help) * (2.0 if how == "blast" else 1.0)
 	if game.near_camera(at, 60.0):
-		game.bank.play("hit/metal", at, 2.0, 0.7)
-	if f == game.me:
-		game.stats["hits"] += 1
-		game.hud.on_hit(true, false)
+		game.sound("hit/metal", at, 2.0, 0.7)
+	if f.is_player:
+		game.mission.beast._feels(shooter, 2)
 	if hurt >= takes:
-		dump(f)
+		opens.emit(self, f)
 
 
-func dump(by: Node) -> void:
+## Down it comes.
+func dump() -> void:
 	hurt = 0.0
 	if not full():
 		return
@@ -220,7 +222,6 @@ func dump(by: Node) -> void:
 	if _column == null and DisplayServer.get_name() != "headless":
 		_column = _cyl(1.5, 1.0, 1.0, _water(), Vector3.ZERO, 18)
 		_column.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	spilled.emit(self, by)
 
 
 static func _water() -> StandardMaterial3D:
