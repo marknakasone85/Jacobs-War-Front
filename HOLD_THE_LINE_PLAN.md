@@ -273,3 +273,13 @@ the cut sounds are in `sounds/`. Godot skips that folder until `sounds/.gdignore
 
 - The subtitle.
 - How long setting up the blueprint may take in a Wi-Fi battle.
+
+## Asked for on 2026-12-25, in the afternoon (all built that day)
+- "Kawakas that bring you like 1 grenade each": quokkas in level 9; "all the marsupials like kind of jump and hop around".
+- "All the buttons on the middle left of the screen, and we can hide those with H".
+- "Tango, hostile, enemy" on the radio.
+- "Accumulate points or currency... upgrade weapons, buy suppressors, add-ons, different optics", "points for kills, head shots, beating
+  levels": coins and the armoury. Pistols: a 9 mm, a .45, a big .50, a .500 revolver (our own names). A 40 mm launcher for the rifleman.
+- "Guard towers and parts of buildings could be destroyed if they get hit with something that explodes. Otherwise just bullet holes. The
+  animals can smash them as well": `breakables.gd`.
+- "I agree with the limited ammo." "We shouldn't need to add too much more": no more features before the levels are finished.

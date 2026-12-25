@@ -164,6 +164,18 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
   place you're taking are marked and come out (`hold_place`, `_hunt`), whichever step they belong to.
 - On the radio enemies are "tango", "hostile", "enemy", now and then "soldier" (`calls.gd _name`, the owner, 2026-12-25), with "Tango down!".
 - A show for people who are watching runs from its own copy of the game (`git ls-files | tar` + `.godot`), never from the files being edited.
+- **Coins and the armoury** (the owner, 2026-12-25: points for kills, head shots and levels, "buy suppressors, add-ons, different optics",
+  a few pistols, a 40 mm launcher, ammo stays limited, "we shouldn't need to add too much more"): `gear.gd reward` pays (4 an enemy, 8
+  with a head shot, 25 a teammate, 10 a drum, 300 / 120 a level, 150 a new medal, x1.25 Normal, x1.6 Hard), `hud.coin()` shows it,
+  `arms.gd` has the parts and pistols (`PARTS`, `SIDES`; real calibres, **never real makers' names**), the team room's WEAPONS page sells
+  them, `arms.put_on` changes your guns at the start of a level. Key 3 = third weapon (launcher, or the pistol). Tests: `scripts/dev/
+  arms_check.gd`, `team_show.gd`.
+- **Every button is on the middle left of the screen** from the start (the owner: "so they don't have to think about it or go in the menu");
+  H hides it. `keys.gd ROWS`; `here()` leaves out what the level doesn't have. The radio is a wrapped subtitle under the picture.
+- **Quokkas** (level 9, the owner's idea, `quokkas.gd`): during the waves they bring you one grenade each, else they play. All marsupials hop.
+- `scripts/dev/all_steps.gd --line-level=N` starts every step of a level and lists places, guards, waves and trucks the plan doesn't have.
+- **Several people edit at once: work in a copy** (`git ls-files -c -o --exclude-standard | tar`), check it there, bring it over in one go.
+  Four test runs were spoiled in the five minutes hud.gd didn't compile.
 - `scripts/dev/goodbye_check.gd --line-level=N`: the goodbye ends by itself. The test player skips goodbyes (unless `--farewell`), so
   nothing else notices when one hangs: level 1's did, because its own `camera()` never asked for it (now `game._camera` does).
 - After changing `mission_base.gd`, `--check-only` every `mission_*.gd`: a new variable there may already exist in one of them.
