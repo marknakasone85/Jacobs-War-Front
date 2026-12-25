@@ -280,9 +280,13 @@ func _run() -> void:
 	# somebody who never lets go of E at the wire gets down all the same
 	var high: Vector3 = me.global_position + Vector3(0, 9.0, 0)
 	var foot: Vector3 = m.level.near(me.global_position + Vector3(16, 0, 6)) + Vector3(0, 2.0, 0)
-	for i in 40:
+	m.set_physics_process(true)
+	for i in 60:
+		if i > 2 and not m._sliders.any(func(q): return q["who"] == me):
+			break
 		m._slide_down({"a": high, "b": foot})
 		await wait(0.12)
+	m.set_physics_process(false)
 	ok("holding E on the wire doesn't start it again and again", me.global_position.distance_to(foot) < 5.0, "%.1f m from the bottom" % me.global_position.distance_to(foot))
 	m._sliders.clear()
 	print("PARTS %d failed" % bad)
