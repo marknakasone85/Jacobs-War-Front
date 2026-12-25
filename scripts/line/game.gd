@@ -196,7 +196,7 @@ func _ready() -> void:
 	level_info = Levels.row(n)
 	if hunt > 0:
 		level_info["mission"] = Beasts.story(hunt)
-	if wire == null and Settings.arg("line-mode", str(Profile.data.get("line_mode", "story"))) in ["force", "flags"]:          # a quick battle on this map
+	if (str(Net.battle_cfg.get("fight", "story")) if wire else Settings.arg("line-mode", str(Profile.data.get("line_mode", "story")))) in ["force", "flags"]:          # a quick battle on this map
 		level_info["mission"] = "res://scripts/line/mission_quick.gd"
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(level_info["plan"]))
 	level_plan = plan
@@ -395,6 +395,26 @@ func tip_for(id: int, key: String, text: String, secs: float) -> void:
 		wire.tip_for(id, key, text, secs)
 
 
+## Where somebody's eyes are and which way they look: [place, direction]. (null = you)
+func eyes_of(u: Node) -> Array:
+	return [cam.global_position, -cam.global_basis.z] if u == null or u == me else [u.eye(), u.look()]
+
+
+## A line at the side of the screen for whoever it's about, on whichever computer that is.
+func note_for(id: int, text: String) -> void:
+	if me and id == me.uid:
+		hud.note(text)
+	elif wire:
+		wire.note_for(id, text)
+
+
+## A sound that's no shot, no explosion and no step: everybody near should hear it, on every computer.
+func sound(key: String, p: Vector3, db := 0.0, pitch := 1.0) -> void:
+	bank.play(key, p, db, pitch)
+	if wire and wire.loud == 0:          # (while the mission talks, bank.gd passes it on)
+		wire.tell("sound", [key, p, float(db), float(pitch)])
+
+
 ## How long somebody has been holding E on this (the safe, a bomb...).
 func held(id: String) -> float:
 	var t := use_t if str(use_now.get("id", "")) == id or auto else 0.0
@@ -429,6 +449,8 @@ func can_see(a: Node, b: Node) -> bool:
 ## Somebody (a pigeon, a drone, a sensor) sees every enemy within `r` of `p`, through walls too: they show on the map and as
 ## red marks in the picture for `secs`.
 func mark_enemies(p: Vector3, r: float, secs: float) -> int:
+	if wire:
+		wire.marked(p, r, secs)
 	var n := 0
 	for u in foes():
 		if u.active() and u.global_position.distance_to(p) < r:
@@ -545,6 +567,8 @@ func _ashore(p: Vector3, w: float) -> Vector3:
 
 
 func out_of_world(u: Node) -> void:
+	if wire and wire.not_mine(u):          # (that's for his own computer)
+		return
 	if u == me:
 		off_mount()
 		if wire:
@@ -851,6 +875,8 @@ func on_dead(u: Node, how: String) -> void:
 			on_kill(how)
 		else:
 			wire.tell_to(s.peer, "kill", [u.uid, u.kit_id, how])
+	if wire:
+		wire.died(u)
 	calls.on_dead(u, s, how)
 	mission.on_dead(u)
 	hud.on_dead(u, s, how)
@@ -971,7 +997,7 @@ func on_wall_broken(p: Vector3, who: Node) -> void:
 
 func shake(p: Vector3, r: float) -> void:
 	if wire:
-		wire.pass_on("shake", [p, r])
+		wire.shook(p, r)
 	var d := cam.global_position.distance_to(p)
 	_shake = minf(1.2, _shake + clampf(r * 1.6 / maxf(3.0, d), 0.0, 1.0) * 0.7)
 
@@ -1213,6 +1239,8 @@ func off_mount() -> void:
 	if mounted:
 		mounted.leave()
 		mounted = null
+		if wire:
+			wire.ask("off", [])
 
 
 func take_mount(m: Node) -> void:
@@ -1370,6 +1398,8 @@ func _auto_step(dt: float) -> void:
 		if me.downed and squad().is_empty():          # nobody left to help: start again, as you would with Space
 			me.bleed = minf(me.bleed, 2.0)
 		return
+	if Settings.has_arg("wire-gun") and _auto_gun(dt):
+		return
 	b._t -= dt
 	if b._t <= 0.0:
 		b._t = 0.25
@@ -1430,6 +1460,35 @@ func _auto_step(dt: float) -> void:
 				mission.on_use(u)
 			break
 	mission.auto_keys()
+
+
+## --wire-gun: the test player goes to the nearest fixed gun and shoots at what flies.
+func _auto_gun(dt: float) -> bool:
+	if mounted:
+		var list: Array = foes().filter(func(u): return u.kit_id == "e_heli" or u.global_position.distance_to(me.global_position) < 90.0)
+		list.sort_custom(func(a, b): return (0 if a.kit_id == "e_heli" else 1) < (0 if b.kit_id == "e_heli" else 1))
+		if not list.is_empty():
+			var to: Vector3 = list[0].chest() + list[0].velocity * 0.1 - mounted.eye()
+			_yaw = rotate_toward(_yaw, atan2(-to.x, -to.z), dt * 3.0)
+			_pitch = move_toward(_pitch, atan2(to.y, Vector2(to.x, to.z).length()), dt * 3.0)
+		mounted.use(dt, not list.is_empty() and not mounted.hot and mounted.heat < 0.8)
+		me.ctl["fire"] = false
+		return true
+	var best: Dictionary = {}
+	for u in uses:
+		if str(u["id"]) == "mount" and (best.is_empty() or me.global_position.distance_to(u["pos"]) < me.global_position.distance_to(best["pos"])):
+			best = u
+	if best.is_empty() or mission.step == 0 or not playing:
+		return false
+	if (best["pos"] as Vector3).distance_to(me.global_position + Vector3(0, 0.8, 0)) < float(best["r"]):
+		use_t += dt
+		if use_t > 0.5:
+			use_t = 0.0
+			mission.on_use(best)
+	else:
+		_auto_brain._go(best["pos"], true)
+		_auto_brain._steer(dt)
+	return true
 
 
 # ---------------------------------------------------------------- every step

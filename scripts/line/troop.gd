@@ -77,15 +77,15 @@ func found_bananas() -> bool:
 
 
 # ---------------------------------------------------------------- what you're looking at
-func look() -> Dictionary:
+func look(by: Node = null) -> Dictionary:
 	if not friends or wild_t > 0.0:
 		return {}
-	if game.clock - _look_t < 0.12:
+	if game.clock - _look_t < 0.12 and (by == null or by == game.me):
 		return _seen
 	_look_t = game.clock
 	_seen = {}
-	var eye: Vector3 = game.cam.global_position
-	var ahead: Vector3 = -game.cam.global_basis.z
+	var eye: Vector3 = game.eyes_of(by)[0]
+	var ahead: Vector3 = game.eyes_of(by)[1]
 	var best := 0.0
 	for c in _things():
 		var to: Vector3 = (c["pos"] as Vector3) + Vector3(0, 1.0, 0) - eye
@@ -119,7 +119,7 @@ func _things() -> Array:
 	for u in game.foes():
 		if u.kit_id in ["e_car", "e_truck"]:
 			out.append({"kind": "truck", "ref": u, "pos": u.global_position, "name": "the truck" if u.kit_id == "e_truck" else "the armoured car", "wide": 2.6, "w": 1.3})
-		elif u.kit_id != "e_heli" and u.brain and not _indoors(u.global_position):
+		elif u.kit_id != "e_heli" and (u.brain or u.copy and "guns" in u) and not _indoors(u.global_position):
 			out.append({"kind": "soldier", "ref": u, "pos": u.global_position, "name": "the soldiers", "wide": 1.2})
 	return out
 
@@ -131,7 +131,7 @@ func _open(from: Vector3, to: Vector3, _c: Dictionary) -> bool:
 
 
 func _up_there(p: Vector3) -> Array:
-	return game.foes().filter(func(u): return u.brain != null and u.global_position.distance_to(p) < 4.5)
+	return game.foes().filter(func(u): return (u.brain != null or u.copy) and u.global_position.distance_to(p) < 4.5)
 
 
 ## Under a roof? A gorilla doesn't go through a door.
@@ -142,7 +142,28 @@ func _indoors(p: Vector3) -> bool:
 
 # ---------------------------------------------------------------- orders
 ## F. Returns what to tell the player ("" = they're off).
-func order(what: Dictionary) -> String:
+## Who sent them last: what they do counts for him (with friends that isn't always you).
+var _for: Node = null
+
+func whose() -> Node:
+	return _for if is_instance_valid(_for) else game.me
+
+
+## With friends (wire.gd): the troop lives on the host's computer, the others only see it. Biscuit rides on Mama Safi, so he comes with her.
+func cast() -> Array:
+	return apes.map(func(a): return [a["node"] if a["job"] != "ride" else null, a["st"]])
+
+
+func play(i: int, doing: Dictionary, dt: float, _sp: float) -> void:
+	apes[i]["pos"] = (apes[i]["node"] as Node3D).global_position
+	Animals.animate(apes[i]["node"], doing, dt)
+	if i == 1:
+		apes[5]["pos"] = (apes[5]["node"] as Node3D).global_position
+		Animals.animate(apes[5]["node"], apes[5]["st"], dt)
+
+
+func order(what: Dictionary, by: Node = null) -> String:
+	_for = by
 	if not friends:
 		return ""
 	if wild_t > 0.0:
@@ -163,7 +184,7 @@ func go_wild(what: Dictionary) -> void:
 	_what = what
 	wild_t = WILD
 	rest_t = 0.0
-	game.bank.play("ape/hoot", boss(), 3.0)
+	game.sound("ape/hoot", boss(), 3.0)
 	for a in apes:
 		if a["job"] == "ride":
 			continue
@@ -236,7 +257,7 @@ func _next_soldier(a: Dictionary) -> Variant:
 
 # ---------------------------------------------------------------- every step
 func _physics_process(dt: float) -> void:
-	if game == null or game.me == null:
+	if game == null or game.me == null or game.wire and not game.wire.host:
 		return
 	_bananas_fly(dt)
 	var me: Vector3 = game.me.global_position
@@ -262,7 +283,7 @@ func _physics_process(dt: float) -> void:
 		_voice_t = randf_range(6.0, 14.0)
 		var a: Dictionary = apes[randi() % 5]
 		if (a["pos"] as Vector3).distance_to(me) < 40.0:
-			game.bank.play("ape/grunt", a["pos"], -4.0, [0.85, 1.05, 0.95, 1.3, 1.25][a["i"]])
+			game.sound("ape/grunt", a["pos"], -4.0, [0.85, 1.05, 0.95, 1.3, 1.25][a["i"]])
 
 
 ## Soldiers near a gorilla that's running at them drop everything and run.
@@ -404,9 +425,9 @@ func _throw(a: Dictionary, u: Node) -> void:
 	away.y = 0.0
 	away = (away.normalized() if away.length() > 0.1 else -(a["node"] as Node3D).global_basis.z).rotated(Vector3.UP, randf_range(-0.7, 0.7))
 	var k: float = [1.15, 0.95, 1.05, 0.8, 0.8, 0.5][a["i"]]
-	u.fling(away * randf_range(6.5, 9.0) * k + Vector3(0, randf_range(5.5, 7.5) * k, 0), game.me.uid)
-	game.bank.play("ape/slam", a["pos"], -5.0, 1.35)
-	game.bank.play("ape/grunt", a["pos"], 2.0, 1.1)
+	u.fling(away * randf_range(6.5, 9.0) * k + Vector3(0, randf_range(5.5, 7.5) * k, 0), whose().uid)
+	game.sound("ape/slam", a["pos"], -5.0, 1.35)
+	game.sound("ape/grunt", a["pos"], 2.0, 1.1)
 	_dust(u.global_position, 5, 0.5, Color(0.42, 0.5, 0.26, 0.55))
 
 
@@ -436,7 +457,7 @@ func _on_wall(a: Dictionary, w: Dictionary, dt: float) -> float:
 			a["n"] = int(a["n"]) + 1
 			_wall_hit(w, int(a["n"]))
 		else:
-			game.bank.play("ape/slam", a["pos"], -4.0, 1.1)
+			game.sound("ape/slam", a["pos"], -4.0, 1.1)
 	if t > (1.05 if a["i"] == 0 else 1.25):
 		a["act"] = 0.0
 		a["hit"] = false
@@ -446,26 +467,28 @@ func _on_wall(a: Dictionary, w: Dictionary, dt: float) -> float:
 func _wall_hit(w: Dictionary, n: int) -> void:
 	var p: Vector3 = (w["pos"] as Vector3) + (w["look"] as Vector3) * 0.9
 	var id := str(w["id"])
-	game.bank.play("ape/slam", p, 6.0, 0.85)
-	game.bank.play("break/rock", p, 0.0 if n < 3 else 9.0, 0.9 if n < 3 else 0.6)
+	game.sound("ape/slam", p, 6.0, 0.85)
+	game.sound("break/rock", p, 0.0 if n < 3 else 9.0, 0.9 if n < 3 else 0.6)
 	game.shake(p, 7.0 + 3.0 * n)
 	if n < 3:
 		if w.has("breaks"):
 			game.level.breakables.rattle(id)
+			if game.wire:
+				game.wire.did("breakables", "rattle", [id])
 		else:
-			game.level.crack(id, n)
+			game.mission.act("crack", [id, n])
 		_dust(p + Vector3(0, 1.2, 0), 6 + 4 * n, 1.0, Color(0.66, 0.60, 0.50, 0.5))
 		return
 	if w.has("breaks"):
-		game.level.breakables.smash(id, game.me, w["look"])
+		game.level.breakables.smash(id, whose(), w["look"])
 	else:
-		game.level.break_wall(id)
+		game.mission.act("break_wall", [id])
 	w["broken"] = true
-	game.bank.play("big/howitzer_short", p, -6.0, 0.7)
+	game.sound("big/howitzer_short", p, -6.0, 0.7)
 	_dust(p + Vector3(0, 1.4, 0), 34, 2.4, Color(0.66, 0.60, 0.50, 0.6))
 	for u in game.foes():                      # whoever stood behind it doesn't stand there any more
 		if u.brain and u.global_position.distance_to(p + (w["look"] as Vector3) * 2.0) < 4.5:
-			u.fling((w["look"] as Vector3) * 6.0 + Vector3(0, 4.5, 0), game.me.uid)
+			u.fling((w["look"] as Vector3) * 6.0 + Vector3(0, 4.5, 0), whose().uid)
 		elif u.brain and u.global_position.distance_to(p) < 16.0:
 			u.brain.scare(p, 2.0)
 	wall_down.emit(id)
@@ -492,7 +515,7 @@ func _on_truck(a: Dictionary, h, dt: float) -> float:
 	st["push"] = true
 	h.speed = move_toward(h.speed, 0.0, dt * 9.0)          # it isn't going anywhere
 	if a["i"] == 0 and float(a["act"]) > 1.15:
-		h.tip(-side, game.me.uid)
+		h.tip(-side, whose().uid)
 		for o in apes:
 			if o["ref"] is Dictionary:
 				o["act"] = -1.0
@@ -517,10 +540,10 @@ func _on_tree(a: Dictionary, t: Dictionary, dt: float) -> float:
 	a["st"]["push"] = true
 	if fmod(float(a["act"]), 0.3) < dt:
 		_dust(t["pos"], 3, 1.6, Color(0.30, 0.44, 0.16, 0.6))
-		game.bank.play("hit/wood", t["pos"], 9.0, 0.6)
+		game.sound("hit/wood", t["pos"], 9.0, 0.6)
 	if float(a["act"]) > 1.3:
 		for u in up:
-			u.fling(((u.global_position - foot) * Vector3(1, 0, 1)).normalized() * 3.5 + Vector3(0, 3.0, 0), game.me.uid)
+			u.fling(((u.global_position - foot) * Vector3(1, 0, 1)).normalized() * 3.5 + Vector3(0, 3.0, 0), whose().uid)
 		a["act"] = -1.0
 		a["ref"] = null
 		tree_shaken.emit(str(t["id"]))
@@ -597,7 +620,7 @@ func _bananas_fly(dt: float) -> void:
 		if k >= 1.0:
 			n.queue_free()
 			_flying.erase(f)
-			game.bank.play("ape/munch", f["ape"]["pos"], 2.0)
+			game.sound("ape/munch", f["ape"]["pos"], 2.0)
 			continue
 		var to: Vector3 = (f["ape"]["pos"] as Vector3) + Vector3(0, 1.3, 0)
 		n.global_position = (f["from"] as Vector3).lerp(to, k) + Vector3(0, sin(PI * k) * 1.6, 0)

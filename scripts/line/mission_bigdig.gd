@@ -11,6 +11,10 @@ var _spits := 0.0                 # she's at it now
 var _colonel: Node3D
 
 
+func shared() -> Array:
+	return ["_spit_t"]
+
+
 func _set_up() -> void:
 	_check = _spot("station")
 	for d in level.spots.get("drums", []):
@@ -155,8 +159,7 @@ func _run(dt: float, me: Vector3) -> void:
 				"then": "It takes a while to come up. They'll be on the terraces above you, and on the ramp below.",
 				"lines": ["Never fight under somebody. Who said that? Somebody above me, probably.", "One more. The lift's nearly here."],
 				"ready": func() -> void:
-					if level.has_method("lift"):
-						level.lift(false)
+					act("lift", [false])
 					say("hq", "The lift is on its way up. Hold that platform.", "h1", Vector3.INF, 0.7)},
 				_send_wave, _lift_down)
 		4:
@@ -172,8 +175,7 @@ func _run(dt: float, me: Vector3) -> void:
 
 ## The platform goes down with everybody on it: a few seconds of dark, and you're at the bottom.
 func _lift_down() -> void:
-	if level.has_method("lift"):
-		level.lift(true)
+	act("lift", [true])
 	put_us(_by(_spot("bottom")), 0.0)
 	game.bank.play("break/metal", _spot("bottom"), 0.0, 0.5)
 	_begin(4)
@@ -210,8 +212,8 @@ func _blast(p: Vector3, r: float, who: Node) -> void:
 					break
 		elif id.begins_with("digger"):
 			game.hud.banner("The great digger falls!" if targets_left("digger") == 0 else "One foot is gone!", "" if targets_left("digger") == 0 else "It's still standing.")
-			if targets_left("digger") == 0 and level.has_method("topple"):
-				level.topple()
+			if targets_left("digger") == 0:
+				act("topple")
 		else:
 			game.hud.banner("A motor has stopped!", "%d to go." % targets_left("crusher") if targets_left("crusher") > 0 else "The crusher stands still.")
 
@@ -224,16 +226,17 @@ func _animal_key() -> void:
 		game.hud.note("Carmen is chewing: %d s" % ceili(_spit_t))
 		return
 	var who := _nearest_foe(Vector3.INF)
-	var look: Vector3 = game.cam.global_position - game.cam.global_basis.z * 22.0
+	var from: Vector3 = by().global_position
+	var look: Vector3 = game.eyes_of(by())[0] + game.eyes_of(by())[1] * 22.0
 	var bd := 1e9
 	for u in game.foes():
-		if u.brain and u.global_position.distance_to(look) < bd and absf(u.global_position.y - game.me.global_position.y) < 3.0:
+		if u.brain and u.global_position.distance_to(look) < bd and absf(u.global_position.y - from.y) < 3.0:
 			bd = u.global_position.distance_to(look)
 			who = u.global_position
-	if who == Vector3.INF or who.distance_to(game.me.global_position) > 60.0:
+	if who == Vector3.INF or who.distance_to(from) > 60.0:
 		game.hud.note("Nobody near enough to spit at")
 		return
-	animal.global_position = _by(game.me.global_position, Vector3(1.5, 0, 1.0)) if animal.global_position.distance_to(game.me.global_position) > 14.0 else animal.global_position
+	animal.global_position = _by(from, Vector3(1.5, 0, 1.0)) if animal.global_position.distance_to(from) > 14.0 else animal.global_position
 	var way: PackedVector3Array = level.path(animal.global_position, who)
 	if way.size() < 2:
 		return
@@ -265,8 +268,8 @@ func _carmen(dt: float) -> void:
 			animal_does = {}
 			animal_state = "waiting"
 			charges = false
-	elif animal_state == "waiting" and step > 1 and animal.global_position.distance_to(game.me.global_position) > 16.0:
-		animal.global_position = _by(game.me.global_position, Vector3(2.0, 0, 2.5))
+	elif animal_state == "waiting" and step > 1 and nearest_of_us(animal.global_position).global_position.distance_to(animal.global_position) > 16.0:
+		animal.global_position = _by(lead.global_position, Vector3(2.0, 0, 2.5))
 
 
 # ---- 5: the office
@@ -274,7 +277,7 @@ func _office(me: Vector3) -> void:
 	if _phase == 0 and me.distance_to(_spot("safe")) < 7.0:
 		_phase = 1
 		tasks[0][1] = true
-	if _phase == 1 and game.use_t > 1.0:
+	if _phase == 1 and game.held("safe") > 1.0:
 		_phase = 2
 		_come(8, _from("below"), _spot("safe"), ["e_storm", "e_rifle", "e_armor"])
 		say("heavy", "They're on the stairs!", "e2", Vector3.INF, 0.9)
@@ -292,9 +295,7 @@ func _used(u: Dictionary) -> void:
 	_t = 0.0
 	tasks = [["Get into the office", true, ""], ["Crack the safe", true, ""], ["Get to the helicopter", false, "follow the dots on the map"]]
 	game.bank.play("door/metal_open", _spot("safe"), 4.0)
-	_colonel = (load("res://scripts/line/captive.gd") as GDScript).new()
-	game.add_child(_colonel)
-	_colonel.setup(game, "colonel", _by(_spot("safe"), Vector3(1.5, 0, 1.0)))
+	_colonel = captive("colonel", _by(_spot("safe"), Vector3(1.5, 0, 1.0)))
 	game.hud.banner("You have the Colonel!", "Carmen spat on his hat. Get him to the helicopter.")
 	say("engineer", "Crates. Hundreds of them. All for an island that isn't on any map.", "e3")
 	say("hq", "Then we'll have to draw it. Bring him up, all call signs.", "e4")

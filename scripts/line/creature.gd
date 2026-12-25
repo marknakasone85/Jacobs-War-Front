@@ -73,6 +73,20 @@ func setup(g: Node, from: Vector3, way: Array) -> void:
 	global_position = from
 
 
+var _st := {}
+
+## With friends (wire.gd): the host's one walks, the others' only looks like it.
+func cast() -> Array:
+	return [[self, _st]]
+
+
+func play(_i: int, doing: Dictionary, dt: float, _sp: float) -> void:
+	_t += dt
+	_glow.light_energy = 1.1 + 0.4 * sin(_t * 1.7)
+	if not _fallback:
+		Animals.animate(node, doing, dt)
+
+
 func left() -> float:
 	return maxf(0.0, _len - _s)
 
@@ -91,7 +105,7 @@ func _at(s: float) -> Vector3:
 
 
 func _physics_process(dt: float) -> void:
-	if game == null or _way.is_empty():
+	if game == null or _way.is_empty() or game.wire and not game.wire.host:
 		return
 	_t += dt
 	_v = move_toward(_v, 0.0 if wait and not home else WALK, dt * 2.0)
@@ -99,7 +113,7 @@ func _physics_process(dt: float) -> void:
 	for i in _walls.size():
 		if float(_walls[i]) > 0.0 and _s > float(_walls[i]) - 2.2:
 			_walls[i] = -1.0
-			game.bank.play("break/rock", global_position, 10.0, 0.5)
+			game.sound("break/rock", global_position, 10.0, 0.5)
 			game.shake(global_position, 9.0)
 			smashed.emit(i)
 	var p := _at(_s)
@@ -117,7 +131,8 @@ func _physics_process(dt: float) -> void:
 	if _fallback:
 		node.scale = Vector3.ONE * (1.0 + 0.02 * sin(_t * 3.0)) if not wait else Vector3(1.0 + 0.012 * sin(_t * 31.0), 0.96, 1.0)
 	else:
-		Animals.animate(node, {"speed": _v, "shy": wait, "wave": home}, dt)
+		_st = {"speed": _v, "shy": wait, "wave": home}
+		Animals.animate(node, _st, dt)
 	if fmod(_t, 1.3) < dt and _v > 0.5:
 		game.shake(global_position, 3.0)
 

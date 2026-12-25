@@ -13,6 +13,23 @@ var _thing: Node3D
 var _dark := false
 
 
+func shared() -> Array:
+	return ["_roar_t", "_roaring"]
+
+
+func shows() -> Array:
+	return ["_creature_comes"]
+
+
+## The thing in the tank. It walks on the host's computer, and the others see it.
+func _creature_comes() -> void:
+	_thing = (load(Creature) as GDScript).new()
+	game.add_child(_thing)
+	_thing.setup(game, _spot("tank"), level.spots.get("creature_way", [_spot("tank"), _spot("ice")]))
+	if game.wire:
+		game.wire.cast("creature", _thing)
+
+
 func _set_up() -> void:
 	_check = _spot("hatch")
 	game.night.have = true
@@ -138,8 +155,7 @@ func _run(dt: float, me: Vector3) -> void:
 
 
 func _lights(i: int, loud: bool) -> void:
-	if level.has_method("lights_off"):
-		level.lights_off(i)
+	act("lights_off", [i])
 	if loud:
 		game.bank.play("break/metal", (level.spots["generators"] as Array)[i], 0.0, 0.6)
 
@@ -177,15 +193,10 @@ func _send_wave(n: int) -> void:
 
 # ---- 5: it only wants to go home
 func _let_out() -> void:
-	_thing = (load(Creature) as GDScript).new()
-	game.add_child(_thing)
-	_thing.setup(game, _spot("tank"), level.spots.get("creature_way", [_spot("tank"), _spot("ice")]))
-	_thing.smashed.connect(func(i: int) -> void:
-		if level.has_method("fell"):
-			level.fell("wall%d" % i))
+	all_do("_creature_comes")
+	_thing.smashed.connect(func(i: int) -> void: act("fell", ["wall%d" % i]))
 	game.calm = true
-	if level.has_method("fell"):
-		level.fell("tank")
+	act("fell", ["tank"])
 	game.bank.play("break/glass_big", _spot("tank"), 6.0, 0.7)
 	game.shake(_spot("tank"), 14.0)
 	say("medic", "It's out. It's OUT. It's... looking at us.", "e1", _spot("tank"), 1.0)
@@ -201,6 +212,7 @@ func _going_home(_dt: float, me: Vector3) -> void:
 		return
 	aim = _thing.global_position + Vector3(0, 3.0, 0)
 	game.calm = _t < 7.0
+	me = nearest_of_us(_thing.global_position).global_position          # one of you beside it is enough
 	counter = "%d m to the sea" % int(_thing.left())
 	# it's shy: it waits while there's shooting in front of it, and it won't leave you behind
 	var danger: bool = game.foes().any(func(u): return u.brain and u.global_position.distance_to(_thing.ahead(9.0)) < 9.0)
@@ -225,7 +237,7 @@ func _going_home(_dt: float, me: Vector3) -> void:
 func f_hint() -> String:
 	if animal == null or animal_state != "waiting" or _roaring > 0.0 or step < 1:
 		return ""
-	var near: bool = game.foes().any(func(u): return u.brain and u.global_position.distance_to(game.me.global_position) < 45.0)
+	var near: bool = game.foes().any(func(u): return is_man(u) and u.global_position.distance_to(game.me.global_position) < 45.0)
 	return ("F: send Snowball round the corner" if _roar_t <= 0.0 else "Snowball is eating a fish: %d s" % ceili(_roar_t)) if near else ""
 
 
@@ -237,16 +249,17 @@ func _animal_key() -> void:
 		return
 	var to := Vector3.INF
 	var bd := 45.0
-	var ahead: Vector3 = game.me.global_position - game.cam.global_basis.z * Vector3(1, 0, 1) * 16.0
+	var from: Vector3 = by().global_position
+	var ahead: Vector3 = from + game.eyes_of(by())[1] * Vector3(1, 0, 1) * 16.0
 	for u in game.foes():
-		if u.brain and u.global_position.distance_to(ahead) < bd and absf(u.global_position.y - game.me.global_position.y) < 3.0:
+		if u.brain and u.global_position.distance_to(ahead) < bd and absf(u.global_position.y - from.y) < 3.0:
 			bd = u.global_position.distance_to(ahead)
 			to = u.global_position
 	if to == Vector3.INF:
 		game.hud.note("Nobody near enough to frighten")
 		return
-	if animal.global_position.distance_to(game.me.global_position) > 10.0:
-		animal.global_position = _by(game.me.global_position, Vector3(1.8, 0, 2.4))
+	if animal.global_position.distance_to(from) > 10.0:
+		animal.global_position = _by(from, Vector3(1.8, 0, 2.4))
 	var way: PackedVector3Array = level.path(animal.global_position, to)
 	if way.size() < 2:
 		return

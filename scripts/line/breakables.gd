@@ -193,12 +193,27 @@ func blast(p: Vector3, radius: float, power: float) -> int:
 			continue
 		b["hurt"] = float(b["hurt"]) + hurt
 		if float(b["hurt"]) >= float(b["takes"]):
+			if _only_shown():          # (a friend's computer: the host says that it goes, and which way)
+				continue
 			_go(b, p, _who(), Vector3.ZERO)
 			n += 1
 		else:
 			_hurt(b, p)
 	_switch_off()
 	return n
+
+
+## Wi-Fi, a friend's computer: what falls here falls when the host says so.
+func _only_shown() -> bool:
+	var g := _game()
+	return g != null and g.wire != null and not g.wire.host
+
+
+## Wi-Fi: number `k` comes down on the host's computer, this way (Vector3.ZERO: not one that tips over).
+func go(k: int, p: Vector3, by: int, way: Vector3) -> void:
+	if k >= 0 and k < list.size() and not list[k]["gone"]:
+		_go(list[k], p, _game().by_uid(by), way)
+		_switch_off()
 
 
 ## An animal: it goes at once, towards `dir`.
@@ -326,6 +341,8 @@ func _go(b: Dictionary, p: Vector3, by: Node, dir: Vector3) -> void:
 		_switch_off()                                              # (or it would see its own legs in the way)
 		if way == Vector3.ZERO:
 			way = _way(b, p)
+	if g and g.wire:
+		g.wire.did("breakables", "go", [int(str(b["id"]).get_slice(":", 1)), p, int(by.uid) if by and is_instance_valid(by) and "uid" in by else 0, way if b["fall"] == "topple" else dir])
 	_forget_spots(b)
 	_walking(b)
 	match str(b["fall"]):
@@ -442,6 +459,8 @@ func _people_off(b: Dictionary, on: Array, way: Vector3, by: Node) -> void:
 	var foot: Vector3 = b["foot"]
 	for u: Node in on:
 		if not is_instance_valid(u) or not u.alive:
+			continue
+		if g and g.wire and g.wire.not_mine(u):          # his own computer throws him clear; whoever is out, the host says
 			continue
 		var up: float = u.global_position.y - foot.y
 		if u.team == 0:
@@ -1148,7 +1167,7 @@ func _under_it(b: Dictionary, f: Dictionary, at: Vector3) -> void:
 	var dir: Vector3 = f["dir"]
 	var foot: Vector3 = f["foot"]
 	for u: Node in g.fighters.duplicate():
-		if not is_instance_valid(u) or not u.alive or ("riding" in u and u.riding != null):
+		if not is_instance_valid(u) or not u.alive or ("riding" in u and u.riding != null) or g.wire and g.wire.not_mine(u):
 			continue
 		var d := (u.global_position as Vector3) - foot
 		var along := d.dot(dir)

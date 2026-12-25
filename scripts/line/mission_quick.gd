@@ -38,24 +38,54 @@ var _drone_t := 40.0
 var _said_half := false
 
 
+## (With friends the host has picked it: Net.battle_cfg.)
 static func mode() -> String:
+	if is_instance_valid(Net.wire):
+		return str(Net.battle_cfg.get("fight", "story"))
 	return Settings.arg("line-mode", str(Profile.data.get("line_mode", "story")))
 
 
 func _set_up() -> void:
 	fight = "flags" if mode() == "flags" else "force"
-	army = ARMIES.get(Settings.arg("army", str(Profile.data.get("line_army", "rifles"))), ARMIES["rifles"])
+	army = ARMIES.get(str(Net.battle_cfg.get("army", "rifles")) if game.wire else Settings.arg("army", str(Profile.data.get("line_army", "rifles"))), ARMIES["rifles"])
 	reserve = int(float(HOW_MANY[game.difficulty]) * float(army["many"]))
 	at_first = reserve
 	_find()
 	_check = _ours
+	if game.wire:                              # the same luck on every computer
+		seed(int(Net.battle_cfg.get("epoch", 0)) * 977 + int(info.get("n", 1)))
 	for d in _some_places(5, 22.0):
 		game.shots.add_drum(d)
+	if game.wire:
+		randomize()
 	for c in [_ours] + ([] if flags.is_empty() else flags.map(func(f): return f["pos"])):
 		_ammo_box(_by(c, Vector3(2.6, 0, 1.8)))
 
 
 ## Somewhere in the middle of it all, not on a flag.
+func shared() -> Array:
+	return ["reserve", "points", "won", "state"]
+
+
+var state: Array = []              # with friends: whose every flag is, and how much of it [own, k]
+
+
+## A friend's computer: the flags as the host sees them, and how far you are with the one you stand on.
+func _follow(dt: float) -> void:
+	super(dt)
+	progress = -1.0
+	for i in mini(flags.size(), state.size()):
+		if not state[i] is Array or state[i].size() != 2:
+			continue
+		var f: Dictionary = flags[i]
+		f["k"] = clampf(float(state[i][1]), -1.0, 1.0)
+		if int(f["own"]) != int(state[i][0]):
+			f["own"] = clampi(int(state[i][0]), -1, 1)
+			_paint_flag(f)
+		_lift(f)
+		_standing_on(i)
+
+
 func _some_places(n: int, away: float) -> Array:
 	var out: Array = []
 	var list := _cands.filter(func(c): return flags.all(func(f): return (f["pos"] as Vector3).distance_to(c["pos"]) > 10.0) and _ours.distance_to(c["pos"]) > away)
@@ -286,6 +316,8 @@ func _gate() -> Vector3:
 	for c in _cands:
 		var p: Vector3 = c["pos"]
 		var d := p.distance_to(me)
+		for u in game.people():                # with friends: in nobody's back yard
+			d = minf(d, p.distance_to(u.global_position))
 		if d < 55.0 or d < 95.0 and game.cam.is_position_in_frustum(p + Vector3(0, 1, 0)) and _sees(p):
 			continue
 		var s := p.distance_to(_theirs) + maxf(0.0, d - 130.0) * 0.6
@@ -371,7 +403,9 @@ func _flags(dt: float) -> void:
 			_owner(i, 0)
 		held[0] += 1 if int(f["own"]) == 1 else 0
 		held[1] += 1 if int(f["own"]) == -1 else 0
-		(f["cloth"] as Node3D).position.y = lerpf(1.6, 5.6, absf(float(f["k"])) if int(f["own"]) != 0 or absf(float(f["k"])) > 0.02 else 1.0)
+		_lift(f)
+	if game.wire:
+		state = flags.map(func(f): return [f["own"], snappedf(f["k"], 0.01)])
 	var lead: int = held[0] - held[1]
 	if lead != 0:
 		_lead_t += dt * absi(lead)
@@ -384,22 +418,35 @@ func _flags(dt: float) -> void:
 	# the one you're standing on
 	progress = -1.0
 	for i in flags.size():
-		if _on(game.me, flags[i]["pos"]):
-			var k := float(flags[i]["k"])
-			progress = absf(k)
-			progress_text = "%s is ours" % LETTERS[i] if int(flags[i]["own"]) == 1 and k >= 1.0 else ("Taking %s" % LETTERS[i] if int(flags[i]["own"]) >= 0 else "Pulling down their flag at %s" % LETTERS[i])
+		_standing_on(i)
+
+
+func _lift(f: Dictionary) -> void:
+	(f["cloth"] as Node3D).position.y = lerpf(1.6, 5.6, absf(float(f["k"])) if int(f["own"]) != 0 or absf(float(f["k"])) > 0.02 else 1.0)
+
+
+func _standing_on(i: int) -> void:
+	if _on(game.me, flags[i]["pos"]):
+		var k := float(flags[i]["k"])
+		progress = absf(k)
+		progress_text = "%s is ours" % LETTERS[i] if int(flags[i]["own"]) == 1 and k >= 1.0 else ("Taking %s" % LETTERS[i] if int(flags[i]["own"]) >= 0 else "Pulling down their flag at %s" % LETTERS[i])
 
 
 func _on(u: Node, p: Vector3) -> bool:
 	return Vector2(u.global_position.x - p.x, u.global_position.z - p.z).length() < REACH and absf(u.global_position.y - p.y) < 4.0
 
 
+func _paint_flag(f: Dictionary) -> void:
+	var who := int(f["own"])
+	(f["mat"] as StandardMaterial3D).albedo_color = BLUE if who == 1 else (RED if who == -1 else Color(0.75, 0.75, 0.72))
+	(f["ring"] as StandardMaterial3D).albedo_color = Color(BLUE if who == 1 else (RED if who == -1 else Color(0.8, 0.8, 0.75)), 0.6)
+
+
 func _owner(i: int, who: int) -> void:
 	var f: Dictionary = flags[i]
 	var was := int(f["own"])
 	f["own"] = who
-	(f["mat"] as StandardMaterial3D).albedo_color = BLUE if who == 1 else (RED if who == -1 else Color(0.75, 0.75, 0.72))
-	(f["ring"] as StandardMaterial3D).albedo_color = Color(BLUE if who == 1 else (RED if who == -1 else Color(0.8, 0.8, 0.75)), 0.6)
+	_paint_flag(f)
 	var where := "%s, %s" % [LETTERS[i], f["name"]] if str(f["name"]) != "" else str(LETTERS[i])
 	if who == 1:
 		_check = _by(f["pos"], Vector3(2, 0, 2))
@@ -437,6 +484,9 @@ func goodbye() -> String:
 func _finish() -> void:
 	if done:
 		return
+	if game.wire:                              # (who has won comes first)
+		game.wire.tell_news()
+		game.wire.finish()
 	done = true
 	game.playing = false
 	title = ""

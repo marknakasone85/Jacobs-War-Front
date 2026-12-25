@@ -70,6 +70,8 @@ func _physics_process(dt: float) -> void:
 		return
 	if not alive:
 		return
+	if not on_ground and game.wire and game.wire.steer(self, dt):          # Wi-Fi, a friend's computer: the host flies it
+		return
 	suppressed = 0.0
 	fired_t = maxf(0.0, fired_t - dt)
 	if on_ground:
@@ -103,7 +105,14 @@ func _physics_process(dt: float) -> void:
 	rotation.x = lerp_angle(rotation.x, clampf(-ahead * 0.018, -0.3, 0.2), dt * 2.0)
 	rotation.z = lerp_angle(rotation.z, clampf(turn * 0.5, -0.4, 0.4), dt * 2.0)
 	_shoot(dt)
+	_looks(dt)
+
+
+## The rotor, and smoke when it's badly hit.
+func _looks(dt: float) -> void:
 	Models.animate_vehicle(model, {"rotor": 1.0, "speed": speed}, dt)
+	if copy:
+		_vel = velocity
 	if hp < max_hp * 0.5 and game.fx:
 		_smoke -= dt
 		if _smoke <= 0.0:
@@ -156,7 +165,7 @@ func _shoot(dt: float) -> void:
 			var q := p + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
 			q.y = game.level.ground_at(q.x, q.z) if game.level.floor_of(p) < 0 else p.y
 			game.mission.strikes.append({"pos": q, "r": 5.0, "t": 2.4 + i * 0.4, "all": 2.4 + i * 0.4})
-		game.bank.play("big/rocket_close", global_position, -2.0)
+		game.sound("big/rocket_close", global_position, -2.0)
 
 
 func _blow_up(how: String) -> void:
@@ -164,16 +173,18 @@ func _blow_up(how: String) -> void:
 		super._blow_up(how)
 		return
 	alive = false
+	last_how = how
+	last_push = _vel
 	_mode = "fall"
 	collision_layer = 0
-	_spin = 2.5 if randf() < 0.5 else -2.5
+	_spin = 2.5 if uid % 2 == 0 else -2.5
 	game.on_dead(self, how)
 	game.fighters.erase(self)
 	if game.fx:
 		game.fx.explosion(global_position + Vector3(0, 2.0, 0), Vector3.UP, 4.0, "vehicle")
 	game.bank.play("boom/cannon", global_position, 3.0)
-	if game.me and last_shooter == game.me.uid:
-		game.hud.note("Helicopter shot down!")
+	if not copy:
+		game.note_for(last_shooter, "Helicopter shot down!")
 
 
 func _fall(dt: float) -> void:
@@ -193,11 +204,16 @@ func _fall(dt: float) -> void:
 	var floor_: float = game.level.ground_at(global_position.x, global_position.z)
 	if global_position.y <= floor_ + 0.3:
 		global_position.y = floor_
-		rotation.x = 0.0
-		rotation.z = 0.22
-		_mode = "down"
-		game.hulls.append(self)
-		super._blow_up("fall")
+		_touch_down()
+
+
+## What's left of it lies here now. (Wi-Fi: a friend's computer lets it fall by itself, and the host says where it came down.)
+func _touch_down() -> void:
+	rotation.x = 0.0
+	rotation.z = 0.22
+	_mode = "down"
+	game.hulls.append(self)
+	super._blow_up("fall")
 
 
 func _process(dt: float) -> void:

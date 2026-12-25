@@ -65,7 +65,19 @@ func mark_near(p: Vector3, r: float) -> int:
 			f.global_position = m["pos"]
 			f.rotation.y = randf() * TAU
 			m["flag"] = f
+	if n > 0 and game.wire:
+		game.wire.did("mines", "mark_near", [p, r])
 	return n
+
+
+## Wi-Fi, a friend's computer: this one has gone off (the bang comes by itself).
+func gone(p: Vector3) -> void:
+	for m in list.duplicate():
+		if (m["pos"] as Vector3).distance_to(p) < 0.2:
+			list.erase(m)
+			(m["node"] as Node).queue_free()
+			if m["flag"]:
+				(m["flag"] as Node).queue_free()
 
 
 ## Is there one your people know about within a step of here? (brains ask before they walk)
@@ -83,10 +95,14 @@ func on_blast(p: Vector3, r: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if game.wire and not game.wire.host:
+		return
 	for m in list.duplicate():
 		if float(m["t"]) >= 0.0:
 			m["t"] = float(m["t"]) - dt
 			if float(m["t"]) <= 0.0:
+				if game.wire:
+					game.wire.did("mines", "gone", [m["pos"]])
 				list.erase(m)
 				(m["node"] as Node).queue_free()
 				if m["flag"]:
@@ -95,10 +111,9 @@ func _physics_process(dt: float) -> void:
 			continue
 		for u in game.fighters:
 			if u.active() and u.is_physics_processing() and absf(u.global_position.y - (m["pos"] as Vector3).y) < 0.7 and Vector2(u.global_position.x - m["pos"].x, u.global_position.z - m["pos"].z).length() < 0.42:
-				if u.team == 0 or (u != game.me and m["known"]):
+				if u.team == 0 or (not u.is_player and m["known"]):
 					continue                       # they know where their own are, and your squad walks round the ones with a flag
 				m["t"] = 0.55
-				game.bank.play("hit/metal", m["pos"], 4.0, 1.8)
-				if u == game.me:
-					game.hud.note("CLICK!")
+				game.sound("hit/metal", m["pos"], 4.0, 1.8)
+				game.note_for(u.uid, "CLICK!")
 				break

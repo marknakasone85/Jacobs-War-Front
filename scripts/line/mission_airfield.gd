@@ -17,6 +17,10 @@ var _rat_v := 0.0
 var _found := 0
 
 
+func shows() -> Array:
+	return ["_truck_waits"]
+
+
 func _set_up() -> void:
 	_check = _spot("camp")
 	for d in level.spots.get("drums", []):
@@ -34,7 +38,8 @@ func _set_up() -> void:
 		game.add_child(h)
 		h.setup(game, game.next_uid(), PackedVector3Array([p, p]))
 		h.global_position = p
-		h.rotation.y = randf_range(-0.4, 0.4) + PI
+		h.rotation.y = 0.4 * sin(i * 2.4 + 0.7) + PI          # (not by chance: every computer builds them)
+		thing("heli%d" % i, h)
 		_parked.append({"id": "heli%d" % i, "node": h, "pos": p, "up": true})
 		game.blocks.append([h, 1.6, 4.6])
 		i += 1
@@ -154,8 +159,9 @@ func _run(dt: float, me: Vector3) -> void:
 		3:
 			var up := _flying.filter(func(h): return is_instance_valid(h) and h.alive)
 			tasks = [["Shoot down the helicopters", up.is_empty(), "%d still flying; the anti-air guns are marked" % up.size()]]
-			aim = _nearest_mount(me) if game.mounted == null else (up[0].global_position if not up.is_empty() else Vector3.INF)
-			aim_name = "Anti-air gun" if game.mounted == null else "Helicopter"
+			var manned: bool = game.mounts.any(func(m): return m.who != null)
+			aim = _nearest_mount(me) if not manned else (up[0].global_position if not up.is_empty() else Vector3.INF)
+			aim_name = "Anti-air gun" if not manned else "Helicopter"
 			if up.is_empty() and _left() <= 3:
 				_begin(4)
 		4:
@@ -262,10 +268,8 @@ func _blast(p: Vector3, r: float, who: Node) -> void:
 		if t["up"] and p.distance_to(t["pos"]) < r * 0.8 + 2.5:
 			t["up"] = false
 			job_gone(t["id"])
-			if level.has_method("wreck"):
-				level.wreck("tank", int(str(t["id"]).substr(4)))
-			if game.fx:
-				game.fx.wreck_fire((t["pos"] as Vector3) + Vector3(0, 1.0, 0), 3.0, 3600.0)
+			act("wreck", ["tank", int(str(t["id"]).substr(4))])
+			fire((t["pos"] as Vector3) + Vector3(0, 1.0, 0), 3.0, 3600.0)
 			for i in 4:                       # a fuel tank doesn't go quietly
 				_later.append([0.2 + i * 0.35, (t["pos"] as Vector3) + Vector3(randf_range(-3, 3), 1.5 + i, randf_range(-3, 3))])
 
@@ -309,16 +313,22 @@ func _used(u: Dictionary) -> void:
 	aim_name = "Truck"
 	_check = _near(_spot("hold"))
 	_come(7, _wave_from("runway"), _spot("hold"), ["e_storm", "e_rifle"])
-	_truck_out = (load(TruckModel) as GDScript).build()
-	game.add_child(_truck_out)
-	_truck_out.global_position = _spot("exit") + Vector3(3.4, 0, 0)
+	all_do("_truck_waits")
+
+
+## Your way out, at the east gate.
+func _truck_waits() -> void:
+	if _truck_out == null:
+		_truck_out = (load(TruckModel) as GDScript).build()
+		game.add_child(_truck_out)
+		_truck_out.global_position = _spot("exit") + Vector3(3.4, 0, 0)
 
 
 func _tower_step(me: Vector3) -> void:
 	if _phase == 0:
 		if level.place_name(me) == "Control Tower" and not tasks[0][1]:
 			tasks[0][1] = true
-		if game.use_t > 1.0:
+		if game.held("safe") > 1.0:
 			_phase = 1
 			_come(7, _wave_from("barracks"), _spot("safe"), ["e_storm", "e_rifle", "e_storm", "e_armor"])
 			say("heavy", "Boots on the stairs! A lot of boots!", "e4", Vector3.INF, 1.0)

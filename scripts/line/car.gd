@@ -22,6 +22,8 @@ var peer := 0
 var copy := false                 # Wi-Fi, on a friend's computer: the host drives it (wire.gd)
 var asleep := false
 var last_how := ""
+var last_push := Vector3.ZERO     # how fast it was when it was hit for the last time (a helicopter falls on from there)
+var last_blown := false
 var brain = null
 var hp := 600.0
 var max_hp := 600.0
@@ -318,6 +320,8 @@ func _emptied() -> void:
 func _blow_up(how: String) -> void:
 	alive = false
 	last_how = how
+	if game.wire and has_meta("thing"):          # one that every computer has made by itself (mission_base.gd thing())
+		game.wire.did("mission", "thing_does", [str(get_meta("thing")), "_blow_up", [how]])
 	speed = 0.0
 	_burn_out()
 	if _engine:

@@ -231,16 +231,15 @@ func _blast(p: Vector3, r: float, who: Node) -> void:
 			m["up"] = false
 			job_gone(m["id"])
 			if level.has_method("fell"):
-				level.fell(m["id"])            # the mast comes down
+				act("fell", [m["id"]])            # the mast comes down
 			game.hud.banner("An aerial is gone!", "One more to go." if _masts.any(func(o): return o["up"]) else "The drones have nobody to listen to.")
 	for k in _racks:
 		if k["up"] and p.distance_to((k["pos"] as Vector3) + Vector3(0, 1, 0)) < r * 0.75 + 1.8:
 			k["up"] = false
 			job_gone(k["id"])
 			if level.has_method("fell"):
-				level.fell(k["id"])
-			if game.fx:
-				game.fx.wreck_fire((k["pos"] as Vector3) + Vector3(0, 0.8, 0), 1.4, 3600.0)
+				act("fell", [k["id"]])
+			fire((k["pos"] as Vector3) + Vector3(0, 0.8, 0), 1.4, 3600.0)
 			for i in 3:
 				_later.append([0.3 + i * randf_range(0.2, 0.5), (k["pos"] as Vector3) + Vector3(randf_range(-2.5, 2.5), 1.4, randf_range(-2.5, 2.5))])
 
@@ -292,7 +291,7 @@ func _camel_step(me: Vector3) -> void:
 
 
 func _animal_key() -> void:
-	if step != 6 or animal == null or animal_state != "waiting" or game.me.global_position.distance_to(animal.global_position) > 12.0:
+	if step != 6 or animal == null or animal_state != "waiting" or by().global_position.distance_to(animal.global_position) > 12.0:
 		if step == 6 and animal_state == "waiting":
 			game.hud.note("Get closer to Duchess")
 		return
@@ -312,11 +311,10 @@ func _b_key() -> bool:
 
 func _open_door(loud: bool) -> void:
 	_door_shut = false
-	if level.has_method("open_gate"):
-		level.open_gate("hangar")
+	act("open_gate", ["hangar"])
 	if loud:
 		var p := _spot("hangar_door")
-		game.shots.explode(p + Vector3(0, 1.5, 0), 220.0, 8.0, game.me, 1, true)
+		game.shots.explode(p + Vector3(0, 1.5, 0), 220.0, 8.0, by(), 1, true)
 		_later.append([0.25, p + Vector3(2.5, 2.5, 0)])
 		_later.append([0.5, p + Vector3(-2.5, 2.0, 0)])
 
@@ -370,9 +368,7 @@ func _used(u: Dictionary) -> void:
 		"safe":
 			game.uses.erase(u)
 			game.bank.play("door/metal_open", _spot("safe"), 4.0)
-			_falconer = (load("res://scripts/line/captive.gd") as GDScript).new()
-			game.add_child(_falconer)
-			_falconer.setup(game, "falconer", _by(_spot("safe"), Vector3(1.6, 0, 1.0)))
+			_falconer = captive("falconer", _by(_spot("safe"), Vector3(1.6, 0, 1.0)))
 			game.hud.banner("You have the Falconer!", "He was hiding behind his own safe.")
 			say("medic", "Every drone, the same factory. No name, no address. Just the circle with the line.", "g2")
 			say("hq", "Somebody builds for all of them. We're getting closer.", "g3")

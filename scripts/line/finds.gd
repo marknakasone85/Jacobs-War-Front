@@ -81,6 +81,9 @@ func add(kind: String, p: Vector3, id := 0) -> void:
 	add_child(n)
 	n.global_position = p
 	n.rotation.y = randf() * TAU
+	if id == 0 and game.wire and not game.wire.host:          # (a friend's computer hears from the host what lies where)
+		n.queue_free()
+		return
 	if id == 0:
 		id = _next_id
 		_next_id += 1
@@ -242,6 +245,10 @@ func fits(kind: String) -> bool:
 			return me.grenades < int(me.kit.get("grenades", 0)) + 2
 		"armor":
 			return me.armor <= me.max_armor - 5.0
+		"banana":
+			return is_instance_valid(game.mission.get("troop")) and game.mission.troop.bananas < game.mission.troop.MOST
+		"leaf":
+			return is_instance_valid(game.mission.get("flash")) and game.mission.flash.leaves < game.mission.flash.MOST
 	return true
 
 

@@ -20,6 +20,7 @@ const LAST := 3.4                       # when the east gate begins to lean
 var place: Node3D
 var g
 var game: Node = null
+var _only_seen := false
 var down := false                       # it has fallen (or is falling)
 var _t := 0.0
 var _pieces: Array = []                 # {node, kind, i, at, t0, off, vel, rot, spin, rest, lie, wet, gone}
@@ -102,7 +103,9 @@ func fall() -> void:
 	_t = 0.0
 	var up := get_parent().get_parent()
 	game = up if up != null and "hulls" in up and "me" in up else null
-	_everybody_off()
+	_only_seen = game != null and game.wire != null and not game.wire.host          # Wi-Fi, a friend's computer: who stands where, and what blows up, the host says
+	if not _only_seen:
+		_everybody_off()
 	var ln: float = (float(place.plan["span"]["x1"]) - float(place.plan["span"]["x0"])) / Span.N
 	for e: Dictionary in _pieces:
 		var i: int = e["i"]
@@ -297,7 +300,7 @@ func _ride(o: Dictionary) -> void:
 	(h as Node3D).global_transform = xf
 	if e["wet"] and not o["sunk"]:
 		o["sunk"] = true
-		if h.get("alive") == true:
+		if h.get("alive") == true and not _only_seen:
 			h.hp = 1.0
 			h.take_hit(1.0e9, h.global_position + Vector3.UP, game.me.uid if game.me else 0, h.global_position + Vector3.UP, "blast")
 			h.global_transform = xf

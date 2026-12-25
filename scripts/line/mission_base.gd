@@ -16,6 +16,10 @@ extends Node
 ##   fire(pos, size, secs)         a fire burns there, for everybody
 ##   mover("train", node)          a thing you move about yourself: the same node on the others' computers follows it
 ##   user                          who pressed E, F or B just now (in _used, _animal_key, _b_key); by() = that person, or you
+##   all_do("_burnt", [2])         a function of the mission runs here and on every computer (how something looks: no soldiers, no steps);
+##                                 its name must be in shows()
+##   thing("heli0", node)          a node that every computer has made by itself (in _set_up); thing_does("heli0", "wreck", []) for all of them
+##   game.wire.cast("troop", obj)  a whole troop with a life of its own (wire.gd)
 ##   _seen(n)                      on a friend's computer: step n has begun (only for how things look)
 
 const Arms := preload("res://scripts/line/arms.gd")
@@ -105,6 +109,8 @@ func setup(g: Node) -> void:
 	if g.wire and not g.wire.host:          # a friend's computer: everything else comes from the host
 		game.playing = false
 		return
+	if g.wire:
+		g.wire.live = true                  # from here on, what changes is told
 	_make_us()
 	lead = g.me
 	var from := int(Settings.arg("line-step", "0")) if game.wire == null or game.wire.evening == 1 else 0          # (a test's flag: not for the next level, too)
@@ -128,6 +134,67 @@ func _seen(_n: int) -> void:
 	pass
 
 
+## Functions of this level that all_do() may run on the others' computers.
+func shows() -> Array:
+	return []
+
+
+func all_do(what: String, args := [], keep := true) -> void:
+	tell_all(what, args, keep)
+	callv(what, args)
+
+
+## The same, only on the others' computers. keep = false: whoever comes in later doesn't need it (something you watch, not something that stays).
+func tell_all(what: String, args := [], keep := false) -> void:
+	if game.wire:
+		game.wire.did("mission", what, args, keep)
+
+
+## With friends the bomb packs of all of you count, and one press sets them all off.
+func our_packs() -> Array:
+	var out := []
+	for u in game.people():
+		out.append_array(game.shots.packs_of(u))
+	return out
+
+
+func set_off_all() -> void:
+	for u in game.people():
+		game.shots.set_off(u)
+
+
+## Whoever of you is nearest to something.
+func nearest_of_us(p: Vector3) -> Node:
+	var best: Node = game.me
+	for u in game.people():
+		if u.global_position.distance_to(p) < best.global_position.distance_to(p):
+			best = u
+	return best
+
+
+## An enemy with a head on his shoulders (on a friend's computer they have no brain: that's on the host's).
+static func is_man(u: Node) -> bool:
+	return u.brain != null or u.copy and "guns" in u
+
+
+## Things that every computer has made by itself, by name.
+var things := {}
+
+func thing(nm: String, n: Node) -> void:
+	things[nm] = n
+	n.set_meta("thing", nm)
+
+
+const THINGS_DO := ["_blow_up", "wreck", "fell", "show", "hide"]
+
+func thing_does(nm: String, what: String, args: Array) -> void:
+	if game.wire:
+		game.wire.did("mission", "thing_does", [nm, what, args])
+	var n = things.get(nm)
+	if is_instance_valid(n) and what in THINGS_DO and n.has_method(what):
+		n.callv(what, args)
+
+
 ## Something of the place moves, opens or breaks, on every computer. What the place can't do is left out.
 func act(what: String, args := []) -> Variant:
 	if not level.has_method(what):
@@ -149,6 +216,11 @@ func fire(p: Vector3, size: float, secs: float) -> void:
 func mover(nm: String, n: Node3D) -> void:
 	if game.wire:
 		game.wire.mover(nm, n)
+
+
+## Which way somebody looks (you, a friend).
+func yaw_of(u: Node) -> float:
+	return game._yaw if u == game.me else float(u.ctl["yaw"])
 
 
 ## Whoever pressed the key, or you.
@@ -179,7 +251,8 @@ func _follow(dt: float) -> void:
 		if float(s["t"]) <= 0.0:
 			strikes.erase(s)
 	_ghosts()
-	if is_instance_valid(animal):
+	_slide(dt)
+	if is_instance_valid(animal) and game.wire.moves("animal"):
 		var sp: float = game.wire.show_mover("animal", animal)
 		_show_animal(sp, dt)
 
@@ -267,7 +340,7 @@ func ride_in(cars: Array, secs: float, land: Callable) -> void:
 
 ## True while the mission moves the camera.
 func camera(dt: float) -> bool:
-	if step != 0 or done or _cars.is_empty():
+	if step != 0 or done or _cars.is_empty() or _riders.is_empty():
 		return false
 	_ride_t += dt
 	var k := clampf(_ride_t / _ride_secs, 0.0, 1.0)
@@ -299,7 +372,7 @@ func camera(dt: float) -> bool:
 		u.ctl["yaw"] = nd.rotation.y
 		u.crouch = 1.0
 		u._animate(dt)
-	var mine: Array = _riders[game.me]
+	var mine: Array = _riders.get(game.me, _riders.values()[0])
 	var car: Node3D = _cars[int(mine[0])]["node"]
 	if _ride_t < 0.1:
 		game._yaw = car.rotation.y
@@ -343,7 +416,10 @@ func put_us(p: Vector3, yaw := 0.0) -> void:
 	game.off_mount()
 	var i := 0
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
-	for u in [game.me] + game.squad():
+	var us: Array = [game.me] + game.squad()
+	if game.wire:                    # on the way in every computer does this by itself: the same place for the same soldier
+		us.sort_custom(func(a, b): return a.uid < b.uid)
+	for u in us:
 		var q := p + right * ((i % 3) - 1) * 1.4 + Vector3(sin(yaw), 0, cos(yaw)) * float(i / 3) * 1.5
 		u.global_position = (level.near(q) if level.has_method("near") else q) + Vector3(0, 0.15, 0)
 		u.velocity = Vector3.ZERO
@@ -357,9 +433,16 @@ func put_us(p: Vector3, yaw := 0.0) -> void:
 # ---------------------------------------------------------------- riding and shooting
 ## A helicopter, boat or car to ride on (carrier.gd).
 func carrier(kind: String, p: Vector3, yaw := 0.0) -> Node3D:
+	if game.wire:
+		game.wire.did("mission", "carrier", [kind, p, yaw])
 	var c: Node3D = (load("res://scripts/line/carrier.gd") as GDScript).new()
 	c.setup(game, kind, p, yaw)
+	carriers.append(c)
+	mover("ride%d" % carriers.size(), c)
 	return c
+
+
+var carriers: Array = []          # everything there is to ride on, in the order it came
 
 
 ## Everybody gets on: you first, the others wherever they are.
@@ -389,6 +472,21 @@ func offer_ride(c: Node3D, p: Vector3, text: String, mark: String, then: Callabl
 	game.uses.append({"id": "board", "pos": p + Vector3(0, 0.8, 0), "r": 4.0, "text": "Hold E: " + text, "secs": 0.5, "mark": mark, "job": "hold E there", "carrier": c, "then": then})
 
 
+## Somebody you've caught: hands tied, he walks behind you. (captive.gd)
+func captive(who: String, p: Vector3, wait := 0.0) -> Node3D:
+	if game.wire:
+		game.wire.did("mission", "captive", [who, p, wait])
+	var c: Node3D = (load("res://scripts/line/captive.gd") as GDScript).new()
+	game.add_child(c)
+	c.setup(game, who, p)
+	c.wait_t = wait
+	if "_" + who in self:            # (_marshal, _colonel...: the goodbye asks for them)
+		set("_" + who, c)
+	if game.wire:
+		game.wire.cast("captive_" + who, c)
+	return c
+
+
 # ---------------------------------------------------------------- a wire to slide down
 ## E at the top, and down you go, hanging from it. Your squad comes after you, one by one.
 func add_wire(a: Vector3, b: Vector3, text := "slide down the wire") -> void:
@@ -411,6 +509,15 @@ func add_wire(a: Vector3, b: Vector3, text := "slide down the wire") -> void:
 
 func _slide(dt: float) -> void:
 	for s in _sliders.duplicate():
+		if s.get("away", false):          # a friend slides on their own computer; here we only know for how long
+			s["wait"] = float(s["wait"]) - dt
+			if float(s["wait"]) > 0.0:
+				continue
+			s["v"] = minf(13.0, float(s["v"]) + 9.0 * dt)
+			s["s"] = float(s["s"]) + float(s["v"]) * dt
+			if float(s["s"]) >= (s["a"] as Vector3).distance_to(s["b"]) or not is_instance_valid(s["who"]):
+				_sliders.erase(s)
+			continue
 		s["wait"] = float(s["wait"]) - dt
 		if float(s["wait"]) > 0.0:
 			continue
@@ -441,16 +548,33 @@ func _slide(dt: float) -> void:
 
 
 func _slide_down(u: Dictionary) -> void:
-	if _sliders.any(func(s): return s["who"] == game.me):          # you're on it already (somebody keeps holding E)
+	var first: Node = by()
+	if _sliders.any(func(s): return s["who"] == first):          # you're on it already (somebody keeps holding E)
 		return
-	game.off_mount()
-	var wait := 0.0
-	for w in [game.me] + game.squad():
+	if first == game.me:
+		game.off_mount()
+	else:
+		send_down(first, u["a"], u["b"], 0.0)
+	var wait := 0.0 if first == game.me else 1.1
+	for w in [first] + game.squad():
 		if _sliders.any(func(s): return s["who"] == w):
 			continue
-		if w == game.me or w.active() and w.brain and w.brain.order == Vector3.INF and w.global_position.distance_to(game.me.global_position) < 60.0:
+		if w == game.me and w == first or w.active() and w.brain and w.brain.order == Vector3.INF and w.global_position.distance_to(first.global_position) < 60.0:
 			_sliders.append({"who": w, "a": u["a"], "b": u["b"], "s": 0.0, "v": 3.0, "wait": wait})
 			wait += 1.1
+
+
+## Down a rope or a wire from a to b, after `wait` seconds. A friend does it on their own computer.
+func send_down(u: Node, a: Vector3, b: Vector3, wait: float, v := 3.0) -> void:
+	if u.is_player and u != game.me:
+		game.wire.put(u)
+		game.wire.tell_to(u.peer, "slide", [a, b, wait])
+	_sliders.append({"who": u, "a": a, "b": b, "s": 0.0, "v": v, "wait": wait, "away": u.is_player and u != game.me})
+
+
+## Any of you on the wire now?
+func anybody_slides() -> bool:
+	return game.people().any(func(u): return sliding(u))
 
 
 ## On the wire now?
@@ -865,6 +989,7 @@ func _flush(dt: float, n: int) -> void:
 func _begin(n: int) -> void:
 	if game.wire and not game.wire.host:          # a friend's computer: the host says what there is to do
 		step = maxi(n, game.wire.step)
+		_t = 0.0
 		game.playing = true
 		_seen(step)
 		return
@@ -1176,9 +1301,9 @@ func on_animal_key(who: Node = null) -> void:
 ## B: the level's own charges first. Your own packs go off from game.gd.
 func blow_gate(who: Node = null) -> bool:
 	if game.wire and not game.wire.host:
-		if charges:
+		if charges or b_waits():
 			game.wire.ask("b", [])
-		return charges
+		return charges or b_waits()
 	user = who
 	_loud(true)
 	var did := _b_key()
@@ -1367,7 +1492,10 @@ func _on_use(u: Dictionary) -> void:
 		(u["then"] as Callable).call()
 		return
 	if str(u["id"]) == "mount":
-		game.take_mount(u["mount"])
+		if by() != game.me:
+			game.wire.lend(u["mount"], by())
+		else:
+			game.take_mount(u["mount"])
 		return
 	if str(u["id"]) == "wire":
 		_slide_down(u)

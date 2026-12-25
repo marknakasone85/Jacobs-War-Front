@@ -68,6 +68,19 @@ there: it shows what the host says. Your own soldier moves, looks and shoots at 
   `by()` = whoever pressed E, F or B, and `lead` (the `me` of `_run`) = whoever is nearest to `aim`.
 * `_set_up()` and `_ride()` run on every computer: they may only build and place things, nothing by chance that matters.
 * Words that differ between REALISTIC and FAMILY: `game.both(real, family)` where a mission says them (every computer shows its own).
+* **What a level needs for friends** (all of it does nothing on your own):
+  * `act("fell", ["tower"])` instead of `level.fell("tower")`: the place changes on every computer, also for whoever comes in later.
+  * `all_do("_burnt", [3])` for a function of the mission that changes how something looks, its name in `shows()`. A third argument
+    `false` = only to watch (a film, a cloud of dust): not repeated for whoever comes in later. `tell_all()` = only the others.
+  * `shared()`: variables the others need for `f_hint()`, `f_line()`, `film()` or `camera()` (also `"troop.bananas"`). `_phase` is
+    always shared, and `_t` starts again with every phase.
+  * `fire()`, `captive()`, `carrier()`, `offer_ride()`, `put_us()`, `send_down()` (rope or wire), `thing("heli0", node)` for a machine that
+    `_set_up` makes: they look after the others by themselves. In `_set_up()` and `_ride()` nothing by chance: they run everywhere.
+  * In `_animal_key()` and `_used()`: `by()` is who pressed, `game.eyes_of(by())` where he looks. `our_packs()`, `set_off_all()`,
+    `nearest_of_us(p)`, `game.held("safe")`, `game.note_for(uid, text)`, `game.sound(key, p)` (heard everywhere, outside the mission's talk).
+  * Animals or a creature with a life of its own: `game.wire.cast(name, object)`; the object has `cast()` (each node and what its
+    model does) and `play(i, doing, dt, speed)` for the others' computers, and stops its own brain there (`game.wire and not game.wire.host`).
+  * Then the level goes into `TOGETHER` in `levels.gd`, when `scripts/dev/wire_check.sh level7` has passed.
 * A new message: a row in `TELLS` or `ASKS` (wire.gd) with its types, and `NET_VERSION` (game_data.gd) goes up.
 * Tests: `scripts/dev/wire_check.sh` (all) or `scripts/dev/wire_check.sh late rough`. By hand: `--wifi-host --people=2`,
   `--wifi-find`, `--wifi-join=127.0.0.1`, always with `--port=` and `--disc-port=` of your own, `--bad-wifi=90,5,14,2.5`,

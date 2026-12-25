@@ -442,7 +442,9 @@ static func _clean_cfg(cfg) -> Dictionary:
 	if mode == "line":          # Hold the Line: a level of the campaign and how hard it is
 		var n := clampi(int(cfg.get("level", 1)) if typeof(cfg.get("level", 1)) in [TYPE_INT, TYPE_FLOAT] else 1, 1, Levels.ROWS.size())
 		var hard := str(cfg.get("difficulty", "easy"))
-		return {"mode": "line", "level": n if Levels.with_friends(n, cfg.get("test", false) == true) else 1, "difficulty": hard if hard in ["easy", "normal", "hard"] else "easy", "test": cfg.get("test", false) == true,
+		var fight := str(cfg.get("fight", "story"))
+		var army := str(cfg.get("army", "rifles"))
+		return {"mode": "line", "fight": fight if fight in ["story", "force", "flags"] else "story", "army": army if army in ["rifles", "storm", "iron", "all"] else "rifles", "level": n if Levels.with_friends(n, cfg.get("test", false) == true) else 1, "difficulty": hard if hard in ["easy", "normal", "hard"] else "easy", "test": cfg.get("test", false) == true,
 			"epoch": clampi(int(cfg.get("epoch", 0)) if typeof(cfg.get("epoch", 0)) in [TYPE_INT, TYPE_FLOAT] else 0, 0, 255)}
 	if not mode in ["wifi", "quick", "campaign", "monster"]:
 		return {}
@@ -559,6 +561,8 @@ func _line_ask(epoch: int, what: String, args: Array) -> void:
 var ticks := {}
 @rpc("any_peer", "call_remote", "unreliable", 6)
 func _line_tick(t: float) -> void:
+	if not Settings.has_arg("lockstep") or not is_finite(t):
+		return
 	var p := multiplayer.get_remote_sender_id()
 	if not ticks.has(p):
 		ticks[p] = [now - t, t]          # [how far our clocks are apart, how far they are]

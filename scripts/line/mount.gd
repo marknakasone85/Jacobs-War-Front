@@ -13,7 +13,8 @@ var up := 0.7
 var down := -0.35
 var heat := 0.0
 var hot := false                  # too hot: wait
-var who: Node = null              # you, while you use it
+var who: Node = null              # you (or a friend), while you use it
+var id := 0                       # the same number on every computer (Wi-Fi)
 var state := {}
 var _body: Node3D
 var _barrel: Node3D
@@ -38,6 +39,8 @@ func setup(g: Node, what: String, at: Vector3, look: float, how_far := 1.5) -> v
 	_yaw = home
 	_turn()
 	g.uses.append({"id": "mount", "pos": at + Vector3(sin(look), 0.9, cos(look)) * 0.9, "r": 1.9, "text": "Hold E: use the %s" % ("anti-air gun" if kind == "aa" else "heavy machine gun"), "secs": 0.3, "mount": self})
+	id = int(g.get_meta("mounts", 0)) + 1
+	g.set_meta("mounts", id)
 	g.mounts.append(self)
 
 
@@ -134,6 +137,16 @@ func take(u: Node) -> void:
 	u.velocity = Vector3.ZERO
 	game._yaw = _yaw
 	game._pitch = _pitch
+
+
+## A friend's hands turn it (wire.gd).
+func follow() -> void:
+	if not is_instance_valid(who) or not who.active():
+		who = null
+		return
+	_yaw = home + clampf(angle_difference(home, float(who.ctl["yaw"])), -arc, arc)
+	_pitch = clampf(float(who.ctl["pitch"]), down, up)
+	_turn()
 
 
 func leave() -> void:

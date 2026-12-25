@@ -51,19 +51,42 @@ func found_leaves() -> bool:
 
 
 # ---------------------------------------------------------------- what you look at
-func look() -> Dictionary:
+## Who sent him last (with friends that isn't always you).
+var _for: Node = null
+
+func whose() -> Node:
+	return _for if is_instance_valid(_for) else game.me
+
+
+## With friends (wire.gd): he lives on the host's computer, the others only see him.
+func cast() -> Array:
+	return [[node, st]]
+
+
+var _was_there := true
+
+func play(_i: int, doing: Dictionary, dt: float, _sp: float) -> void:
+	_turn_stars(dt)
+	if node.visible != _was_there:
+		_was_there = node.visible
+		_leaves(node.global_position)
+	if node.visible:
+		Animals.animate(node, doing, dt)
+
+
+func look(by: Node = null) -> Dictionary:
 	if job != "idle":
 		return {}
-	if game.clock - _look_t < 0.12:
+	if game.clock - _look_t < 0.12 and (by == null or by == game.me):
 		return _seen
 	_look_t = game.clock
 	_seen = {}
-	var eye: Vector3 = game.cam.global_position
-	var ahead: Vector3 = -game.cam.global_basis.z
+	var eye: Vector3 = game.eyes_of(by)[0]
+	var ahead: Vector3 = game.eyes_of(by)[1]
 	var best := 0.0
 	var all := []
 	for u in game.foes():
-		if u.brain and not u.kit_id in ["e_car", "e_truck", "e_heli"]:
+		if (u.brain or u.copy and "guns" in u) and not u.kit_id in ["e_car", "e_truck", "e_heli"]:
 			all.append({"kind": "soldier", "ref": u, "pos": u.global_position + Vector3(0, 1.1, 0), "wide": 0.9})
 	for grp in game.mission._targets:
 		for t in game.mission._targets[grp]:
@@ -102,15 +125,17 @@ func line() -> String:
 	return "F: Flash %s   leaves %d" % [{"idle": "is ready", "proud": "is very pleased"}.get(job, "is on it"), leaves]
 
 
-func order(what: Dictionary) -> String:
+func order(what: Dictionary, by: Node = null) -> String:
+	if job == "idle":
+		_for = by
 	if job != "idle":
 		return "Flash is on it. This is him hurrying."
 	if leaves <= 0:
 		return "Flash wants a leaf first. They hang on the trees."
 	leaves -= 1
-	game.bank.play("ape/munch" if game.bank.has("ape/munch") else "step/grass", node.global_position, 0.0, 1.3)
+	game.sound("ape/munch" if game.bank.has("ape/munch") else "step/grass", node.global_position, 0.0, 1.3)
 	if what.is_empty():
-		_spot = game.me.global_position - game.cam.global_basis.z * Vector3(1, 0, 1) * 26.0
+		_spot = whose().global_position + game.eyes_of(whose())[1] * Vector3(1, 0, 1) * 26.0
 		_go_to(Vector3(_spot.x, game.level.ground_at(_spot.x, _spot.z) + 7.0, _spot.z), "up")
 		return ""
 	if what["kind"] == "soldier":
@@ -118,7 +143,7 @@ func order(what: Dictionary) -> String:
 		_go_to(Vector3.INF, "tiptoe")
 	else:
 		_spot = what["ref"]["pos"]
-		var from: Vector3 = game.me.global_position - _spot
+		var from: Vector3 = whose().global_position - _spot
 		from.y = 0.0
 		_go_to(_near(_spot + from.normalized() * 2.0), "plant")
 	return ""
@@ -149,7 +174,7 @@ func _behind(u: Node, d: float) -> Vector3:
 
 
 func _physics_process(dt: float) -> void:
-	if game == null or game.me == null:
+	if game == null or game.me == null or game.wire and not game.wire.host:
 		return
 	_t += dt
 	_turn_stars(dt)
@@ -173,7 +198,7 @@ func _physics_process(dt: float) -> void:
 			_yaw = _to(_spot)
 			if _t > 1.8:
 				var n := node.global_position - node.global_basis.z * 0.59
-				game.shots.plant(game.me, Vector3(n.x, node.global_position.y + 0.05, n.z), Vector3.UP)
+				game.shots.plant(whose(), Vector3(n.x, node.global_position.y + 0.05, n.z), Vector3.UP)
 				game.hud.banner("Flash has put it there!", "Wait until he's gone. Then press B.")
 				_home()
 		"proud":
@@ -255,7 +280,7 @@ func _tiptoe(dt: float) -> void:
 		_t = 0.0
 		_hit = false
 		st["slap"] = int(st["slap"]) + 1
-		game.bank.play("sloth/up", node.global_position, 6.0)
+		game.sound("sloth/up", node.global_position, 6.0)
 		if game.near_camera(node.global_position, 60.0) and _said % 3 == 0:
 			game.calls.say(game.mission._who("medic"), ["Wait for it...", "Here it comes. Eventually.", "I can't look. I can't NOT look."][(_said / 3) % 3], 4, "flash_wait", 6.0)
 		_said += 1
@@ -282,11 +307,11 @@ func _slap(_dt: float) -> void:
 			_yaw = _to(_who.global_position)
 		if _t >= HIT:
 			_hit = true
-			game.bank.play("sloth/slap", node.global_position, 14.0)
+			game.sound("sloth/slap", node.global_position, 14.0)
 			game.shake(node.global_position, 5.0)
 			if is_instance_valid(_who) and _who.alive:
 				var side: Vector3 = node.global_basis.x * -1.0 - node.global_basis.z * 0.5
-				_who.fling(side.normalized() * 8.5 + Vector3(0, 5.0, 0), game.me.uid, "sloth")
+				_who.fling(side.normalized() * 8.5 + Vector3(0, 5.0, 0), whose().uid, "sloth")
 				_give_stars(_who)
 				slapped.emit(_who)
 			for u in game.foes():              # whoever saw that needs a moment
@@ -341,7 +366,7 @@ func _give_stars(u: Node) -> void:
 		n.add_child(m)
 	add_child(n)
 	_stars.append([u, n, 4.5])
-	game.bank.play("sloth/stars", u.global_position, 2.0)
+	game.sound("sloth/stars", u.global_position, 2.0)
 
 
 func _turn_stars(dt: float) -> void:

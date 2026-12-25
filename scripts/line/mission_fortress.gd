@@ -25,6 +25,34 @@ var _strikes := 0
 var _air: Array = []
 
 
+func shared() -> Array:
+	return ["troop.friends", "troop.bananas", "troop.wild_t", "troop.rest_t"]
+
+
+func shows() -> Array:
+	return ["_army", "_army_falls", "_army_runs", "_army_pace", "_shoot_film", "_bye_film", "_jets", "_watch", "_flash_stands", "_finale", "_finale_over", "_dust_at"]
+
+
+## With friends (wire.gd): the animals who came along walk on the host's computer.
+func cast() -> Array:
+	return _friends.map(func(f): return [f["node"], f["st"]])
+
+
+func play(i: int, doing: Dictionary, dt: float, sp: float) -> void:
+	doing["speed"] = sp
+	Animals.animate(_friends[i]["node"], doing, dt)
+
+
+## A friend's computer, every step.
+func _follow(dt: float) -> void:
+	super(dt)
+	_boss_look(dt)
+	if _bird == null and not carriers.is_empty():
+		_bird = carriers[-1]
+	for w in (level.get("weak") if level.get("weak") is Array else []):
+		w["later"] = step == 1 and _phase == 0
+
+
 func _set_up() -> void:
 	_check = _spot("beach")
 	for d in level.spots.get("drums", []):
@@ -55,6 +83,9 @@ func _set_up() -> void:
 		var look: Vector3 = _spot("beach") - (s as Vector3)          # they're looking at you when you turn round
 		n.rotation.y = atan2(-look.x, -look.z)
 		_friends.append({"node": n, "kind": kind, "name": q[1], "st": {"speed": 0.0}, "way": PackedVector3Array(), "i": 0, "v": 0.0})
+	if game.wire:
+		game.wire.cast("troop", troop)
+		game.wire.cast("friends", self)
 
 
 func _ride() -> void:
@@ -159,12 +190,12 @@ func _skipped(n: int) -> void:
 	if n >= 2:
 		for w in (level.get("weak") if level.get("weak") is Array else []):
 			if not bool(w["broken"]):
-				level.break_wall(str(w["id"]))
+				act("break_wall", [str(w["id"])])
 				w["broken"] = true
-	if n >= 3 and level.has_method("open_gate"):
-		level.open_gate("gate2")
-	if n >= 4 and level.has_method("open_gate"):
-		level.open_gate("gate3")
+	if n >= 3:
+		act("open_gate", ["gate2"])
+	if n >= 4:
+		act("open_gate", ["gate3"])
 	if n >= 5:
 		_catch(false)
 
@@ -238,13 +269,12 @@ func _second(me: Vector3) -> void:
 		if there and _t > 3.0 or _t > 45.0:
 			_phase = 2
 			_t = 0.0
-			if level.has_method("open_gate"):
-				level.open_gate("gate2")
+			act("open_gate", ["gate2"])
 			var p := _spot("gate2")
 			game.bank.play("break/metal", p, 10.0, 0.5)
 			game.bank.play("big/howitzer_short", p, -4.0, 0.7)
 			game.shake(p, 16.0)
-			troop._dust(p + Vector3(0, 1.5, 0), 30, 2.2, Color(0.62, 0.58, 0.5, 0.6))
+			all_do("_dust_at", [p + Vector3(0, 1.5, 0)], false)
 			game.hud.banner("The second gate is flat!", "Lotus didn't even slow down.")
 			_begin(3)
 
@@ -301,13 +331,9 @@ func _third(me: Vector3) -> void:
 			game.shake(_spot("gate3"), 9.0)
 		if _t > 3.6:
 			_phase = 2
-			if level.has_method("open_gate"):
-				level.open_gate("gate3")
+			act("open_gate", ["gate3"])
 			game.bank.play("door/metal_open", _spot("gate3"), 6.0, 0.7)
-			var n: Node3D = Animals.build("flash" if Animals.kinds().has("flash") else "sloth", 0)
-			game.add_child(n)
-			n.global_position = _by(_spot("gate3"), Vector3(1.5, 0, -3.0))
-			_friends.append({"node": n, "kind": "flash", "name": "flash", "st": {"speed": 0.0, "wave": true}, "way": PackedVector3Array(), "i": 0, "v": 0.0})
+			all_do("_flash_stands")
 			game.hud.banner("Flash opened the gate!", "The gatekeeper is seeing stars.")
 			say("engineer", "How long has he been in there?", "c3")
 			say("medic", "Since level seven, I think.", "c4")
@@ -315,6 +341,17 @@ func _third(me: Vector3) -> void:
 
 
 # ---- 4: Magnus Scorn
+func _flash_stands() -> void:
+	var n: Node3D = Animals.build("flash" if Animals.kinds().has("flash") else "sloth", 0)
+	game.add_child(n)
+	n.global_position = _by(_spot("gate3"), Vector3(1.5, 0, -3.0))
+	_friends.append({"node": n, "kind": "flash", "name": "flash", "st": {"speed": 0.0, "wave": true}, "way": PackedVector3Array(), "i": 0, "v": 0.0})
+
+
+func _dust_at(p: Vector3) -> void:
+	troop._dust(p, 30, 2.2, Color(0.62, 0.58, 0.5, 0.6))
+
+
 func _used(u: Dictionary) -> void:
 	if str(u["id"]) != "scorn":
 		return
@@ -323,8 +360,12 @@ func _used(u: Dictionary) -> void:
 	_begin(5)
 
 
-func _he_waits(dt: float, me: Vector3) -> void:
+## Magnus Scorn, before you catch him. Every computer has its own one: he turns to whoever is nearest.
+func _boss_look(dt: float) -> void:
 	if step != 4 or _scorn != null or not level.spots.get("scorn", null) is Vector3:
+		if is_instance_valid(_boss):
+			_boss.queue_free()
+			_boss = null
 		return
 	if _boss == null:
 		_boss = Men.build_soldier("assault", 0, "scorn_boss")
@@ -332,7 +373,21 @@ func _he_waits(dt: float, me: Vector3) -> void:
 		_boss.global_position = _spot("scorn")
 		var sea: Vector3 = _spot("beach") - _spot("scorn")
 		_boss.rotation.y = atan2(-sea.x, -sea.z)
+	var me: Vector3 = nearest_of_us(_boss.global_position).global_position
 	var d := _boss.global_position.distance_to(me)
+	if d < 40.0:
+		if d < 7.5:
+			var to := me - _boss.global_position
+			_boss.rotation.y = lerp_angle(_boss.rotation.y, atan2(-to.x, -to.z), minf(1.0, dt * 1.6))
+			_boss_st["look_at"] = _boss.to_local(me + Vector3(0, 1.6, 0))
+		Men.animate_soldier(_boss, _boss_st, dt)
+
+
+func _he_waits(dt: float, _me: Vector3) -> void:
+	_boss_look(dt)
+	if _boss == null:
+		return
+	var d := _boss.global_position.distance_to(nearest_of_us(_boss.global_position).global_position)
 	for u in game.uses:
 		if str(u["id"]) == "scorn":
 			aim = Vector3.INF if d < 8.0 else _spot("scorn")          # no marker in front of his face
@@ -340,27 +395,18 @@ func _he_waits(dt: float, me: Vector3) -> void:
 				u.erase("mark")
 			else:
 				u["mark"] = "Magnus Scorn"
-	if d < 40.0:
-		if d < 7.5:
-			var to := me - _boss.global_position
-			_boss.rotation.y = lerp_angle(_boss.rotation.y, atan2(-to.x, -to.z), minf(1.0, dt * 1.6))
-			_boss_st["look_at"] = _boss.to_local(me + Vector3(0, 1.6, 0))
-			if not _said.has("boss"):
-				_said["boss"] = true
-				game.calls.say("Scorn", "You're late. I expected you at midnight.", 5, "", 0.0, _boss.global_position)
-		Men.animate_soldier(_boss, _boss_st, dt)
+	if d < 7.5 and not _said.has("boss"):
+		_said["boss"] = true
+		game.calls.say("Scorn", "You're late. I expected you at midnight.", 5, "", 0.0, _boss.global_position)
 
 
 func _catch(loud: bool) -> void:
 	if is_instance_valid(_boss):
 		_boss.queue_free()
 		_boss = null
-	_scorn = (load("res://scripts/line/captive.gd") as GDScript).new()
-	game.add_child(_scorn)
-	_scorn.setup(game, "scorn", _by(_spot("scorn")))
+	_scorn = captive("scorn", _by(_spot("scorn")), 5.0 if loud else 0.0)          # there he stands, in zip ties
 	if not loud:
 		return
-	_scorn.wait_t = 5.0                        # there he stands, in zip ties
 	game.bank.play("reload/pistol", _spot("scorn"), 6.0, 0.7)
 	game.hud.banner("You have Magnus Scorn!", "Alive, and in zip ties. Now get him out of here.")
 	game.calls.say("Scorn", "You took five kings. Kings are cheap. I have an army.", 5, "", 0.0, _spot("scorn"))
@@ -395,18 +441,15 @@ func _last_stand(dt: float, me: Vector3) -> void:
 			if _left() <= 3 and _t > 10.0 or _t > 110.0:
 				_phase = 3
 				_t = 0.0
-				_horde = Horde.new()
-				game.add_child(_horde)
-				_horde.setup(game, level.spots.get("horde_ways", []), int(MANY[game.difficulty]))
+				all_do("_army", [randi() % 100000, 46.0 if (level.spots.get("film", []) as Array).size() >= 2 else 0.0, game.clock])
 				title = "Hold the line"
 				hint = ""
 				counter = ""
 				var f: Array = level.spots.get("film", [])
 				if f.size() >= 2:
-					_horde.ahead(46.0)              # they're pouring out already when you see them
-					_shoot_film([[4.6, f[0][0], f[0][1], f[0][2]], [4.0, f[1][0], f[1][1], f[1][2]]])
+					_all_film([[4.6, f[0][0], f[0][1], f[0][2]], [4.0, f[1][0], f[1][1], f[1][2]]])
 				else:
-					_shoot_film([[4.2, _cam_of(0), _horde_at(0), 50.0], [3.6, _cam_of(1), _horde_at(1), 46.0]])
+					_all_film([[4.2, _cam_of(0), _horde_at(0), 50.0], [3.6, _cam_of(1), _horde_at(1), 46.0]])
 				say("sniper", "The mountain. It's opening. There are... I can't count them.", "p3", _horde_at(0), 1.0)
 				say("medic", "That's not a wave. That's all of them.", "p4")
 				game.calls.say("Scorn", "I told you. An army.", 5, "", 0.0)
@@ -432,7 +475,7 @@ func _last_stand(dt: float, me: Vector3) -> void:
 				game.hud.banner("OVERRUN", "They're through on every side.")
 				game.calls.say(HQ, "All call signs... Home Plate is overr...", 5, "", 0.0)
 				game.bank.play_flat("weather/siren", -6.0, 0.7)
-				_horde.pace = 1.5                  # right up to the edge of the pad
+				all_do("_army_pace", [1.5])        # right up to the edge of the pad
 				_strikes = 0
 		4:                                     # static. A crackle. And then:
 			_shoot_at_horde()
@@ -454,7 +497,7 @@ func _last_stand(dt: float, me: Vector3) -> void:
 			var bye: Array = level.spots.get("bye", [])
 			if _t > 3.6 and bye.size() >= 2 and not _said.has("bye"):       # the last pictures: off into the sun, and the island behind them
 				_said["bye"] = true
-				_shoot_film([[4.6, bye[0][0], _bird, bye[0][2]], [6.0, bye[1][0], bye[1][1], bye[1][2]]])
+				all_do("_bye_film", [], false)
 			if _t > (14.0 if bye.size() >= 2 else 11.0):
 				_finish()
 
@@ -471,12 +514,23 @@ func _pad_state(dt: float, me: Vector3, what: String) -> void:
 
 ## Your bullets count against the army as well: where you shoot into it, some of them fall.
 func _shoot_at_horde() -> void:
-	if game.me.fired_t <= 0.0 or Engine.get_physics_frames() % 6 != 0:
+	if Engine.get_physics_frames() % 6 != 0:
 		return
-	var q := PhysicsRayQueryParameters3D.create(game.cam.global_position, game.cam.global_position - game.cam.global_basis.z * 260.0, 1)
-	var h: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(q)
-	if not h.is_empty():
-		game.stats["kills"] += _horde.fall(h["position"], 2.2)
+	for u in game.people():
+		if u.fired_t <= 0.0:
+			continue
+		var e: Array = game.eyes_of(u)
+		var q := PhysicsRayQueryParameters3D.create(e[0], e[0] + e[1] * 260.0, 1)
+		var h: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(q)
+		if h.is_empty():
+			continue
+		var n: int = _horde.fall(h["position"], 2.2)
+		if n > 0:
+			tell_all("_army_falls", [h["position"], 2.2])
+		if u == game.me:
+			game.stats["kills"] += n
+		elif n > 0:
+			game.wire.tell_to(u.peer, "fell", [mini(n, 30)])
 
 
 func _horde_at(i: int) -> Vector3:
@@ -493,6 +547,57 @@ func _cam_of(i: int) -> Vector3:
 
 
 # ---- the jets, wave after wave, and the camera wherever it's best
+## The army on every computer: the same soldiers at the same places (whoever comes in later sees them as far along as they are).
+func _army(luck: int, along: float, began: float) -> void:
+	seed(luck)
+	_horde = Horde.new()
+	game.add_child(_horde)
+	_horde.setup(game, level.spots.get("horde_ways", []), int(MANY.get(game.difficulty, 80)))
+	randomize()
+	_horde.ahead(along + clampf(game.clock - began, 0.0, 90.0) * Horde.RUN)
+
+
+func _army_falls(p: Vector3, r: float) -> void:
+	if is_instance_valid(_horde):
+		_horde.fall(p, r)
+
+
+func _army_runs() -> void:
+	if is_instance_valid(_horde):
+		_horde.flee()
+
+
+func _army_pace(k: float) -> void:
+	if is_instance_valid(_horde):
+		_horde.pace = k
+
+
+func _all_film(cuts: Array) -> void:
+	all_do("_shoot_film", [cuts], false)
+
+
+func _bye_film() -> void:
+	var bye: Array = level.spots.get("bye", [])
+	if bye.size() >= 2 and is_instance_valid(_bird):
+		_shoot_film([[4.6, bye[0][0], _bird, bye[0][2]], [6.0, bye[1][0], bye[1][1], bye[1][2]]])
+
+
+## Everybody watches.
+func _watch(on: bool) -> void:
+	game.playing = not on
+
+
+## Three jets along a line.
+func _jets(a: Vector3, b: Vector3) -> void:
+	var s := Strike.new()
+	game.add_child(s)
+	s.run(game, a, b, 10, func(p: Vector3, r: float) -> void:
+		if game.wire and not game.wire.host:          # (whom it hits, the host says)
+			return
+		_strikes += _horde.fall(p, r)
+		tell_all("_army_falls", [p, r]))
+
+
 func _shoot_film(cuts: Array) -> void:
 	_film = cuts
 	_film_t = 0.0
@@ -502,8 +607,8 @@ const LEAD := 2.6                          # a jet needs 3.4 s to its first bomb
 const CUT := 4.3
 
 func _air_support() -> void:
-	game.playing = false                       # you watch this one
-	_horde.pace = 0.8
+	all_do("_watch", [true], false)            # you watch this one
+	all_do("_army_pace", [0.8])
 	var runs: Array = level.spots.get("strikes", [])          # [from, to, camera, look, zoom]: the place knows where the sea is
 	if runs.is_empty():
 		var ways: Array = level.spots.get("horde_ways", [])
@@ -516,18 +621,14 @@ func _air_support() -> void:
 	var cuts := [[LEAD, sun[0], sun[1], sun[2]]]
 	for i in runs.size():
 		var e: Array = runs[i]
-		get_tree().create_timer(0.3 + i * CUT, true, true).timeout.connect(func() -> void:
-			var s := Strike.new()
-			game.add_child(s)
-			s.run(game, e[0], e[1], 10, func(p: Vector3, r: float) -> void:
-				_strikes += _horde.fall(p, r)))
+		get_tree().create_timer(0.3 + i * CUT, true, true).timeout.connect(func() -> void: all_do("_jets", [e[0], e[1]], false))
 		cuts.append([CUT, e[2], e[3], e[4]])
 	_film_secs = LEAD + CUT * runs.size() + 5.2
 	for u in game.foes():
 		if u.brain:
 			u.brain.scare(_spot("pad"), 20.0)
 	cuts.append([5.0, _cam_of(9), _spot("pad"), 46.0])
-	_shoot_film(cuts)
+	_all_film(cuts)
 	var voices := [["The rooftops", "This is the rooftops. Trams are running late, jets aren't."], ["Avalanche Station", "Avalanche Station here. Your mountain needs some work. Let us help."], ["The rangers", "Rangers. The zebras say hello."], ["The village", "The village on stilts. Everybody with a boat is out here. Look at the sea."]]
 	for i in voices.size():
 		get_tree().create_timer(1.5 + i * 4.0, true, true).timeout.connect(func() -> void: game.calls.say(voices[i][0], voices[i][1], 5, "", 0.0))
@@ -539,10 +640,9 @@ func _after_film(_dt: float) -> void:
 	for u in game.foes():                       # nobody feels like fighting any more
 		if u.brain:
 			u._die(Vector3.ZERO, "gave up", false)
-	_horde.flee()                               # whoever is left runs home
-	if level.has_method("dawn"):                # and the sun is up
-		level.dawn(1.0, 5.0)
-	game.playing = true
+	all_do("_army_runs")                        # whoever is left runs home
+	act("dawn", [1.0, 5.0])                     # and the sun is up
+	all_do("_watch", [false], false)
 	_phase = 6
 	_t = 0.0
 	say("sniper", "Splash. Splash ALL of them.", "z1")
@@ -570,19 +670,31 @@ func _away() -> void:
 	if _scorn:
 		_scorn.board(_bird, Vector3(0.0, 0.05, 0.4))
 	if not game.auto or Settings.has_arg("farewell"):          # everybody together, before you go (finale.gd)
-		game.playing = false
-		farewell = (load("res://scripts/line/finale.gd") as GDScript).new()
-		game.add_child(farewell)
-		farewell.play(game, "", "")
-		await farewell.finished
-		farewell = null
-		game.playing = true
+		tell_all("_finale")
+		await _finale()
+		tell_all("_finale_over")
 	_phase = 7
 	_t = 0.0
 	var p: Vector3 = _bird.global_position
 	_bird.go([p, p + Vector3(0, 16, 0), p + Vector3(60, 30, 70), p + Vector3(190, 60, 220), p + Vector3(420, 90, 460)], 15.0)
 	say("medic", "Everybody's here. Everybody's fine. I'm almost disappointed.", "z5")
 	say("hq", "Thank you, all call signs. Go home.", "z6")
+
+
+func _finale() -> void:
+	game.playing = false
+	farewell = (load("res://scripts/line/finale.gd") as GDScript).new()
+	game.add_child(farewell)
+	farewell.play(game, "", "")
+	await farewell.finished
+	farewell = null
+	game.playing = true
+
+
+## The host has seen enough: on with it, for everybody.
+func _finale_over() -> void:
+	if is_instance_valid(farewell):
+		farewell._end()
 
 
 func film() -> bool:
@@ -638,7 +750,7 @@ func _animals(dt: float) -> void:
 
 
 func _animal_key() -> void:
-	var t: String = troop.order(troop.look())
+	var t: String = troop.order(troop.look(by()), by())
 	if t != "":
 		game.hud.note(t)
 

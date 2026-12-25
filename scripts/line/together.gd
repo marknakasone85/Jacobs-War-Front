@@ -9,6 +9,7 @@ signal closed
 
 const G := preload("res://scripts/line/guns.gd")
 const Levels := preload("res://scripts/line/levels.gd")
+const Quick := preload("res://scripts/line/mission_quick.gd")
 const Version := preload("res://scripts/line/version.gd")
 const GOLD := Color(1.0, 0.82, 0.38)
 const INK := Color(0.93, 0.93, 0.9)
@@ -27,6 +28,9 @@ var _t := 0.0
 var _went := false
 static var tested := false          # tests: the flags count once, not every time the start screen comes back
 var _word := ""
+var _against: HBoxContainer
+var _ask_t := 0.0                  # the first time: seconds until it really looks round
+var _deaf: Label
 
 
 func setup() -> void:
@@ -74,6 +78,10 @@ func _process(dt: float) -> void:
 	elif not Net.is_online() and _page == "lobby":
 		_show("find")
 	_t += dt
+	if _ask_t > 0.0:
+		_ask_t -= dt
+		if _ask_t <= 0.0 and _page == "find":
+			_look()
 	if Settings.has_arg("wifi-find") and _page == "find" and not Net.is_connecting() and not _went:
 		for b in _list.get_children():
 			if b is Button:          # as a child would: the button, not what's behind it
@@ -148,15 +156,22 @@ func _name_row(v: Control) -> void:
 
 func _find_page() -> void:
 	_text(_box, "PLAY TOGETHER", 52, GOLD)
+	if not Settings.line_wifi or Settings.has_arg("wifi-first"):          # the first time here: say what the computer is about to ask, and wait a moment so that it can be read
+		Settings.line_wifi = true
+		Settings.save()
+		_ask_t = 3.5
+		_text(_box, {"macOS": "Your Mac will now ask if the game may find devices on your local network. That's how it finds your friends: press ALLOW.",
+			"Windows": "Windows may now ask if the game may use your network. That's how it finds your friends: press ALLOW ACCESS."}.get(OS.get_name(), "If this computer asks whether the game may use your network, say yes: that's how it finds your friends."), 24, GREEN)
 	_text(_box, "Up to five of you, on the same home Wi-Fi. ONE computer hosts. On the others the game shows up here by itself: press JOIN.", 20, INK)
 	_name_row(_box)
 	_text(_box, "Games on your Wi-Fi", 24, GOLD)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 8)
 	_box.add_child(_list)
-	if not Net.start_listening():
-		_text(_box, "This computer can't look for games. Is the game open twice?", 18, ORANGE)
-	Net.scan_on = true
+	_deaf = _text(_box, "This computer can't look for games. Is the game open twice?", 18, ORANGE)
+	_deaf.visible = false
+	if _ask_t <= 0.0:
+		_look()
 	_fill_list()
 	_text(_box, "Or start one yourself", 24, GOLD)
 	var h := HBoxContainer.new()
@@ -178,6 +193,11 @@ func _find_page() -> void:
 	ip.custom_minimum_size = Vector2(300, 40)
 	row.add_child(ip)
 	_button(row, "Join that one", func() -> void: _say(Net.join_game(ip.text)), Vector2(180, 40), 17)
+
+
+func _look() -> void:
+	_deaf.visible = not Net.start_listening()
+	Net.scan_on = true
 
 
 func _fill_list() -> void:
@@ -206,7 +226,8 @@ func _fill_list() -> void:
 
 func _host() -> void:
 	var n := Levels.by_id(Settings.arg("line-level")) if Settings.has_arg("line-level") else int(Profile.data.get("line_level", 1))
-	Net.lobby_cfg = Net._clean_cfg({"mode": "line", "level": n, "difficulty": Settings.arg("difficulty", str(Profile.data.get("line_difficulty", "easy"))), "test": Settings.has_arg("line-level")})
+	Net.lobby_cfg = Net._clean_cfg({"mode": "line", "level": n, "fight": Settings.arg("line-mode", str(Profile.data.get("line_mode", "story"))), "army": Settings.arg("army", str(Profile.data.get("line_army", "rifles"))),
+		"difficulty": Settings.arg("difficulty", str(Profile.data.get("line_difficulty", "easy"))), "test": Settings.has_arg("line-level")})
 	var why := Net.host_game()
 	if why != "":
 		_say(why)
@@ -217,7 +238,7 @@ func _host() -> void:
 func _choose(k: String, v: Variant) -> void:
 	var c: Dictionary = Net.lobby_cfg.duplicate()
 	c[k] = v
-	Profile.data["line_" + k] = v
+	Profile.data["line_mode" if k == "fight" else "line_" + k] = v
 	Profile.save()
 	Net.set_lobby(c)
 
@@ -241,6 +262,17 @@ func _lobby_page() -> void:
 	_about = _text(_box, "", 18, Color(0.8, 0.85, 0.9))
 	_what = _text(_box, "", 22, GOLD)
 	if host:
+		var md := HBoxContainer.new()
+		md.add_theme_constant_override("separation", 5)
+		_box.add_child(md)
+		for q in [["story", "The story"], ["force", "Beat their army"], ["flags", "Capture the flag"]]:
+			_cards.append(["fight", q[0], _pick(md, q[1], func() -> void: _choose("fight", q[0]), 190)])
+		_against = HBoxContainer.new()             # who you're fighting in a battle
+		_against.add_theme_constant_override("separation", 5)
+		md.add_child(_against)
+		_text(_against, "   Against  ", 20, INK, false)
+		for a in Quick.ARMIES:
+			_cards.append(["army", a, _pick(_against, Quick.ARMIES[a]["name"], func() -> void: _choose("army", a), 130)])
 		var lv := HBoxContainer.new()
 		lv.add_theme_constant_override("separation", 5)
 		_box.add_child(lv)
@@ -259,7 +291,7 @@ func _lobby_page() -> void:
 	_status = _text(_box, "", 20, GREEN)
 	if host:
 		var a: Array = Net.local_addresses()
-		var help := _text(_box, "On the other computers this game shows up by itself: the PLAY TOGETHER button turns green. If this computer asks about your local network or incoming connections, press Allow.%s" %
+		var help := _text(_box, "On the other computers: press PLAY TOGETHER, and this game shows up there by itself. If this computer asks about your local network or incoming connections, press Allow.%s" %
 			("  If it doesn't show up, they can type:  %s" % "  or  ".join(a) if not a.is_empty() else ""), 16, Color(0.75, 0.8, 0.85))
 		help.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 	_changed()
@@ -302,7 +334,14 @@ func _changed() -> void:
 		_about.text = str(G.KIT.get(str(Net.players.get(Net.my_id(), {}).get("kit", "")), {}).get("desc", ""))
 		var c: Dictionary = Net.lobby_cfg
 		var r: Dictionary = Levels.row(int(c.get("level", 1)))
-		_what.text = "Level %d: %s.  %s   (%s)" % [int(r["n"]), r["name"], r["where"], str(c.get("difficulty", "easy")).capitalize()]
+		var fight := str(c.get("fight", "story"))
+		var how := str(c.get("difficulty", "easy")).capitalize()
+		_what.text = "Level %d: %s.  %s   (%s)" % [int(r["n"]), r["name"], r["where"], how] if fight == "story" else "%s: %s, against %s.   (%s)" % ["Capture the flag" if fight == "flags" else "Beat their army", r["name"], Quick.ARMIES[str(c.get("army", "rifles"))]["name"], how]
+		var go := _box.find_child("Start", true, false) as Button
+		if go:
+			go.text = "START THE MISSION" if fight == "story" else "START THE BATTLE"
+		if is_instance_valid(_against):
+			_against.visible = fight != "story"
 		for k in _cards:
 			if is_instance_valid(k[2]):
 				(k[2] as Button).set_pressed_no_signal(str(c.get(k[0], "")) == str(k[1]))

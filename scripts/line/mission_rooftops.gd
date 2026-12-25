@@ -18,6 +18,10 @@ var _pip_look := 0.0
 var _slid := false
 
 
+func shows() -> Array:
+	return ["_burnt"]
+
+
 func _set_up() -> void:
 	_check = _spot("landing")
 	for d in level.spots.get("drums", []):
@@ -197,9 +201,9 @@ func _run(dt: float, me: Vector3) -> void:
 		2:
 			var bottom: Vector3 = (level.spots["wire"] as Array)[1]
 			counter = "%d m to the wire" % int(me.distance_to(aim))
-			if sliding(game.me):
+			if anybody_slides():
 				_slid = true
-			if (_slid and not sliding(game.me)) or me.distance_to(bottom) < 12.0:
+			if (_slid and not anybody_slides()) or me.distance_to(bottom) < 12.0:
 				_begin(3)
 		3:
 			_trucks_step(me)
@@ -259,14 +263,14 @@ func _river_run(me: Vector3, n: int) -> void:
 
 # ---- Pip
 func _animal_key() -> void:
-	if step < 2 or animal == null or game.me.riding:
+	if step < 2 or animal == null or by().riding:
 		return
 	if animal_state == "waiting" or animal_state == "clear":
 		if _pip_t > 0.0:
 			game.hud.note("Pip is resting: %d s" % ceili(_pip_t))
 			return
-		var c: Vector3 = aim if aim != Vector3.INF else game.me.global_position
-		var from: Vector3 = game.me.global_position
+		var from: Vector3 = by().global_position
+		var c: Vector3 = aim if aim != Vector3.INF else from
 		if c.distance_to(from) > 60.0:
 			c = from + (c - from).normalized() * 60.0
 		animal.global_position = from + Vector3(0.8, 1.6, 0.4)
@@ -303,7 +307,7 @@ func _animal_clear() -> void:
 	charges = false
 	animal_state = "waiting"
 	_pip_t = PIP_REST
-	animal.global_position = _near(game.me.global_position, Vector3(1.4, 0, 1.0))
+	animal.global_position = _near(lead.global_position, Vector3(1.4, 0, 1.0))
 
 
 # ---- 3: the ammo trucks
@@ -330,12 +334,19 @@ func _blast(p: Vector3, r: float, who: Node) -> void:
 			_burn(t, true)
 
 
+## What's left of an ammo truck.
+func _burnt(i: int) -> void:
+	if i < 0 or i >= _parked.size():
+		return
+	(load(TruckModel) as GDScript).set_wrecked(_parked[i]["node"])
+	if game.fx:
+		game.fx.wreck_fire((_parked[i]["pos"] as Vector3) + Vector3(0, 1.3, 0), 1.8, 3600.0)
+
+
 func _burn(t: Dictionary, loud: bool) -> void:
 	t["up"] = false
 	job_gone(t["id"])
-	(load(TruckModel) as GDScript).set_wrecked(t["node"])
-	if game.fx:
-		game.fx.wreck_fire((t["pos"] as Vector3) + Vector3(0, 1.3, 0), 1.8, 3600.0)
+	all_do("_burnt", [_parked.find(t)])
 	if not loud:
 		return
 	# the ammunition goes up, one lot after the other
@@ -398,7 +409,7 @@ func _used(u: Dictionary) -> void:
 func _safe_step(me: Vector3) -> void:
 	if _phase == 0:
 		_count_left()
-		if game.use_t > 1.0:
+		if game.held("safe") > 1.0:
 			_phase = 1
 			_come(9, _wave_at("river")[0], _spot("safe"), ["e_storm", "e_rifle", "e_storm", "e_armor"])
 			say("heavy", "Company! They're coming in through the front!", "f4", Vector3.INF, 1.0)

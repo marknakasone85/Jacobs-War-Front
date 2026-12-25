@@ -28,13 +28,26 @@ func setup(g: Node, id: String, p: Vector3) -> void:
 
 
 ## He sits down in whatever you ride out on.
+## With friends (wire.gd): the host's one walks, the others' only look like it.
+func cast() -> Array:
+	return [[self, _st]]
+
+
+func play(_i: int, doing: Dictionary, dt: float, sp: float) -> void:
+	if float(doing.get("crouch", 0.0)) > 0.5:          # he sits in something
+		sp = 0.0
+	doing["speed"] = sp
+	doing["move"] = Vector2(0, 1) if sp > 0.3 else Vector2.ZERO
+	Models.animate_soldier(model, doing, dt)
+
+
 func board(c: Node3D, at: Vector3) -> void:
 	riding = c
 	seat = at
 
 
 func _physics_process(dt: float) -> void:
-	if game == null or game.me == null:
+	if game == null or game.me == null or game.wire and not game.wire.host:
 		return
 	if riding:
 		if is_instance_valid(riding):

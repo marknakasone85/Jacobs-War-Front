@@ -117,6 +117,8 @@ func begin() -> void:
 func _physics_process(dt: float) -> void:
 	if not alive:
 		return
+	if game.wire and game.wire.steer(self, dt):
+		return
 	suppressed = 0.0
 	fired_t = maxf(0.0, fired_t - dt)
 	_find(dt)
@@ -136,8 +138,8 @@ func _physics_process(dt: float) -> void:
 					for u in game.foes():
 						if u.active() and u.brain and u.global_position.distance_to(t.global_position) < 70.0:
 							u.brain.alert(t.global_position)
-					if t == game.me:
-						game.hud.tip("drone", "That drone tells them where you are. Shoot it down, or get indoors.", 8.0)
+					if t.is_player:
+						game.tip_for(t.uid, "drone", "That drone tells them where you are. Shoot it down, or get indoors.", 8.0)
 			"gun":
 				_new_t -= dt
 				if _new_t <= 0.0:
@@ -149,8 +151,8 @@ func _physics_process(dt: float) -> void:
 				if _dive or global_position.distance_to(t.global_position) < 34.0:
 					if not _dive:
 						_dive = true
-						if game.me and t == game.me:
-							game.hud.tip("bombdrone", "A drone with a bomb! Shoot it, or run.", 6.0)
+						if t.is_player:
+							game.tip_for(t.uid, "bombdrone", "A drone with a bomb! Shoot it, or run.", 6.0)
 					want = t.chest()
 					fast = 10.5
 				else:
@@ -172,16 +174,25 @@ func _physics_process(dt: float) -> void:
 	var look_at_: Vector3 = (t.global_position - global_position) if t else _vel
 	if Vector2(look_at_.x, look_at_.z).length() > 0.3:
 		rotation.y = lerp_angle(rotation.y, atan2(-look_at_.x, -look_at_.z), minf(1.0, dt * 4.0))
-	var side := global_basis.inverse() * _vel
-	model.rotation = model.rotation.lerp(Vector3(clampf(side.z * 0.05, -0.4, 0.4), 0, clampf(-side.x * 0.05, -0.4, 0.4)), minf(1.0, dt * 5.0))
-	_blink.visible = fmod(game.clock * (6.0 if _dive else 1.6), 1.0) < 0.5
-	if _engine:
-		_engine.pitch_scale = lerpf(_engine.pitch_scale, {"scout": 1.0, "gun": 0.85, "bomb": 1.25}[sort] * (1.0 + speed * 0.03) * (1.35 if _dive else 1.0), dt * 3.0)
+	_looks(dt)
 	if sort == "gun":
 		_burst_at(dt, t)
 	elif sort == "bomb" and _dive and t and global_position.distance_to(t.chest()) < 1.9:
 		hp = 0.0
 		_blow_up("blast")
+
+
+## It leans the way it goes, its light blinks, it hums.
+func _looks(dt: float) -> void:
+	if copy:
+		_vel = velocity
+		speed = _vel.length()
+		_dive = sort == "bomb" and speed > 8.5
+	var side := global_basis.inverse() * _vel
+	model.rotation = model.rotation.lerp(Vector3(clampf(side.z * 0.05, -0.4, 0.4), 0, clampf(-side.x * 0.05, -0.4, 0.4)), minf(1.0, dt * 5.0))
+	_blink.visible = fmod(game.clock * (6.0 if _dive else 1.6), 1.0) < 0.5
+	if _engine:
+		_engine.pitch_scale = lerpf(_engine.pitch_scale, {"scout": 1.0, "gun": 0.85, "bomb": 1.25}[sort] * (1.0 + speed * 0.03) * (1.35 if _dive else 1.0), dt * 3.0)
 
 
 func _find(dt: float) -> void:
@@ -229,6 +240,7 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 
 func _blow_up(how: String) -> void:
 	alive = false
+	last_how = how
 	collision_layer = 0
 	game.on_dead(self, how)
 	game.fighters.erase(self)

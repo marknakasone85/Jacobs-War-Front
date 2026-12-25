@@ -200,8 +200,37 @@ func _along(s: float) -> Vector3:
 	return _way[-1]
 
 
+var _was := Vector3.INF
+
+## Wi-Fi, a friend's computer: the host drives (wire.gd moves it); here it only turns its rotor and splashes.
+func _copy(dt: float) -> void:
+	var flat := (global_position - _was) / maxf(dt, 0.001) if _was != Vector3.INF else Vector3.ZERO
+	_was = global_position
+	flat.y = 0.0
+	if flat.length() > 40.0:
+		flat = Vector3.ZERO
+	match kind:
+		"heli":
+			Models.animate_vehicle(model, {"rotor": 1.0, "speed": flat.length()}, dt)
+		"boat":
+			_splash(flat, dt)
+		"jeep":
+			Models.animate_vehicle(model, {"speed": flat.length(), "steer": 0.0, "steer_axles": 1}, dt)
+	if _sound:
+		_sound.pitch_scale = lerpf(_sound.pitch_scale, clampf(0.92 + flat.length() * 0.012, 0.7, 1.4), minf(1.0, dt * 3.0))
+
+
+func _splash(flat: Vector3, dt: float) -> void:
+	if game.fx and flat.length() > 2.0 and fmod(_t, 0.09) < dt:
+		for sx in [-1.0, 1.0]:
+			game.fx._puff(to_global(Vector3(sx * 0.9, 0.1, 4.2)), Vector3(sx * 0.8, 0.9, 0) - flat * 0.1, Color(0.9, 0.95, 0.97, 0.5), 0.3, 1.5, 1.1, 0.6, 1.5, 0.0, 1.0)
+
+
 func _physics_process(dt: float) -> void:
 	_t += dt
+	if game.wire and not game.wire.host:
+		_copy(dt)
+		return
 	var want := global_position
 	match mode:
 		"path":
@@ -241,9 +270,7 @@ func _physics_process(dt: float) -> void:
 			global_position.y = water + sin(_t * 1.6) * 0.06 + flat.length() * 0.012
 			rotation.x = lerpf(rotation.x, flat.length() * 0.007 + sin(_t * 1.9) * 0.015, minf(1.0, dt * 2.0))
 			rotation.z = lerpf(rotation.z, clampf(turn * 0.3, -0.12, 0.12) + sin(_t * 1.2) * 0.02, minf(1.0, dt * 2.0))
-			if game.fx and flat.length() > 2.0 and fmod(_t, 0.09) < dt:
-				for sx in [-1.0, 1.0]:
-					game.fx._puff(to_global(Vector3(sx * 0.9, 0.1, 4.2)), Vector3(sx * 0.8, 0.9, 0) - flat * 0.1, Color(0.9, 0.95, 0.97, 0.5), 0.3, 1.5, 1.1, 0.6, 1.5, 0.0, 1.0)
+			_splash(flat, dt)
 		"jeep":
 			var f := -global_basis.z
 			var a: float = game.level.ground_at(global_position.x + f.x * 1.6, global_position.z + f.z * 1.6)
@@ -259,6 +286,11 @@ func _physics_process(dt: float) -> void:
 
 
 func choose() -> void:
+	if game.wire and not game.wire.host:
+		if offer != "":
+			offer = ""
+			game.wire.ask("choose", [])
+		return
 	if offer != "":
 		offer = ""
 		chosen.emit()

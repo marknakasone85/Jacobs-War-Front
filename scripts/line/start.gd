@@ -234,7 +234,8 @@ func _build() -> void:
 	if Net.is_online() or test and not Together.tested or Settings.has_arg("wifi-look"):
 		_open_together.call_deferred()
 	else:
-		Net.start_listening()          # a friend's game shows on the button by itself
+		if Settings.line_wifi or Settings.has_arg("disc-port"):          # a friend's game shows on the button by itself (whoever only plays alone is never asked about the network)
+			Net.start_listening()
 		if Net.last_status != "":
 			_told(Net.last_status)
 	Net.last_status = ""
@@ -276,7 +277,8 @@ func _open_together() -> void:
 	_page.visible = false
 	t.closed.connect(func() -> void:
 		_page.visible = true
-		Net.start_listening()
+		if Settings.line_wifi or Settings.has_arg("disc-port"):
+			Net.start_listening()
 		_wifi_word())
 
 

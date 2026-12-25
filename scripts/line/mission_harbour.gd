@@ -65,7 +65,7 @@ func _boat() -> Node3D:
 
 ## True while the mission moves the camera.
 func camera(dt: float) -> bool:
-	if step != 0 or done:
+	if step != 0 or done or _seats.is_empty():          # (nobody sits in them: a friend has come into a test that starts further on)
 		return false
 	_ride_t += dt
 	var k := clampf(_ride_t / RIDE, 0.0, 1.0)
@@ -88,7 +88,7 @@ func camera(dt: float) -> bool:
 		u.ctl["yaw"] = bt.rotation.y
 		u.crouch = 1.0
 		u._animate(dt)
-	var mine: Array = _seats[game.me]
+	var mine: Array = _seats.get(game.me, _seats.values()[0])
 	var boat: Node3D = _boats[int(mine[0])][0]
 	var cam: Camera3D = game.cam
 	cam.global_position = boat.to_global((mine[1] as Vector3) + Vector3(0, 0.95, 0))

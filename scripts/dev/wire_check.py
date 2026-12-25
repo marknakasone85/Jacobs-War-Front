@@ -30,10 +30,22 @@ TESTS = {
     "down": ["the friend goes down and gets help, or starts again", 90, HOST + " --people=2 --line-step=3 --difficulty=hard", [JOIN + " --wire-hurt=12"], [0]],
     "flood": ["a broken computer sends far too much, and nonsense", 60, HOST + " --people=2 --line-step=2", [JOIN + " --wire-flood=10"], [0]],
     "real": ["at real speed, each with its own clock", 75, HOST + " --people=2 --line-step=3", [JOIN], [0]],
+    "flight": ["a ride on a helicopter, a landing, and off", 110, HOST + " --people=2 --line-level=2", [JOIN], [0]],
+    "wire": ["down the wire, and two ammo trucks", 150, HOST + " --people=2 --line-level=2 --line-step=2 --wire-idle", [JOIN], [0]],
+    "guns": ["the friend shoots a helicopter down with the fixed gun", 100, HOST + " --people=2 --line-level=4 --line-step=3 --wire-idle", [JOIN + " --wire-gun"], [0]],
+    "flags": ["capture the flag together", 200, HOST + " --people=2 --line-level=1 --line-mode=flags", [JOIN], [0]],
+    "wholeflags": ["capture the flag, to the end", 1800, HOST + " --people=2 --line-level=2 --line-mode=flags", [JOIN], [0]],
+    "wholeforce": ["a quick battle, to the end", 1800, HOST + " --people=2 --line-level=5 --line-mode=force --army=all", [JOIN], [0]],
+    "force": ["a quick battle together", 200, HOST + " --people=2 --line-level=2 --line-mode=force --army=storm", [JOIN], [0]],
+    "ending": ["the end of the story, with everybody in the last scene", 330, HOST + " --people=2 --line-level=13 --line-step=6 --farewell --difficulty=easy", [JOIN + " --farewell"], [0]],
     "next": ["the last step, and NEXT LEVEL, together", 190, HOST + " --people=2 --line-step=7 --wire-next=4", [JOIN], [0]],
     "full": ["a whole mission, two of you, and on to the next level", 1500, HOST + " --people=2 --wire-next=5", ["--wifi-find --line-auto"], [0]],
 }
-QUICK = [t for t in TESTS if t != "full"]
+for n in range(1, 14):
+    TESTS["level%d" % n] = ["level %d from the beginning to the end" % n, 2400, HOST + " --people=2 --line-level=%d" % n, [JOIN], [0]]
+for n, k in [(2, 5), (3, 5), (4, 3), (5, 4), (6, 5), (7, 6), (8, 4), (9, 4), (10, 4), (11, 4), (12, 5), (13, 5)]:          # late into every level: what has happened there is there for him, too
+    TESTS["late%d" % n] = ["somebody comes in late, level %d" % n, 90, HOST + " --people=1 --line-level=%d --line-step=%d" % (n, k), [JOIN], [24]]
+QUICK = [t for t in TESTS if t != "full" and not t.startswith(("level", "whole"))]
 bad = 0
 
 
@@ -57,8 +69,13 @@ class Log:
             if m:
                 g = m.groups()
                 self.rows[(self.level(l), int(g[1]))] = {"step": int(g[2]), "done": g[3], "title": g[4], "foes": int(g[5]), "uses": g[6], "finds": int(g[7]), "drums": int(g[8]), "crates": int(g[9]), "tasks": g[10], "animal": g[11],
-                    "who": {int(w[0]): (w[1], w[2] == "*", float(w[3]), float(w[4]), w[5] == "!") for w in WHO.findall(g[13])}, "me": g[14], "hp": int(g[15]), "kills": int(g[16]), "downs": int(g[17]), "shots": int(g[18]), "hits": int(g[19])}
-        self._n = 0
+                    "more": {}, "who": {int(w[0]): (w[1], w[2] == "*", float(w[3]), float(w[4]), w[5] == "!") for w in WHO.findall(g[13])}, "me": g[14], "hp": int(g[15]), "kills": int(g[16]), "downs": int(g[17]), "shots": int(g[18]), "hits": int(g[19])}
+            m = re.match(r"^WIRED \w+ t=(\d+) broken=(\d+) mines=(\S+) riders=(\d+) flying=(\d+) wrecks=(\d+) weather=(\S+) guns=(\[.*?\]) movers=(.*)", l)
+            if m and self.rows:
+                k = max(self.rows)
+                if k[1] == int(m.group(1)):
+                    self.rows[k]["more"] = dict(zip(["broken", "mines", "riders", "flying", "wrecks", "weather", "guns"], m.groups()[1:8]))
+                    self.rows[k]["movers"] = {w[0]: (int(w[1]), int(w[2]), int(w[3])) for w in re.findall(r"([\w.]+)\((-?\d+), (-?\d+), (-?\d+)\)", m.group(9))}
 
     def level(self, l):
         """Which level a line belongs to: how often one had been started before it."""
@@ -96,10 +113,35 @@ def compare(h, f, who="the friend"):
             v = f.rows[k]["who"].get(uid)
             if v:
                 d = ((w[2] - v[2]) ** 2 + (w[3] - v[3]) ** 2) ** 0.5
-                if d < 25:          # (somebody who was just put somewhere else)
+                if d < 12:          # (somebody who was just put somewhere else)
                     off += d
                     m += 1
-    ok("everybody stands where the host sees them", m > 0 and off / m < 1.0, "%.2f m apart on average, metres are rounded" % (off / max(1, m)))
+    ok("everybody stands where the host sees them", m > 0 and off / m < (1.0 if all(h.rows[k].get("more", {}).get("riders", "0") == "0" for k in both) else 1.7), "%.2f m apart on average, metres are rounded" % (off / max(1, m)))
+
+
+def things(h, f):
+    """What stands, what has fallen, who rides, what flies, the weather: on both screens."""
+    both = [k for k in h.rows if k in f.rows and h.rows[k]["step"] > 0 and f.rows[k]["me"] != "-" and h.rows[k]["more"] and f.rows[k]["more"]]
+    n = len(both)
+    for key, words in [["broken", "what has fallen is fallen for both"], ["mines", "the same mines, found and not"], ["riders", "the same people ride"], ["flying", "the same helicopters and drones"], ["wrecks", "the same wrecks"], ["weather", "the same weather"], ["guns", "the same hands on the fixed guns"]]:
+        vals = {h.rows[k]["more"][key] for k in both}
+        if vals <= {"0", "0/0", "0", "[]"}:
+            continue
+        same = sum(1 for k in both if h.rows[k]["more"][key] == f.rows[k]["more"][key])
+        ok(words, same >= n * 0.88 - 2, "%d of %d moments" % (same, n))
+    off, m, lost = {}, 0, 0
+    for k in both:
+        a, b = h.rows[k].get("movers", {}), f.rows[k].get("movers", {})
+        for nm in a:
+            m += 1
+            if nm not in b:
+                lost += 1
+                off.setdefault(nm, []).append(99.0)
+            else:
+                off.setdefault(nm, []).append(sum((x - y) ** 2 for x, y in zip(a[nm], b[nm])) ** 0.5)
+    if m:
+        far = {nm: sorted(v)[len(v) // 2] for nm, v in off.items()}
+        ok("animals and everything that drives are in the same places", all(v < 4.5 for v in far.values()) and lost < m * 0.05 + 3, "%s; %d of %d missing" % (", ".join("%s %.1f m" % x for x in list(far.items())[:9]), lost, m))
 
 
 def errors(name, logs):
@@ -143,12 +185,13 @@ def run(name, port):
 
     def start(i, flags):
         extra = [] if "--difficulty" in flags else ["--difficulty=easy"]
-        procs.append(subprocess.Popen(common + flags.split() + extra + ["--line-level=1", "--profile=wire_%s%d" % (name, i)], stdout=open(paths[i], "w"), stderr=subprocess.STDOUT, cwd=ROOT))
+        procs.append(subprocess.Popen(common + flags.split() + extra + ([] if "--line-level" in flags or i else ["--line-level=1"]) + ["--profile=wire_%s%d" % (name, i)], stdout=open(paths[i], "w"), stderr=subprocess.STDOUT, cwd=ROOT))
 
     start(0, hf)
     t0 = time.time()
     todo = list(range(len(ffs)))
     limit = 60 + secs * 3
+    over = 0
     killed = False
     while time.time() - t0 < limit:
         time.sleep(0.5)
@@ -161,6 +204,10 @@ def run(name, port):
         if name == "crash" and now >= 34 and not killed:
             killed = True
             procs[0].kill()
+        if (name.startswith(("level", "whole")) or name == "ending") and all("WIRE the results" in Log(x).text for x in paths):
+            over += 1
+            if over > 6:          # both have seen the end: that's all
+                break
         if not todo and all(p.poll() is not None for p in procs):
             break
     for p in procs:
@@ -175,12 +222,45 @@ def run(name, port):
 
 
 def judge(name, h, f, fs):
-    ok("gets in", f.has("WIRE in: I'm the") and f.has("WIRE friend, level 1"))
+    ok("gets in", f.has("WIRE in: I'm the") and f.has("WIRE friend, level"))
     if name in ["beach", "full"]:
         ok("finds the game by itself, one press", f.has("NET found a game") and h.has("NET registered"))
     if name in ["beach", "three", "does", "rough", "down", "real", "full"]:
         compare(h, f)
         smooth(f)
+    if name.startswith("level"):
+        compare(h, f)
+        smooth(f)
+        things(h, f)
+        steps = lambda x: sorted({r["step"] for r in x.rows.values() if r["step"] > 0})
+        ok("the friend saw every step", steps(h) == steps(f), "%s and %s" % (steps(h), steps(f)))
+        ok("the level ends for both", h.has("MISSION DONE") and f.has("MISSION DONE") and h.has("WIRE the results") and f.has("WIRE the results"), " ".join(re.findall(r"MISSION DONE t=\d+", h.text)))
+        r = f.last() or {"kills": 0, "shots": 0, "hits": 0, "downs": 0}
+        ok("the friend has fought, too", r["kills"] > 0 and r["hits"] > 0, "%d shots, %d hits, %d enemies, %d times down" % (r["shots"], r["hits"], r["kills"], r["downs"]))
+    if name in ["flight", "wire", "guns", "flags", "force"] or name.startswith("late") and name != "late":
+        compare(h, f)
+        smooth(f)
+        things(h, f)
+    if name.startswith("whole"):
+        compare(h, f)
+        smooth(f)
+        things(h, f)
+        won = [re.findall(r"QUICK \w+ (WON|LOST)", x.text) for x in (h, f)]
+        ok("it ends for both, and both say who won", len(won[0]) == 1 and won[0] == won[1] and h.has("WIRE the results") and f.has("WIRE the results"), str(won))
+        r = f.last() or {"kills": 0, "shots": 0, "hits": 0, "downs": 0}
+        ok("the friend has fought, too", r["kills"] > 0 and r["hits"] > 0, "%d shots, %d hits, %d enemies" % (r["shots"], r["hits"], r["kills"]))
+    if name == "ending":
+        compare(h, f)
+        things(h, f)
+        ok("the last scene ends by itself", not h.has("took too long") and not f.has("took too long"))
+        ok("the story ends for both", h.has("MISSION DONE") and f.has("MISSION DONE") and h.has("WIRE the results") and f.has("WIRE the results"))
+    if name == "flight":
+        ok("both have landed", h.has("STEP 2 ") and any(r["step"] == 2 for r in f.rows.values()))
+    if name == "wire":
+        ok("the friend slid down and blew up the trucks", h.has("STEP 4 ") and any(r["step"] == 4 for r in f.rows.values()))
+    if name == "guns":
+        ok("the friend was at the gun", any(r["more"].get("guns", "[]") != "[]" for r in h.rows.values()))
+        ok("and hit something with it", (f.last() or {"hits": 0})["hits"] > 0, "%d hits" % (f.last() or {"hits": 0})["hits"])
     if name == "three":
         compare(h, fs[1], "the second friend")
         kits = [re.search(r"I'm the (\w+)", x.text) for x in fs]

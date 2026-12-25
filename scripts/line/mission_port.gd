@@ -10,10 +10,29 @@ var _boat: Node3D
 var _hop_t := 0.0
 var _parcel := Vector3.INF         # where Matilda is taking a bomb pack
 var _papers := false
+var _sent_by: Node = null           # whose bomb pack it is
 var _idle := Vector3.INF           # where she is hopping to while she waits
 var _idle_way := PackedVector3Array()
 var _idle_i := 0
 var _idle_t := 3.0
+
+
+func shared() -> Array:
+	return ["_hop_t"]
+
+
+func shows() -> Array:
+	return ["_quokkas_come"]
+
+
+## They live on the host's computer, and the others see them (quokkas.gd cast()).
+func _quokkas_come() -> void:
+	quokkas = (load("res://scripts/line/quokkas.gd") as GDScript).new()
+	quokkas.name = "Quokkas"
+	game.add_child(quokkas)
+	quokkas.setup(game)
+	if game.wire:
+		game.wire.cast("quokkas", quokkas)
 
 
 func _set_up() -> void:
@@ -114,10 +133,7 @@ func _run(dt: float, me: Vector3) -> void:
 	var n := _left()
 	_matilda(dt, me)
 	if quokkas == null and step >= 3:
-		quokkas = (load("res://scripts/line/quokkas.gd") as GDScript).new()
-		quokkas.name = "Quokkas"
-		game.add_child(quokkas)
-		quokkas.setup(game)
+		all_do("_quokkas_come")
 	if quokkas:
 		quokkas.on = step == 3 and _phase == 2          # while the waves come
 		quokkas.play = step == 3 and _phase in [1, 3] or step == 4
@@ -159,8 +175,7 @@ func _used(u: Dictionary) -> void:
 		game.uses.erase(u)
 		var i := int(id.right(1))
 		game.bank.play("door/metal_open", u["pos"], 6.0, 0.7)
-		if level.has_method("fell"):
-			level.fell(id)
+		act("fell", [id])
 		var p := _spot("drop%d" % i)
 		_later.append([1.3, p + Vector3(0, 0.8, 0)])
 		_later.append([1.5, p + Vector3(2.5, 0.8, 1.0)])
@@ -189,7 +204,7 @@ func _ship(me: Vector3) -> void:
 	if _phase == 0 and me.distance_to(_spot("safe")) < 8.0:
 		_phase = 1
 		tasks[0][1] = true
-	if _phase == 1 and game.use_t > 1.0 and not _said.has("e2"):
+	if _phase == 1 and game.held("safe") > 1.0 and not _said.has("e2"):
 		_come(8, _from("quay"), _spot("safe"), ["e_storm", "e_rifle", "e_armor"])
 		say("heavy", "They're coming up the gangway!", "e2", _spot("gangway"), 1.0)
 	if _phase == 2:
@@ -224,8 +239,8 @@ func _send_wave(n: int) -> void:
 
 # ---- Matilda: look, F, and she's there before you've finished the sentence
 func _aimed() -> Vector3:
-	var eye: Vector3 = game.cam.global_position
-	var ahead: Vector3 = -game.cam.global_basis.z
+	var eye: Vector3 = game.eyes_of(by())[0]
+	var ahead: Vector3 = game.eyes_of(by())[1]
 	var best := Vector3.INF
 	var bk := 0.0
 	for g in _targets:
@@ -256,8 +271,9 @@ func _animal_key() -> void:
 	if to == Vector3.INF:
 		game.hud.note("Look at something with a gold mark that you want to blow up")
 		return
-	if animal.global_position.distance_to(game.me.global_position) > 12.0:
-		animal.global_position = _by(game.me.global_position, Vector3(1.6, 0, 1.4))
+	_sent_by = by()
+	if animal.global_position.distance_to(_sent_by.global_position) > 12.0:
+		animal.global_position = _by(_sent_by.global_position, Vector3(1.6, 0, 1.4))
 	var way: PackedVector3Array = level.path(animal.global_position, to)
 	if way.size() < 2:
 		return
@@ -267,7 +283,7 @@ func _animal_key() -> void:
 
 
 func _animal_there() -> void:
-	game.shots.plant(game.me, animal.global_position + Vector3(0, 0.05, 0), Vector3.UP)
+	game.shots.plant(_sent_by if is_instance_valid(_sent_by) and _sent_by.is_player else game.me, animal.global_position + Vector3(0, 0.05, 0), Vector3.UP)
 	game.hud.banner("Delivered!", "Matilda is on her way back. Then press B.")
 	_hop_t = POUCH_REST
 

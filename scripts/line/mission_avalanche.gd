@@ -21,6 +21,10 @@ var _way_i := 0
 var _way_t := 0.0
 
 
+func shows() -> Array:
+	return ["_snow_comes", "_snow_stops"]
+
+
 func _set_up() -> void:
 	_check = _spot("arrive")
 	for d in level.spots.get("drums", []):
@@ -245,7 +249,7 @@ func _run(dt: float, me: Vector3) -> void:
 				say("engineer", "Lights out. Who's afraid of the dark? He is.", "d2")
 				_begin(5)
 		5:
-			if _phase == 0 and game.use_t > 1.0:
+			if _phase == 0 and game.held("safe") > 1.0:
 				_phase = 1
 				_come(8, _wave_from("tunnel"), _spot("control"), ["e_storm", "e_rifle", "e_armor"])
 				say("heavy", "They want him back! I don't know why!", "e2", Vector3.INF, 1.0)
@@ -321,42 +325,60 @@ func _open_door() -> void:
 	if _door_shut:
 		_door_shut = false
 		job_gone("door")
-		level.open_gate("tunnel_door")
+		act("open_gate", ["tunnel_door"])
 
 
 func _drop_dish() -> void:
 	if not _dish_up:
 		return
 	_dish_up = false
-	if level.has_method("wreck"):
-		level.wreck("dish")
+	act("wreck", ["dish"])
 	game.shake(_spot("plateau"), 60.0)
 	game.bank.play("boom/cannon", _spot("plateau"), 6.0, 0.6)
 
 
 # ---- 8: the run
 func _start_slide() -> void:
+	auto_runs = true
+	var last := -1.0e9                    # it starts behind the last one of you
+	for u in game.people():
+		last = maxf(last, game.plan_of(u.global_position).y)
+	var y0: float = last + RUN_LEAD + 8.0 + 5.0 * _caught
+	var z: Array = plan["size"]
+	var fast: float = {"easy": 4.6, "normal": 5.2, "hard": 5.7}[game.difficulty] * pow(0.9, _caught)          # every time it catches you it comes a little slower
+	all_do("_snow_comes", [y0, game.plan_of(_spot("cabin")).y - 14.0, float(z[0]) - 20.0, fast])
+	say("sniper", "Uh. The mountain is moving.", "h1", Vector3.INF, 1.0)
+	say("medic", "RUN!", "h2", Vector3.INF, 1.0)
+
+
+func _snow_comes(from: float, to: float, wide: float, fast: float) -> void:
 	if _snow_slide:
 		_snow_slide.queue_free()
 	_snow_slide = Slide.new()
 	game.add_child(_snow_slide)
-	auto_runs = true
-	var y0: float = game.plan_of(game.me.global_position).y + RUN_LEAD + 8.0 + 5.0 * _caught
-	var z: Array = plan["size"]
-	var fast: float = {"easy": 4.6, "normal": 5.2, "hard": 5.7}[game.difficulty] * pow(0.9, _caught)          # every time it catches you it comes a little slower
-	_snow_slide.setup(game, y0, game.plan_of(_spot("cabin")).y - 14.0, 20.0, float(z[0]) - 20.0, fast)
-	say("sniper", "Uh. The mountain is moving.", "h1", Vector3.INF, 1.0)
-	say("medic", "RUN!", "h2", Vector3.INF, 1.0)
+	_snow_slide.setup(game, from, to, 20.0, wide, fast)
 	if _cabin == null:
 		_cabin = _make_cabin()
 		game.add_child(_cabin)
 	_cabin.global_position = _list("cabin_out")[0] if not _list("cabin_out").is_empty() else _spot("cabin")
 
 
+func _snow_stops() -> void:
+	if _snow_slide:
+		_snow_slide.stop()
+
+
 func _run_step(_dt: float, me: Vector3) -> void:
 	counter = "%d m to the cable car" % int(me.distance_to(aim))
 	if _snow_slide == null:
 		return
+	for u in game.people():                # with friends: whoever the snow catches is put back beside the others
+		if u != lead and _snow_slide.gap(u.global_position) < 0.0 and level.floor_of(u.global_position) < 0:
+			u.global_position = _near(me + Vector3(1.0, 0, 0.6)) + Vector3(0, 0.2, 0)
+			u.velocity = Vector3.ZERO
+			if u.downed:
+				u.get_up(1.0)
+			game.note_for(u.uid, "The snow got you. Run!")
 	var gap: float = _snow_slide.gap(me)
 	progress = clampf(gap / 45.0, 0.0, 1.0)
 	progress_text = "The avalanche is %d m behind you" % maxi(0, int(gap))
@@ -374,7 +396,7 @@ func _run_step(_dt: float, me: Vector3) -> void:
 		_start_slide()
 		return
 	if me.distance_to(_spot("cabin")) < 3.6:
-		_snow_slide.stop()
+		all_do("_snow_stops")
 		_finish()
 
 
@@ -386,18 +408,20 @@ func _bruno(dt: float, me: Vector3) -> void:
 	_dog_t -= dt
 	if _dog_to == null or not is_instance_valid(_dog_to) or not _dog_to.downed or not _dog_to.alive:
 		_dog_to = null
-		if game.me.downed:
-			_dog_to = game.me
+		var hurt: Array = game.people().filter(func(u): return u.downed)
+		if not hurt.is_empty():
+			_dog_to = hurt[0]
 		else:
 			for u in game.squad():
 				if u.downed and u.alive:
 					_dog_to = u
 					break
-	var to: Vector3 = _dog_to.global_position if _dog_to else me + Vector3(sin(game._yaw), 0, cos(game._yaw)) * 2.2 + Vector3(1.0, 0, 0)
+	var yaw := yaw_of(lead)
+	var to: Vector3 = _dog_to.global_position if _dog_to else me + Vector3(sin(yaw), 0, cos(yaw)) * 2.2 + Vector3(1.0, 0, 0)
 	var here := animal.global_position
 	var d := here.distance_to(to)
 	if d > 34.0:
-		animal.global_position = _near(to + Vector3(sin(game._yaw), 0, cos(game._yaw)) * 9.0)      # he knows a shorter way
+		animal.global_position = _near(to + Vector3(sin(yaw), 0, cos(yaw)) * 9.0)      # he knows a shorter way
 		_way = PackedVector3Array()
 		return
 	if _dog_to and d < 1.5:
@@ -408,7 +432,8 @@ func _bruno(dt: float, me: Vector3) -> void:
 		if h >= G.REVIVE:
 			_dog_to.set_meta("help", 0.0)
 			_dog_to.get_up()
-			game.hud.note("Bruno got %s back up" % ("you" if _dog_to == game.me else _dog_to.call_sign))
+			for u in game.people():
+				game.note_for(u.uid, "Bruno got %s back up" % ("you" if _dog_to == u else _dog_to.call_sign))
 			_dog_to = null
 	elif d > (1.4 if _dog_to else 2.6):
 		_way_t -= dt

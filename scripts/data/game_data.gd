@@ -10,7 +10,7 @@ extends RefCounted
 const GAME_VERSION := "1.0.0-test"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A change that doesn't touch them keeps it, so 0.10.0 to 0.11.0 still play together.
-const NET_VERSION := "1.0.0"         # (Hold the Line together, 2026-12-25)
+const NET_VERSION := "1.0.1"         # (Hold the Line together, 2026-12-25)
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]

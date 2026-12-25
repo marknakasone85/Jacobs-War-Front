@@ -25,6 +25,9 @@ const Arms := preload("res://scripts/line/arms.gd")
 const Gear := preload("res://scripts/line/gear.gd")
 const Car := preload("res://scripts/line/car.gd")
 const Truck := preload("res://scripts/line/truck.gd")
+const Heli := preload("res://scripts/line/heli.gd")
+const Drone := preload("res://scripts/line/drone.gd")
+const Animals := preload("res://scripts/battle/models_animal.gd")
 
 const SNAP := 0.05                 # seconds between two pictures of where everybody is
 const NEWS := 0.1                  # and between two looks at what the mission says
@@ -49,8 +52,7 @@ const WOKE := 2048                 # nothing was sent about this one for a momen
 const KINDS := ["rocket", "grenade", "shell40"]
 const BASE := ["title", "hint", "aim", "aim_name", "progress", "progress_text", "counter", "tasks", "crates", "gates", "animal_state", "animal_name", "animal_kind", "charges",
 	"animal_does", "animal_always", "_animal_flies", "auto_runs", "_check", "_phase", "_wave", "_hold"]
-const MISSION_MAY := ["fire", "put_animal", "_ammo_box"]
-const PARTS_MAY := ["shots", "finds"]
+const MISSION_MAY := ["fire", "put_animal", "_ammo_box", "carrier", "thing_does", "captive"]
 const V3 := TYPE_VECTOR3
 const F := TYPE_FLOAT
 const I := TYPE_INT
@@ -59,11 +61,13 @@ const B := TYPE_BOOL
 ## What may come from the host, and what's in it.
 const TELLS := {"welcome": [TYPE_DICTIONARY], "ride": [], "born": [TYPE_ARRAY], "gone": [I], "who": [I, I, S, TYPE_ARRAY], "down": [I, F], "up": [I], "dead": [I, S, V3, B, I], "moved": [I, V3, F],
 	"news": [TYPE_DICTIONARY], "did": [S, S, TYPE_ARRAY], "glass": [I, V3], "boom": [V3, F, F, I, I, B], "fly": [I, I, S, V3, V3, F], "landed": [I], "pack": [I, V3, V3], "pack_gone": [V3], "fire": [V3, F, F],
-	"find": [I, S, V3], "found": [I], "got": [S], "refill": [B], "hurt": [V3, F], "armor": [B], "plate": [B], "hit": [B, B], "kill": [I, S, S], "truck": [I], "drum": [], "helped": [I],
-	"radio": [S, S, I, V3, F], "banner": [S, S, B], "tip": [S, S, F], "note": [S], "fade": [F], "shake": [V3, F], "sound": [S, V3, F, F], "sound2": [S, F, F], "movers": [TYPE_ARRAY], "finish": []}
+	"find": [I, S, V3], "found": [I], "got": [S], "refill": [B], "hurt": [V3, F], "armor": [B], "plate": [B], "hit": [B, B], "kill": [I, S, S], "truck": [I], "fell": [I], "drum": [], "helped": [I],
+	"radio": [S, S, I, V3, F], "banner": [S, S, B], "tip": [S, S, F], "note": [S], "fade": [F], "shake": [V3, F], "sound": [S, V3, F, F], "sound2": [S, F, F], "movers": [TYPE_ARRAY], "finish": [],
+	"sit": [I, I, V3], "mounted": [I], "slide": [V3, V3, F], "mark": [V3, F, F], "seen": [TYPE_ARRAY], "cast": [S, TYPE_DICTIONARY]}
 ## What a friend may ask for.
 const ASKS := {"hello": [TYPE_DICTIONARY], "shot": [I, V3, TYPE_PACKED_VECTOR3_ARRAY, F], "throw": [I, S, V3, V3], "stab": [I], "use": [S, V3], "help": [I], "take": [I], "plant": [V3, V3], "b": [], "f": [],
-	"answer": [S], "order": [S, V3, V3, I], "jump": [], "fall": [F], "again": [], "restart": [], "skip": []}
+	"answer": [S], "order": [S, V3, V3, I], "jump": [], "fall": [F], "again": [], "restart": [], "skip": [],
+	"choose": [], "off": [], "mark": [V3, F, F], "seen": [TYPE_ARRAY]}
 
 var game: Node
 var host := false
@@ -74,6 +78,8 @@ var showing := false               # a friend: what's happening right now came f
 var curtain := true                # the picture is dark: somebody's computer is still building the level
 var live := false                  # the level stands (host), the host has let us in (friend)
 var started := false               # the ride has begun
+var alike := false                 # what's being built now, every computer builds by itself (_set_up, _ride)
+var rode := false                  # the host has run the mission's _ride() (a test that starts in the middle hasn't)
 
 var _friends := {}                 # the host: peer id -> Friend
 var _known := {}                   # the host: uid -> what the others know about him
@@ -104,6 +110,9 @@ var _movers := {}                  # name -> node
 var _names: Array = []             # the movers in the order of the host's list
 var _mover_tracks := {}
 var _wanted := {}                  # finds I've asked for
+var _falling := {}                 # helicopters on their way down
+var _casts := {}                   # name -> who plays in it (cast())
+var _cast_said := {}               # the host: what each of them was last doing
 var _press_n := 0
 
 var _dark: ColorRect
@@ -264,8 +273,6 @@ func _ready() -> void:
 	var z: Array = game.level_plan.get("size", [260, 232])
 	_step = STEP if maxf(float(z[0]), float(z[1])) < 1200.0 else 20.0
 	_wait_until = Net.now + float(Settings.arg("wire-wait", str(WAIT)))
-	if host:
-		live = true
 	_heard = Net.now
 	print("WIRE %s, level %d, %s" % ["host" if host else "friend", int(game.level_info["n"]), game.difficulty])
 
@@ -308,6 +315,9 @@ func _host_step(dt: float) -> void:
 		game.safe_until[game.me.uid] = game.clock + 0.3
 	for pid in _friends:
 		_care(pid, _friends[pid], dt)
+	for g in game.mounts:
+		if is_instance_valid(g) and g.who != null and g.who != game.me:
+			g.follow()
 	_past_t -= dt
 	if _past_t <= 0.0 and not _friends.is_empty():
 		_past_t = 0.033
@@ -321,6 +331,8 @@ func _host_step(dt: float) -> void:
 	if _news_t <= 0.0:
 		_news_t = maxf(0.0, _news_t + NEWS)
 		_send_news()
+		if not _casts.is_empty():
+			_send_casts()
 	_shots_t -= dt
 	if _shots_t <= 0.0 and not _shot_buf.is_empty():
 		_shots_t = 0.033
@@ -344,9 +356,15 @@ func _friend_step(dt: float) -> void:
 	if _me_t <= 0.0:
 		_me_t = maxf(0.0, _me_t + REPORT)
 		_report()
-	for nm in _movers:
-		if nm != "animal":
-			show_mover(nm, _movers[nm])
+	if game.mission.step > 0:          # (on the way in every computer moves them by itself)
+		for nm in _movers:
+			if nm != "animal":
+				show_mover(nm, _movers[nm])
+	if not _casts.is_empty():
+		_play_casts(dt)
+	for g in game.mounts:
+		if is_instance_valid(g) and g.who != null and g.who != game.me:
+			g.follow()
 	if Net.now - _heard > 3.0 and int(Net.now * 2.0) % 12 == 0 and not game.mission.done:
 		game.hud.tip("quiet%d" % int(Net.now / 20.0), "Waiting for %s's computer. If this takes long, go closer to the Wi-Fi box." % Net.player_name(1), 4.0)
 
@@ -376,7 +394,15 @@ func _begin_ride() -> void:
 	tell("ride", [])
 	print("WIRE everybody is here: off we go (%d friends)" % _ready_ones().size())
 	if game.mission.step == 0:
-		game.mission._ride()
+		_ride_in()
+
+
+## The way in runs on every computer by itself.
+func _ride_in() -> void:
+	alike = true
+	rode = true
+	game.mission._ride()
+	alike = false
 
 
 ## A friend's computer has built the level: their soldier is the one they picked, and until now a brain moved him.
@@ -455,6 +481,9 @@ func _left(pid: int) -> void:
 	if u == null or not is_inside_tree():
 		return
 	var was: String = u.call_sign
+	for g in game.mounts:
+		if is_instance_valid(g) and g.who == u:
+			g.who = null
 	u.peer = 0
 	u.is_player = false
 	u.call_sign = str(G.call_signs(1, RandomNumberGenerator.new())[0])
@@ -487,12 +516,18 @@ func _welcome(pid: int, u: Node) -> void:
 	for k in game.shots._packs:
 		if is_instance_valid(k["who"]):
 			packs.append([k["who"].uid, k["pos"]])
-	tell_to(pid, "welcome", [{"you": u.uid, "clock": game.clock, "step": game.mission.step, "started": started, "ride": game.mission._ride_t, "done": game.mission.done, "units": units, "finds": finds, "packs": packs,
-		"history": _history, "news": _sent, "movers": _movers.keys()}], true)
+	tell_to(pid, "welcome", [{"rode": rode, "you": u.uid, "clock": game.clock, "step": game.mission.step, "started": started, "ride": game.mission._ride_t, "done": game.mission.done, "units": units, "finds": finds, "packs": packs,
+		"history": _history, "news": _sent, "movers": _all_names, "casts": _cast_said}], true)
 
 
 func _born(u: Node) -> Array:
-	return [u.uid, u.kit_id, u.team, u.call_sign, u.peer, u.global_position, u.rotation.y, (u.guns.map(func(s): return str(s["id"])) if "guns" in u else []), u.alive, u.downed, float(u.bleed), str(u.last_how)]
+	return [u.uid, u.kit_id, u.team, u.call_sign, u.peer, u.global_position, u.rotation.y, (u.guns.map(func(s): return str(s["id"])) if "guns" in u else []), u.alive, u.downed, float(u.bleed), str(u.last_how),
+		_carrier_of(u), u.seat if "seat" in u else Vector3.ZERO, str(u.get("sort")) if u.get("sort") != null else ""]
+
+
+## Which of the mission's helicopters, boats or cars somebody rides on (-1: none).
+func _carrier_of(u: Node) -> int:
+	return game.mission.carriers.find(u.riding) if "riding" in u and u.riding != null else -1
 
 
 ## Every friend's soldier, every step: health, the menu, and what they hold E on.
@@ -647,10 +682,11 @@ func tell_to(pid: int, what: String, args: Array, early := false) -> void:
 
 
 ## Something of the place has changed. It's kept, for whoever comes in later.
-func did(part: String, what: String, args: Array) -> void:
-	if not host or not live:          # (what's there from the start, every computer builds by itself)
+func did(part: String, what: String, args: Array, keep := true) -> void:
+	if not host or not live or alike:          # (what's there from the start, every computer builds by itself)
 		return
-	_history.append([part, what, args])
+	if keep:
+		_history.append([part, what, args])
 	tell("did", [part, what, args])
 
 
@@ -723,11 +759,21 @@ func boom(p: Vector3, dmg: float, r: float, who: Node, team: int, big: bool) -> 
 	_history.append(["level", "blast", [p, r * 0.62, dmg]])
 	_loud_was = loud
 	loud = 0                       # its noise comes with it
+	_hush = true
 	return true
 
 
 func boom_over() -> void:
 	loud = _loud_was
+	_hush = false
+
+
+var _hush := false
+
+## The ground shakes for everybody (an explosion says so by itself).
+func shook(p: Vector3, r: float) -> void:
+	if host and not _hush:
+		tell("shake", [p, float(r)])
 
 
 func glass(body: Object, p: Vector3) -> void:
@@ -740,11 +786,17 @@ func planted(pack: Dictionary, n: Vector3) -> void:
 	tell("pack", [int(pack["who"].uid), (pack["pos"] as Vector3), n])
 
 
+func moves(nm: String) -> bool:
+	return _movers.has(nm)
+
+
+var _named := -1
+var _all_names: Array = []
+
 func mover(nm: String, n: Node3D) -> void:
 	_movers[nm] = n
-	if host:
-		tell("movers", [_movers.keys()])
-	else:
+	_named = -1
+	if not host:
 		_mover_tracks[nm] = Track.new()
 
 
@@ -752,8 +804,144 @@ func hurt(u: Node, from: Vector3, dmg: float) -> void:
 	tell_to(u.peer, "hurt", [from, dmg])
 
 
+func tell_news() -> void:
+	if host:
+		_send_news()
+
+
+## The mission has just put a friend somewhere: tell them now, before anything else happens to them there.
+func put(u: Node) -> void:
+	if host and _friends.has(u.peer):
+		_scan()
+		_move_friend(u, _friends[u.peer])
+
+
 func finish() -> void:
 	tell("finish", [])
+
+
+func note_for(id: int, text: String) -> void:
+	var u: Node = game.by_uid(id)
+	if host and u and u.is_player:
+		tell_to(u.peer, "note", [text])
+
+
+## Does another computer decide what happens to this one? (On the host: a friend's soldier. On a friend's: everybody but you.)
+func not_mine(u: Node) -> bool:
+	return u.peer > 1 if host else u != game.me
+
+
+## A pigeon, a drone or a sensor has found enemies: red marks for everybody.
+func marked(p: Vector3, r: float, secs: float) -> void:
+	if host:
+		tell("mark", [p, r, float(secs)])
+	elif not showing:
+		ask("mark", [p, r, float(secs)])
+
+
+func sensed(who: Array) -> void:
+	if host:
+		tell("seen", [who.slice(0, 40)])
+	else:
+		ask("seen", [who.slice(0, 40)])
+
+
+## Dots on this computer's map.
+func _dots(who: Array) -> void:
+	for id in who:
+		var u: Node = game.by_uid(id) if id is int else null
+		if u and u.team == 0 and u.alive:
+			game.hud.map.seen[id] = {"who": u, "pos": u.global_position, "t": game.clock - 0.8, "car": false}
+
+
+## A friend takes hold of a gun that's fixed to the ground.
+func lend(m: Node, u: Node) -> void:
+	if m.who == null:
+		m.who = u
+		tell_to(u.peer, "mounted", [int(m.id)])
+
+
+# ---------------------------------------------------------------- a troop, an army, a creature: things with a life of their own
+## `of` moves and animates some figures: on the host by itself, on a friend's computer only as the host says. It has
+##   cast() -> [[node, what it's doing (the dictionary for its model)]...], always in the same order (a node may be null)
+##   play(i, doing, dt)        a friend's computer: animate number i
+## Call this once on every computer (in _set_up, or where it's made in something that runs everywhere).
+func cast(nm: String, of: Object) -> void:
+	_casts[nm] = of
+
+
+func _send_casts() -> void:
+	for nm in _casts:
+		var of = _casts[nm]
+		if not is_instance_valid(of):
+			continue
+		var list: Array = of.cast()
+		var news := {}
+		for i in list.size():
+			var said: Array = _cast_said.get(nm, [])
+			while said.size() <= i:
+				said.append({})
+			_cast_said[nm] = said
+			var now := {}
+			for k in list[i][1]:
+				var v = list[i][1][k]
+				now[k] = snappedf(v, 0.05) if v is float else (v.snappedf(0.05) if v is Vector3 else v)
+			now["_there"] = is_instance_valid(list[i][0]) and list[i][0].visible
+			var fresh := {}
+			for k in now:
+				if not said[i].has(k) or typeof(said[i][k]) != typeof(now[k]) or said[i][k] != now[k]:
+					fresh[k] = now[k]
+			for k in said[i]:
+				if not now.has(k):
+					fresh[k] = null
+			if not fresh.is_empty() and plain(fresh):
+				said[i] = now
+				news[i] = fresh
+		if not news.is_empty():
+			tell("cast", [nm, news])
+
+
+## What each of them does, on a friend's computer.
+var _roles := {}
+
+func _hear_cast(nm: String, news: Dictionary) -> void:
+	if not _casts.has(nm):
+		return
+	var all: Dictionary = _roles.get(nm, {})
+	for i in news:
+		if not i is int or not news[i] is Dictionary or i < 0 or i > 200:
+			continue
+		if not all.has(i):
+			all[i] = {}
+		for k in news[i]:
+			if news[i][k] == null:
+				all[i].erase(k)
+			else:
+				all[i][k] = news[i][k]
+	_roles[nm] = all
+
+
+func _play_casts(dt: float) -> void:
+	for nm in _casts:
+		var of = _casts[nm]
+		if not is_instance_valid(of):
+			continue
+		var list: Array = of.cast()
+		var all: Dictionary = _roles.get(nm, {})
+		for i in list.size():
+			var n = list[i][0]
+			if not is_instance_valid(n):
+				continue
+			var doing: Dictionary = all.get(i, {})
+			n.visible = doing.get("_there", true) == true
+			var key := "%s.%d" % [nm, i]
+			if not _mover_tracks.has(key):
+				_mover_tracks[key] = Track.new()
+			var sp := show_mover(key, n)
+			if of.has_method("play_one"):
+				of.play_one(i, doing, dt)
+			else:
+				of.play(i, doing, dt, sp)
 
 
 # ---------------------------------------------------------------- the host: what everybody needs to see
@@ -766,13 +954,12 @@ func _scan() -> void:
 	for id in here:
 		var u: Node = here[id]
 		if not _known.has(id):
-			_known[id] = {"u": u, "alive": u.alive, "downed": u.downed, "peer": u.peer, "sign": u.call_sign, "slots": _slots(u)}
+			_known[id] = {"u": u, "alive": u.alive, "downed": u.downed, "peer": u.peer, "sign": u.call_sign, "slots": _slots(u), "on": _carrier_of(u)}
 			tell("born", [_born(u)])
 			continue
 		var k: Dictionary = _known[id]
 		if k["alive"] and not u.alive:
-			k["alive"] = false
-			tell("dead", [id, str(u.last_how), (u.last_push if "last_push" in u else Vector3.ZERO), (u.last_blown if "last_blown" in u else false), int(u.last_shooter)])
+			died(u)
 		elif k["downed"] != u.downed:
 			k["downed"] = u.downed
 			tell("down" if u.downed else "up", [id, float(u.bleed)] if u.downed else [id])
@@ -781,6 +968,9 @@ func _scan() -> void:
 			k["sign"] = u.call_sign
 			k["slots"] = _slots(u)
 			tell("who", [id, int(u.peer), str(u.call_sign), k["slots"]])
+		if k["on"] != _carrier_of(u):
+			k["on"] = _carrier_of(u)
+			tell("sit", [id, k["on"], u.seat])
 	for id in _known.keys():
 		if not here.has(id):
 			var was: bool = _known[id]["alive"]
@@ -789,6 +979,14 @@ func _scan() -> void:
 			_past.erase(id)
 			if was:                # (the dead lie where they are, and every computer clears up by itself)
 				tell("gone", [id])
+
+
+## Somebody has just fallen (game.gd on_dead).
+func died(u: Node) -> void:
+	if not host or not _known.has(u.uid) or not _known[u.uid]["alive"]:
+		return
+	_known[u.uid]["alive"] = false
+	tell("dead", [u.uid, str(u.last_how), u.last_push, bool(u.last_blown), int(u.last_shooter)])
 
 
 static func _slots(u: Node) -> Array:
@@ -819,11 +1017,11 @@ func _bits(u: Node) -> int:
 	return b
 
 
-## One soldier: 16 bytes. Something with wheels: 20.
+## One soldier: 16 bytes. Something with wheels or a rotor: 21.
 func _record(u: Node) -> PackedByteArray:
 	var foot := "guns" in u
 	var b := PackedByteArray()
-	b.resize(16 if foot else 20)
+	b.resize(16 if foot else 21)
 	b.encode_u16(0, int(u.uid) & 0xFFFF)
 	b[2] = 0 if foot else 1
 	b.encode_u16(3, _bits(u))
@@ -840,6 +1038,7 @@ func _record(u: Node) -> PackedByteArray:
 		b[17] = clampi(int(u.get("cargo") if u.get("cargo") != null else 0), 0, 255)
 		b[18] = clampi(ceili(u.hp / maxf(1.0, u.max_hp) * 255.0), 0, 255)
 		b.encode_s8(19, clampi(roundi(u.speed * 8.0), -127, 127))
+		b.encode_s8(20, clampi(roundi(u.rotation.z / 0.6 * 127.0), -127, 127))
 	return b
 
 
@@ -882,10 +1081,20 @@ func _send_snap() -> void:
 	var mv := PackedByteArray()
 	var mn := 0
 	var i := 0
-	for nm in _movers:
-		var n = _movers[nm]
+	var all := _movers.duplicate()          # what the mission moves, and everybody in a cast
+	for nm in _casts:
+		if is_instance_valid(_casts[nm]):
+			var list: Array = _casts[nm].cast()
+			for k in list.size():
+				all["%s.%d" % [nm, k]] = list[k][0] if is_instance_valid(list[k][0]) else null
+	if all.size() != _named:
+		_named = all.size()
+		_all_names = all.keys()
+		tell("movers", [_all_names])
+	for nm in all:
+		var n = all[nm]
 		i += 1
-		if not is_instance_valid(n) or mn > 30:
+		if not is_instance_valid(n) or mn >= 45:
 			continue
 		var r := PackedByteArray()
 		r.resize(19)
@@ -901,6 +1110,9 @@ func _send_snap() -> void:
 		_last[nm] = [r, Net.now]
 		mv.append_array(r)
 		mn += 1
+	if mv.size() > 0 and cur.size() + mv.size() > CHUNK:
+		parts.append(PackedByteArray())
+		counts.append(0)
 	for pid in to:
 		var f: Friend = _friends[pid]
 		var u: Node = game.by_uid(f.uid)
@@ -931,7 +1143,7 @@ func _send_news() -> void:
 	var d := {}
 	_fresh(d, "step", m.step)
 	for nm in BASE + m.shared():
-		var v = m.get(nm)
+		var v = _look_up(m, nm)
 		match typeof(v):
 			TYPE_FLOAT:
 				v = snappedf(v, 0.02)
@@ -946,8 +1158,22 @@ func _send_news() -> void:
 		var a: Dictionary = game.orders.active[t]
 		sent[t] = {"pos": a["pos"], "set": a["set"], "name": a["name"], "with": a["with"], "t": 0.0}
 	_fresh(d, "orders", sent)
+	_fresh(d, "offers", m.carriers.map(func(c): return str(c.offer) if is_instance_valid(c) else ""))
+	var hands := {}
+	for g in game.mounts:
+		if is_instance_valid(g) and is_instance_valid(g.who):
+			hands[g.id] = int(g.who.uid)
+	_fresh(d, "hands", hands)
 	if not d.is_empty():
 		tell("news", [d])
+
+
+## "troop.friends": what the mission calls troop has a variable called friends.
+static func _look_up(m: Node, nm: String) -> Variant:
+	if not "." in nm:
+		return m.get(nm)
+	var o = m.get(nm.get_slice(".", 0))
+	return o.get(nm.get_slice(".", 1)) if is_instance_valid(o) else null
 
 
 func _fresh(d: Dictionary, nm: String, v: Variant) -> void:
@@ -1061,9 +1287,18 @@ func got_me(pid: int, b: PackedByteArray) -> void:
 
 ## A friend's soldier on the host's computer.
 func _steer_friend(u: Node, f: Friend, dt: float) -> void:
+	f.clock.run(Net.now, dt)
+	if u.riding and is_instance_valid(u.riding):          # he sits on something, and that's where he is
+		if not f.track.a.is_empty():
+			_pose(u, f.track.at(f.clock.t), dt)
+		_sits(u)
+		f.at = u.global_position
+		if u.downed:
+			u.bleed -= dt
+		u._animate(dt)
+		return
 	if f.at != Vector3.INF and u.global_position.distance_to(f.at) > 0.06:          # the mission (or a checkpoint) has put him somewhere
 		_move_friend(u, f)
-	f.clock.run(Net.now, dt)
 	if not f.track.a.is_empty() and f.acked == f.seq:
 		var s: Array = f.track.at(f.clock.t)
 		_pose(u, s, dt)
@@ -1084,6 +1319,11 @@ func _steer_friend(u: Node, f: Friend, dt: float) -> void:
 func _move_friend(u: Node, f: Friend) -> void:
 	if int(_sent.get("step", 0)) != game.mission.step:          # first that the boats have landed, then where
 		_send_news()
+	if _known.has(u.uid) and _known[u.uid]["on"] != _carrier_of(u):          # and first that he has got off
+		_scan()
+	for m in game.mounts:
+		if is_instance_valid(m) and m.who == u:
+			m.who = null
 	f.seq = f.seq % 255 + 1
 	f.at = u.global_position
 	f.track.a.clear()
@@ -1091,6 +1331,16 @@ func _move_friend(u: Node, f: Friend) -> void:
 	var turn := float(u.get_meta("turn", 99.0))
 	u.remove_meta("turn")
 	tell_to(u.peer, "moved", [f.seq, u.global_position, turn])
+
+
+## On the skids, in the boat: with it, low, turned the way they look.
+static func _sits(u: Node) -> void:
+	u.global_position = u.riding.to_global(u.seat)
+	u.velocity = Vector3.ZERO
+	u.speed = 0.0
+	u.sprinting = false
+	u.crouch = 1.0
+	u.rotation.y = float(u.ctl["yaw"])
 
 
 ## The same for everybody another computer moves: how they stand, look and hold their gun.
@@ -1213,10 +1463,7 @@ func got_ask(pid: int, e: int, what: String, args: Array) -> void:
 		"use":
 			for x in game.uses.duplicate():
 				if str(x["id"]) == args[0] and (x["pos"] as Vector3).distance_to(args[1]) < 0.6 and (x["pos"] as Vector3).distance_to(u.global_position + Vector3(0, 0.8, 0)) < float(x["r"]) + 1.5:
-					if str(x["id"]) in ["mount", "board", "wire"]:          # (a gun, a ride, a rope: not for friends yet)
-						tell_to(pid, "note", ["Only %s can use that for now" % Net.player_name(1)])
-					else:
-						m.on_use(x, u)
+					m.on_use(x, u)
 					break
 		"help":
 			var v: Node = game.by_uid(args[0])
@@ -1229,7 +1476,14 @@ func got_ask(pid: int, e: int, what: String, args: Array) -> void:
 				if int(o["id"]) == args[0] and Vector2(o["pos"].x - u.global_position.x, o["pos"].z - u.global_position.z).length() < 3.0:
 					game.finds.gone(args[0])
 					tell("found", [args[0]])
-					tell_to(pid, "got", [str(o["kind"])])
+					if str(o["kind"]) in ["banana", "leaf"]:          # (those are everybody's)
+						m.user = u
+						loud += 1
+						game.finds._take(str(o["kind"]))
+						loud -= 1
+						m.user = null
+					else:
+						tell_to(pid, "got", [str(o["kind"])])
 					if str(o["kind"]) == "armor":
 						u.armor = minf(u.max_armor, u.armor + 45.0)
 		"plant":
@@ -1249,14 +1503,36 @@ func got_ask(pid: int, e: int, what: String, args: Array) -> void:
 				_their_order(u, args[0], args[1], args[2], args[3])
 		"fall":
 			u.take_hit(clampf(args[0], 0.0, 200.0), u.global_position, 0, u.chest(), "fall")
+		"choose":
+			if _may(f, what, 0.5) and u.riding and is_instance_valid(u.riding):
+				u.riding.choose()
+		"off":
+			for g in game.mounts:
+				if is_instance_valid(g) and g.who == u:
+					g.who = null
+		"mark":
+			if _may(f, what, 0.8) and args[1] <= 60.0 and args[2] <= 20.0:
+				game.mark_enemies(args[0], args[1], args[2])
+		"seen":
+			if _may(f, what, 1.0):
+				_dots(args[0])
+				tell("seen", [args[0]], pid)
 
 
 ## They have fired. The gun must be one they carry, not faster than it can, and from about where they stand.
 func _their_shot(u: Node, f: Friend, slot: int, from: Vector3, dirs: PackedVector3Array, t: float) -> void:
-	if slot < 0 or slot >= u.guns.size() or dirs.is_empty() or from.distance_to(u.eye()) > 4.0:
+	var mount: Node = null
+	if slot < 0:                   # a gun that's fixed to the ground
+		for m in game.mounts:
+			if is_instance_valid(m) and m.id == -slot and m.who == u:
+				mount = m
+		if mount == null or from.distance_to(mount.eye()) > 2.5:
+			q["refused"] += 1
+			return
+	elif slot >= u.guns.size() or dirs.is_empty() or from.distance_to(u.eye()) > (4.0 if u.riding == null else 14.0):
 		q["refused"] += 1
 		return
-	var s: Dictionary = u.guns[slot]
+	var s: Dictionary = u.guns[slot] if mount == null else mount.state
 	var g: Dictionary = s["g"]
 	if g.has("projectile") or dirs.size() > int(g.get("pellets", 1)) or not _bullets_left(f, str(s["id"])):
 		q["refused"] += 1
@@ -1265,9 +1541,12 @@ func _their_shot(u: Node, f: Friend, slot: int, from: Vector3, dirs: PackedVecto
 		if not dirs[i].is_finite() or dirs[i].length() < 0.5:
 			return
 		dirs[i] = dirs[i].normalized()
+	if mount:
+		game.shots.fire_for(u, s, from, dirs, clampf(t, Net.now - BACK, Net.now), mount.muzzle())
+		return
 	u.slot = slot
 	# they're a step further than we know, perhaps just round a corner; more than that, and there must not be a wall between
-	if from.distance_to(u.eye()) > 2.2 and not game.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(u.eye(), from, 1)).is_empty():
+	if from.distance_to(u.eye()) > 2.2 and u.riding == null and not game.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(u.eye(), from, 1)).is_empty():
 		from = u.eye()
 	game.shots.fire_for(u, s, from, dirs, clampf(t, Net.now - BACK, Net.now))
 
@@ -1282,7 +1561,7 @@ func _bullets_left(f: Friend, gun: String) -> bool:
 
 
 func _their_throw(u: Node, f: Friend, id: int, kind: String, from: Vector3, vel: Vector3) -> void:
-	if not kind in KINDS or id >= 0 or from.distance_to(u.eye()) > 4.0 or vel.length() > 90.0:
+	if not kind in KINDS or id >= 0 or from.distance_to(u.eye()) > (4.0 if u.riding == null else 14.0) or vel.length() > 90.0:
 		return
 	var g: Dictionary = G.GRENADE
 	var secs := float(G.GRENADE["fuse"])
@@ -1328,7 +1607,7 @@ func ask(what: String, args: Array) -> void:
 
 ## Your own bullets have left the gun (shots.gd).
 func i_fired(from: Vector3, dirs: PackedVector3Array) -> void:
-	ask("shot", [game.me.slot, from, dirs, _clock.t])
+	ask("shot", [game.me.slot if game.mounted == null else -int(game.mounted.id), from, dirs, _clock.t])
 	q["shot_t"] = Net.now
 
 
@@ -1418,7 +1697,7 @@ func got_snap(b: PackedByteArray) -> void:
 			return
 		var id := b.decode_u16(i)
 		var foot := b[i + 2] == 0
-		if b[i + 2] > 1 or not foot and i + 20 > b.size():
+		if b[i + 2] > 1 or not foot and i + 21 > b.size():
 			return
 		var u: Node = _known[id]["u"] if _known.has(id) and is_instance_valid(_known[id]["u"]) else null
 		var bits := b.decode_u16(i + 3)
@@ -1439,7 +1718,8 @@ func got_snap(b: PackedByteArray) -> void:
 				(_tracks[id] as Track).add([t, p, yaw, b.decode_s8(i + 13) / 127.0 * 0.6, bits, 0.0, b[i + 17], _turn_of(b.decode_u16(i + 14)), b.decode_s8(i + 16) / 127.0 * 1.6])
 				u.hp = b[i + 18] / 255.0 * u.max_hp
 				u.speed = b.decode_s8(i + 19) / 8.0
-		i += 16 if foot else 20
+				u.set_meta("roll", b.decode_s8(i + 20) / 127.0 * 0.6)
+		i += 16 if foot else 21
 	for n in b[19]:
 		if i + 19 > b.size():
 			return
@@ -1461,6 +1741,7 @@ func _steer_copy(u: Node, dt: float) -> void:
 	if not "guns" in u:
 		u.rotation.y = float(s[1])
 		u.rotation.x = float(s[2])
+		u.rotation.z = lerpf(u.rotation.z, float(u.get_meta("roll", 0.0)), minf(1.0, dt * 8.0))
 		u._yaw = float(s[6])
 		u._pitch = float(s[7])
 		u.velocity = s[8]
@@ -1471,10 +1752,38 @@ func _steer_copy(u: Node, dt: float) -> void:
 		u._looks(dt)
 		return
 	_pose(u, s, dt)
+	if u.riding and is_instance_valid(u.riding):
+		_sits(u)
+		u._animate(dt)
+		return
 	if u.downed:
 		u.speed = 0.0
 	u._footsteps(dt, u.grounded and u.active())
 	u._animate(dt)
+
+
+## Somebody gets on or off (a friend's computer).
+func _sit(id: int, on: int, seat: Vector3) -> void:
+	var u := _unit(id)
+	if u == null or not "riding" in u:
+		return
+	var c = game.mission.carriers[on] if on >= 0 and on < game.mission.carriers.size() else null
+	if u.riding and is_instance_valid(u.riding):
+		u.riding.riders.erase(u)
+	u.riding = c if is_instance_valid(c) else null
+	if u.riding:
+		u.seat = seat
+		if not u in u.riding.riders:
+			u.riding.riders.append(u)
+	if u == game.me:
+		game.off_mount()
+		game.sight_on = false
+		game._crouch_on = false
+		u._fall = 0.0
+		u.velocity = Vector3.ZERO
+		if u.riding:
+			game._ride_yaw = u.riding.rotation.y
+			game.me.set_physics_process(true)
 
 
 ## Moves it to where the host's is; returns how fast it goes.
@@ -1540,8 +1849,9 @@ func _told(what: String, a: Array) -> void:
 			curtain = false
 			if m.step == 0:
 				var here: Vector3 = me.global_position if me else Vector3.ZERO
-				m._ride()
-				if step > 0:
+				if step == 0:
+					_ride_in()
+				else:              # (a test that starts in the middle)
 					_catch_up(here)
 		"born":
 			_make(a[0])
@@ -1576,6 +1886,9 @@ func _told(what: String, a: Array) -> void:
 		"moved":
 			_seq = clampi(a[0], 0, 255)
 			if me and m.step > 0:
+				if game.mounted:
+					game.off_mount()
+				m._sliders.clear()
 				me.set_physics_process(true)
 				me.global_position = a[1]
 				me.velocity = Vector3.ZERO
@@ -1660,6 +1973,8 @@ func _told(what: String, a: Array) -> void:
 		"truck":
 			game.stats["kills"] += clampi(a[0], 0, 30)
 			game.hud.note("Truck stopped: %d soldiers are out" % clampi(a[0], 0, 30))
+		"fell":
+			game.stats["kills"] += clampi(a[0], 0, 30)
 		"drum":
 			game.stats["drums"] += 1
 			game.hud.coin(10)
@@ -1684,6 +1999,24 @@ func _told(what: String, a: Array) -> void:
 			game.bank.play_flat(a[0], clampf(a[1], -60.0, 12.0), a[2])
 		"movers":
 			_names = a[0].filter(func(s): return s is String)
+		"sit":
+			_sit(a[0], a[1], a[2])
+		"mounted":
+			for g in game.mounts:
+				if is_instance_valid(g) and g.id == a[0] and me and me.active():
+					g.who = null
+					game.take_mount(g)
+		"slide":
+			if me:
+				m._sliders.append({"who": me, "a": a[0], "b": a[1], "s": 0.0, "v": 3.0, "wait": clampf(a[2], 0.0, 12.0)})
+				if a[2] > 0.0:
+					me.set_physics_process(false)          # hang on until it's your turn
+		"mark":
+			game.mark_enemies(a[0], clampf(a[1], 0.0, 300.0), clampf(a[2], 0.0, 120.0))
+		"seen":
+			_dots(a[0])
+		"cast":
+			_hear_cast(a[0], a[1])
 		"finish":
 			if not m.done:
 				m._finish()
@@ -1719,6 +2052,13 @@ func _welcomed(d: Dictionary) -> void:
 	for o in d["finds"]:
 		if o is Array and fits(o, TELLS["find"]) and o[1] in game.finds.LOOK:
 			game.finds.add(o[1], o[2], o[0])
+	started = d.get("started") == true
+	curtain = not started
+	var here: Vector3 = mine.global_position
+	if started and d.get("rode") == true:
+		_ride_in()
+		if step == 0:
+			game.mission._ride_t = float(d.get("ride", 0.0)) if d.get("ride") is float else 0.0
 	for h in d["history"]:
 		if h is Array and h.size() == 3 and h[0] is String and h[1] is String and h[2] is Array:
 			if h[0] == "glass":
@@ -1727,16 +2067,20 @@ func _welcomed(d: Dictionary) -> void:
 			elif not (h[0] == "finds" and h[1] == "drop"):          # (that crate landed long ago)
 				_do(h[0], h[1], h[2], true)
 	_names = (d["movers"] as Array).filter(func(s): return s is String)
-	started = d.get("started") == true
-	curtain = not started
-	var here: Vector3 = mine.global_position
-	if started:
-		game.mission._ride()
-		if step == 0:
-			game.mission._ride_t = float(d.get("ride", 0.0)) if d.get("ride") is float else 0.0
+	if d.get("casts") is Dictionary and plain(d["casts"]):
+		for nm in d["casts"]:
+			if nm is String and d["casts"][nm] is Array:
+				var some := {}
+				for i in d["casts"][nm].size():
+					some[i] = d["casts"][nm][i]
+				_hear_cast(nm, some)
 	_news(d["news"])
 	if started and step > 0:
 		_catch_up(here)
+	for r in d["units"]:
+		if r is Array and r.size() == 15 and r[12] is int and r[13] is Vector3 and r[0] is int:
+			if _known.has(r[0]) and r[12] >= 0:
+				_sit(r[0], r[12], r[13])
 	for k in d["packs"]:
 		if k is Array and fits(k, [I, V3]) and _unit(k[0]):
 			game.shots.plant(_unit(k[0]), k[1], Vector3.UP)
@@ -1758,7 +2102,7 @@ func _catch_up(here: Vector3) -> void:
 
 
 func _make(r: Array, quiet := false) -> void:
-	if not fits(r, [I, S, I, S, I, V3, F, TYPE_ARRAY, B, B, F, S]) or not G.KIT.has(r[1]) or _known.has(r[0]) or _known.size() > 200:
+	if not fits(r, [I, S, I, S, I, V3, F, TYPE_ARRAY, B, B, F, S, I, V3, S]) or not G.KIT.has(r[1]) or _known.has(r[0]) or _known.size() > 200:
 		return
 	var id: int = r[0]
 	var kit: String = r[1]
@@ -1771,8 +2115,36 @@ func _make(r: Array, quiet := false) -> void:
 		u.start()
 		game.fighters.append(u)
 		game.hulls.append(u)
-	elif kit in ["e_heli", "e_drone"]:          # (not shown to friends yet: the levels that have them come next)
-		return
+	elif kit == "e_heli":
+		if _falling.has(id):          # it was shot down, and the host says where it lies now
+			var h = _falling[id]
+			_falling.erase(id)
+			if is_instance_valid(h):
+				h.global_position = r[5]
+				h.rotation.y = r[6]
+				if h._mode == "fall":
+					h._touch_down()
+			return
+		u = Heli.new()
+		u.copy = true
+		game.add_child(u)
+		u.setup(game, id, PackedVector3Array([r[5], r[5] + Vector3.FORWARD]))
+		u.fly_in(r[5], 48.0, 24.0, r[5])
+		u.rotation.y = r[6]
+		if r[8]:
+			game.fighters.append(u)
+		else:
+			u.alive = false
+			u._touch_down()
+			return
+	elif kit == "e_drone":
+		u = Drone.new()
+		u.copy = true
+		u.sort = r[14] if r[14] in ["scout", "gun", "bomb"] else "scout"
+		game.add_child(u)
+		u.setup(game, id, PackedVector3Array([r[5], r[5]]))
+		u.begin()
+		game.fighters.append(u)
 	else:
 		game._next_uid = id
 		u = game.add_fighter(clampi(r[2], 0, 1), kit, str(r[3]).substr(0, 30), r[5], r[6])
@@ -1790,6 +2162,8 @@ func _make(r: Array, quiet := false) -> void:
 	elif r[9]:
 		u._go_down()
 		u.bleed = r[10]
+	if live and r[12] >= 0:
+		_sit(id, r[12], r[13])
 
 
 ## Which guns he carries: what you see in his hands, and what it sounds like.
@@ -1807,8 +2181,13 @@ func _dead(id: int, how: String, push: Vector3, blown: bool, by: int) -> void:
 	u.last_shooter = by
 	_known.erase(id)               # from here on he's only a body, and this computer's own business
 	_tracks.erase(id)
+	if u.kit_id == "e_heli":
+		_falling[id] = u
+		u._vel = push.limit_length(30.0)
 	if "guns" in u:
 		u._die(push.limit_length(30.0), how, blown)
+		if how == "sloth" and is_instance_valid(game.mission.get("flash")):
+			game.mission.flash._give_stars(u)
 	else:
 		_wreck(u, how, false)
 
@@ -1827,15 +2206,17 @@ func _glass(house: int, p: Vector3) -> void:
 
 
 ## Something the host's place did. Only functions of the place, the weather or the few named above; nothing of the engine's.
-func _do(part: String, what: String, args: Array, _late := false) -> void:
+func _do(part: String, what: String, args: Array, late := false) -> void:
 	var on: Object = null
 	match part:
 		"mission":
-			on = game.mission if what in MISSION_MAY else null
+			on = game.mission if what in MISSION_MAY + game.mission.shows() else null
 		"shots":
 			on = game.shots if what in ["add_drum", "drum_gone"] else null
 		"finds":
 			on = game.finds if what == "drop" else null
+		"breakables":
+			on = game.level.get("breakables") if what in ["go", "rattle"] else null
 		"level", "weather", "mines":
 			on = game.get(part) if not what.begins_with("_") and not ClassDB.class_has_method(&"Node3D", what) else null
 	if on == null or not on.has_method(what) or not plain(args):
@@ -1843,6 +2224,8 @@ func _do(part: String, what: String, args: Array, _late := false) -> void:
 		return
 	if args.size() > on.get_method_argument_count(what):
 		return
+	if late and part == "weather" and what == "change" and fits(args, [F, F]):          # it changed long ago
+		args = [args[0], 0.1]
 	on.callv(what, args)
 
 
@@ -1871,8 +2254,25 @@ func _news(d: Dictionary) -> void:
 			"orders":
 				if d[k] is Dictionary:
 					game.orders.active = d[k]
+			"offers":
+				if d[k] is Array:
+					for i in mini(d[k].size(), m.carriers.size()):
+						if is_instance_valid(m.carriers[i]):
+							m.carriers[i].offer = str(d[k][i]).substr(0, 60)
+			"hands":
+				if d[k] is Dictionary:
+					for g in game.mounts:
+						if is_instance_valid(g) and g.who != game.me:
+							var u := _unit(int(d[k].get(g.id, 0)))
+							g.who = u if u != game.me else null
 			_:
-				if k in names and (typeof(m.get(k)) == typeof(d[k]) or m.get(k) == null):
+				if k in names and "." in k:
+					var o = m.get(k.get_slice(".", 0))
+					if is_instance_valid(o) and typeof(o.get(k.get_slice(".", 1))) == typeof(d[k]):
+						o.set(k.get_slice(".", 1), d[k])
+				elif k in names and (typeof(m.get(k)) == typeof(d[k]) or m.get(k) == null):
+					if k == "_phase" and m.get(k) != d[k]:
+						m._t = 0.0
 					m.set(k, d[k])
 
 
@@ -1968,7 +2368,7 @@ func end_buttons(v: Control, hud: Node) -> void:
 	l.text = "Who do you want to be next?"
 	Together.picks(v, 124.0)
 	if host:
-		if n < game.Levels.ROWS.size() and game.Levels.with_friends(n + 1, Net.battle_cfg.get("test", false) == true):
+		if not game.mission.get("quick") and n < game.Levels.ROWS.size() and game.Levels.with_friends(n + 1, Net.battle_cfg.get("test", false) == true):
 			hud._button(v, "Everybody on to level %d: %s" % [n + 1, game.Levels.row(n + 1)["name"]], func() -> void: _on_to(n + 1))
 		hud._button(v, "Everybody plays this one again", func() -> void: _on_to(n))
 		hud._button(v, "Everybody back to the lobby", func() -> void: Net.return_to_lobby())
@@ -2092,6 +2492,33 @@ func _look_at_it(u: Node, s: Array) -> void:
 	_q_prev[u.uid] = [p, d if d.length() < 3.0 else Vector3.ZERO]
 
 
+## The place and what moves in it, in a few words: the same on every computer.
+func _digest() -> String:
+	var m: Node = game.mission
+	var o := PackedStringArray()
+	var b = game.level.get("breakables")
+	o.append("broken=%d" % (b.list.filter(func(x): return x["gone"]).size() if b else 0))
+	o.append("mines=%d/%d" % [game.mines.list.filter(func(x): return x["known"]).size(), game.mines.list.size()])
+	o.append("riders=%d" % game.fighters.filter(func(u): return "riding" in u and u.riding != null).size())
+	o.append("flying=%d" % game.fighters.filter(func(u): return u.kit_id in ["e_heli", "e_drone"] and u.alive and not u.has_meta("thing")).size())
+	o.append("wrecks=%d" % game.hulls.filter(func(u): return is_instance_valid(u) and not u.alive).size())
+	o.append("weather=%s%d" % [game.weather.kind, roundi(game.weather.strength * 10.0)])
+	o.append("guns=%s" % str(game.mounts.filter(func(g): return is_instance_valid(g) and g.who != null).map(func(g): return g.id)))
+	var where := []
+	for nm in _movers:
+		if is_instance_valid(_movers[nm]):
+			where.append("%s(%d, %d, %d)" % [nm, roundi(_movers[nm].global_position.x), roundi(_movers[nm].global_position.y), roundi(_movers[nm].global_position.z)])
+	for nm in _casts:
+		if is_instance_valid(_casts[nm]):
+			var list: Array = _casts[nm].cast()
+			for i in list.size():
+				var n = list[i][0]
+				if is_instance_valid(n) and n.visible:
+					where.append("%s.%d(%d, %d, %d)" % [nm, i, roundi(n.global_position.x), roundi(n.global_position.y), roundi(n.global_position.z)])
+	o.append("movers=" + ";".join(where))
+	return " ".join(o)
+
+
 ## One line every 2 seconds of the host's clock, the same on every computer when all is well (wire_check compares them).
 func _probe(_dt: float) -> void:
 	if game.clock < _probe_t:
@@ -2110,5 +2537,6 @@ func _probe(_dt: float) -> void:
 		str(game.uses.map(func(u): return u["id"])), game.finds.items.size(), game.shots.drums.size(), m.crates.size(), str(m.tasks.map(func(t): return t[1])), m.animal_state, str(m.aim.snapped(Vector3.ONE * 5.0)) if m.aim != Vector3.INF else "-",
 		" ".join(us.map(func(u): return "%d:%s%s:%s%s" % [u.uid, u.kit_id.left(3), "*" if u.is_player else "", str(Vector2(u.global_position.x, u.global_position.z).round()), "!" if u.downed else ""])),
 		str(me.uid) if me else "-", int(me.hp) if me else 0, game.stats["kills"], game.stats["downs"], game.stats["shots"], game.stats["hits"]])
+	print("WIRED %s t=%d %s" % ["HOST" if host else "FRIEND", int(_probe_t) - 2, _digest()])
 	print("WIREQ %s t=%d jerks=%d/%d snaps=%d delay=%.3f late=%.3f kb=%.1f refused=%d back=%d holds=%d calls=%d sent=%.1f got=%.1f answer=%.3f" % ["HOST" if host else "FRIEND", int(_probe_t) - 2, q["jerks"], q["moves"], q["snaps"], _clock.delay, Net.now - _heard, q["bytes"] / 1024.0, q["refused"], q["back"], q["holds"], game.calls.lines.size(),
 		q["sent"] / 1024.0, q["got"] / 1024.0, q["answer"] / maxf(1.0, q["answers"])])

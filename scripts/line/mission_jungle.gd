@@ -12,6 +12,14 @@ var _slap_t := 8.0                # the test player's F
 var _got_map := false
 
 
+func shared() -> Array:
+	return ["flash.job", "flash.leaves"]
+
+
+func shows() -> Array:
+	return ["_rope"]
+
+
 func _set_up() -> void:
 	_check = _spot("clearing")
 	for d in level.spots.get("drums", []):
@@ -27,6 +35,8 @@ func _set_up() -> void:
 	flash = Sloth.new()
 	game.add_child(flash)
 	flash.setup(game, _spot("sloth"))
+	if game.wire:
+		game.wire.cast("flash", flash)
 	animal = flash.node
 	animal_name = "Flash"
 	animal_kind = "flash"
@@ -46,9 +56,7 @@ func _ride() -> void:
 	_begin.call_deferred(1)
 
 
-func _down_the_rope() -> void:
-	var b := _spot("clearing")
-	var a := Vector3(b.x, _bird.global_position.y - 0.6, b.z)
+func _rope(a: Vector3, b: Vector3) -> void:
 	var rope := MeshInstance3D.new()
 	var c := CylinderMesh.new()
 	c.top_radius = 0.022
@@ -61,17 +69,24 @@ func _down_the_rope() -> void:
 	rope.material_override = mat
 	game.add_child(rope)
 	rope.global_position = (a + b) * 0.5
+	get_tree().create_timer(9.0).timeout.connect(rope.queue_free)
+
+
+func _down_the_rope() -> void:
+	var b := _spot("clearing")
+	var a := Vector3(b.x, _bird.global_position.y - 0.6, b.z)
+	all_do("_rope", [a, b])
 	var i := 0
 	for u in [game.me] + game.squad():
 		_bird.let_off(u, a)
-		u.set_physics_process(false)          # whoever waits for the rope hangs on; _slide lets them go at the bottom
-		_sliders.append({"who": u, "a": a, "b": b + Vector3((i % 2) * 0.9 - 0.45, 0.1, (i / 2) * 0.9), "s": 0.0, "v": 0.0, "wait": i * 1.1})
+		if not u.is_player or u == game.me:
+			u.set_physics_process(false)          # whoever waits for the rope hangs on; _slide lets them go at the bottom
+		send_down(u, a, b + Vector3((i % 2) * 0.9 - 0.45, 0.1, (i / 2) * 0.9), i * 1.1, 0.0)
 		i += 1
 	game.bank.play("knife/swish", a, 4.0, 0.5)
 	say("medic", "Who invented ropes? I want a word with him.", "r3")
 	_bird.hover()
 	get_tree().create_timer(9.0).timeout.connect(func() -> void:
-		rope.queue_free()
 		_bird.go([_bird.global_position, b + Vector3(40, 45, 60), b + Vector3(200, 70, 260)], 18.0))
 	_phase = 2
 
@@ -203,9 +218,9 @@ func _run(dt: float, me: Vector3) -> void:
 
 # ---- Flash
 func _animal_key() -> void:
-	if step < 2 or game.me.riding:
+	if step < 2 or by().riding:
 		return
-	var t: String = flash.order(flash.look())
+	var t: String = flash.order(flash.look(by()), by())
 	if t != "":
 		game.hud.note(t)
 

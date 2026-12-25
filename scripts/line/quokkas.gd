@@ -25,10 +25,44 @@ var _full_t := 0.0
 
 func setup(g: Node) -> void:
 	game = g
+	if g.wire:                                     # with friends all of them are there from the start, asleep: the same ones on every computer
+		for i in MANY + 1:
+			list.append(_new_one(i))
+
+
+## With friends (wire.gd): the host's ones hop, the others' only look like it.
+func cast() -> Array:
+	return list.map(func(q): return [q["node"], q["st"]])
+
+
+func play_one(i: int, doing: Dictionary, dt: float) -> void:
+	list[i]["grenade"].visible = doing.get("carry", false) == true
+	Animals.animate(list[i]["node"], doing, dt)
+
+
+func _new_one(i: int) -> Dictionary:
+	var kind := "quokka" if Animals.kinds().has("quokka") else "kangaroo"
+	var n: Node3D = Animals.build(kind, i % maxi(1, Animals.variants(kind)))
+	if kind == "kangaroo":
+		n.scale = Vector3.ONE * 0.36
+	add_child(n)
+	n.visible = false
+	var q := {"node": n, "st": {"speed": 0.0}, "v": 0.0, "grenade": _grenade(), "state": "home"}
+	var paws := n.find_child("Paws", true, false) as Node3D
+	(paws if paws else n).add_child(q["grenade"])
+	if paws == null:
+		q["grenade"].position = Vector3(0, 0.9, -0.42)
+	return q
+
+
+## Whom this one hops to (with friends each of you gets visitors).
+func _whose(q: Dictionary) -> Node:
+	var u = q.get("who")
+	return u if is_instance_valid(u) and u.is_player else game.me
 
 
 func _process(dt: float) -> void:
-	if game == null or game.me == null:
+	if game == null or game.me == null or game.wire and not game.wire.host:
 		return
 	_full_t = maxf(0.0, _full_t - dt)
 	if on and game.playing and list.filter(func(q): return q["state"] != "home").size() < MANY:
@@ -47,7 +81,8 @@ func _process(dt: float) -> void:
 
 # ---------------------------------------------------------------- one of them sets off
 func _send(carries := true) -> void:
-	var me: Vector3 = game.me.global_position
+	var who: Node = game.me if game.wire == null else game.people().pick_random()
+	var me: Vector3 = who.global_position
 	var from := _home(me)
 	if from == Vector3.INF:
 		_next = 0.8                                # nowhere to come from just now: ask again soon
@@ -60,18 +95,10 @@ func _send(carries := true) -> void:
 	if q.is_empty():
 		if list.size() >= MANY + 1:
 			return
-		var kind := "quokka" if Animals.kinds().has("quokka") else "kangaroo"
-		var n: Node3D = Animals.build(kind, list.size() % maxi(1, Animals.variants(kind)))
-		if kind == "kangaroo":
-			n.scale = Vector3.ONE * 0.36
-		add_child(n)
-		q = {"node": n, "st": {"speed": 0.0}, "v": 0.0, "grenade": _grenade()}
-		var paws := n.find_child("Paws", true, false) as Node3D
-		(paws if paws else n).add_child(q["grenade"])
-		if paws == null:
-			q["grenade"].position = Vector3(0, 0.9, -0.42)
+		q = _new_one(list.size())
 		list.append(q)
 	var node: Node3D = q["node"]
+	q["who"] = who
 	node.visible = true
 	node.global_position = from
 	q["home"] = from
@@ -164,7 +191,7 @@ func _one(q: Dictionary, dt: float) -> void:
 	if q["state"] == "home":
 		return
 	q["t"] = float(q["t"]) + dt
-	var me: Node3D = game.me
+	var me: Node3D = _whose(q)
 	var d := n.global_position.distance_to(me.global_position)
 	var want := 0.0
 	var to := me.global_position
@@ -233,7 +260,16 @@ func _one(q: Dictionary, dt: float) -> void:
 
 
 func _give(q: Dictionary) -> void:
-	var me: Node = game.me
+	var me: Node = _whose(q)
+	if me != game.me:                              # a friend's pockets are on the friend's computer
+		game.wire.tell_to(me.peer, "got", ["grenade"])
+		game.note_for(me.uid, LINES[given % LINES.size()])
+		given += 1
+		q["grenade"].visible = false
+		q["state"] = "happy"
+		q["t"] = 0.0
+		(q["st"] as Dictionary).merge({"offer": 0.0, "carry": false}, true)
+		return
 	if me.grenades >= int(me.kit.get("grenades", 0)) + POCKET:
 		if _full_t <= 0.0:
 			_full_t = 7.0

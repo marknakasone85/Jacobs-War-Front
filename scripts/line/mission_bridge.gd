@@ -16,6 +16,14 @@ var _push: Node3D = null           # what Lotus is pushing
 var _down := false
 
 
+func shared() -> Array:
+	return ["_lotus_t"]
+
+
+func shows() -> Array:
+	return ["_make_build", "_shoved"]
+
+
 func _set_up() -> void:
 	_check = _spot("village")
 	for d in level.spots.get("drums", []):
@@ -122,7 +130,7 @@ func _skipped(n: int) -> void:
 		var k := 0
 		for b in _builds:
 			if k < STUFF:
-				_make_build(b)
+				all_do("_make_build", [_builds.find(b)])
 				k += 1
 
 
@@ -161,10 +169,10 @@ func _run(dt: float, me: Vector3) -> void:
 				"lines": ["Last one. Then we do something about this bridge."]},
 				_send_east, func() -> void: _begin(5))
 		5:
-			var set_: int = game.shots.packs_of(game.me).size()
+			var set_: int = our_packs().size()
 			var all: int = _targets["pier"].size()
 			for t in _targets["pier"]:       # a pillar with a pack on it needs no more
-				if game.shots.packs_of(game.me).any(func(k): return (k["pos"] as Vector3).distance_to(t["pos"]) < 5.0):
+				if our_packs().any(func(k): return (k["pos"] as Vector3).distance_to(t["pos"]) < 5.0):
 					job_gone(t["id"])
 			tasks = [["Bomb packs on the pillars: %d of %d" % [mini(set_, all), all], set_ >= all, "hold E at the gold marks, and DON'T press B"]]
 			aim = Vector3.INF
@@ -186,14 +194,17 @@ func _used(u: Dictionary) -> void:
 	game.uses.erase(u)
 	for b in _builds:
 		if str(b["id"]) == id:
-			_make_build(b)
+			all_do("_make_build", [_builds.find(b)])
 			_stuff -= 1
 			game.bank.play("break/wood", b["pos"], -4.0, 1.2)
 	if _stuff == STUFF - 1:
 		say("engineer", "Good spot. I'd have put it there too. Probably.", "b3")
 
 
-func _make_build(b: Dictionary) -> void:
+func _make_build(i: int) -> void:
+	if i < 0 or i >= _builds.size():
+		return
+	var b: Dictionary = _builds[i]
 	b["done"] = true
 	if b["kind"] == "gun":
 		add_mount("hmg", b["pos"], b["yaw"], 1.35)
@@ -287,9 +298,8 @@ func _b_key() -> bool:
 	_phase = 3
 	_t = 0.0
 	_down = true
-	game.shots.set_off(game.me)
-	if level.has_method("fell"):
-		level.fell("bridge")
+	set_off_all()
+	act("fell", ["bridge"])
 	var ends: Array = level.spots.get("bridge_ends", [_spot("west"), _spot("east")])
 	var a: Vector3 = ends[0]
 	var b: Vector3 = ends[1]
@@ -297,7 +307,7 @@ func _b_key() -> bool:
 		_later.append([0.15 + i * 0.22, a.lerp(b, (i + 0.5) / 12.0) + Vector3(randf_range(-2, 2), 1.0, randf_range(-2, 2))])
 	for u in game.foes():
 		if u.brain and u.global_position.distance_to(a.lerp(b, 0.5)) < a.distance_to(b) * 0.55:
-			u.fling(Vector3(randf_range(-3, 3), 7.0, randf_range(-3, 3)), game.me.uid)
+			u.fling(Vector3(randf_range(-3, 3), 7.0, randf_range(-3, 3)), by().uid)
 	game.hud.banner("The bridge is gone!", "And everybody who was on it is having a very wet day.", true)
 	say("heavy", "That's the best thing I've ever seen, and I've seen a gorilla sit in a general's chair.", "f4")
 	say("hq", "Nobody crosses today. Come home, all call signs.", "f5")
@@ -324,7 +334,7 @@ func camera(dt: float) -> bool:
 func _still_on_it() -> String:
 	if not level.has_method("on_bridge"):
 		return ""
-	if level.on_bridge(game.me.global_position):
+	if level.on_bridge(by().global_position):
 		return "You're"
 	for u in game.squad():
 		if level.on_bridge(u.global_position):
@@ -336,8 +346,8 @@ func _still_on_it() -> String:
 
 # ---- Lotus
 func _aimed() -> Node3D:
-	var eye: Vector3 = game.cam.global_position
-	var ahead: Vector3 = -game.cam.global_basis.z
+	var eye: Vector3 = game.eyes_of(by())[0]
+	var ahead: Vector3 = game.eyes_of(by())[1]
 	var best: Node3D = null
 	var bk := 0.0
 	for h in game.hulls:
@@ -367,8 +377,8 @@ func _animal_key() -> void:
 	if _push == null:
 		game.hud.note("Look at a truck or a wreck, then press F")
 		return
-	if animal.global_position.distance_to(game.me.global_position) > 30.0 and not game.cam.is_position_in_frustum(animal.global_position):
-		animal.global_position = _by(game.me.global_position, Vector3(3.0, 0, 4.0))
+	if animal.global_position.distance_to(by().global_position) > 30.0 and not game.cam.is_position_in_frustum(animal.global_position):
+		animal.global_position = _by(by().global_position, Vector3(3.0, 0, 4.0))
 	var side: Vector3 = _push.global_basis.x * signf(_push.global_basis.x.dot(animal.global_position - _push.global_position))
 	var way: PackedVector3Array = level.path(animal.global_position, _by(_push.global_position + side * 4.2))
 	if way.size() < 2:
@@ -384,6 +394,14 @@ func _animal_there() -> void:
 
 
 var _t_push := -1.0
+var _shoving := false
+
+
+## A friend's computer: a wreck slides off the road there, too.
+func _shoved(id: int, off: Vector3, secs: float) -> void:
+	for h in game.hulls:
+		if is_instance_valid(h) and h.get("uid") == id and not h.alive:
+			create_tween().tween_property(h, "global_position", h.global_position + off.limit_length(12.0), clampf(secs, 0.1, 6.0))
 
 
 func _lotus(dt: float, me: Vector3) -> void:
@@ -404,9 +422,13 @@ func _lotus(dt: float, me: Vector3) -> void:
 				_push.tip(s if s != 0.0 else 1.0, game.me.uid)
 				_t_push = maxf(_t_push, 1.2)
 			elif _t_push > 1.0:                # a wreck slides off the road
+				if not _shoving:
+					_shoving = true
+					tell_all("_shoved", [int(_push.get("uid")) if _push.get("uid") != null else 0, away.normalized() * 7.8, 3.0])
 				_push.global_position += away.normalized() * dt * 2.6
 				animal.global_position += away.normalized() * dt * 2.6
 		if _t_push > 4.0:
+			_shoving = false
 			_t_push = -1.0
 			_lotus_t = LOTUS_REST
 			animal_does = {"trumpet": true}

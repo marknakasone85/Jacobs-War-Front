@@ -304,7 +304,7 @@ func _share_torches() -> void:
 		return
 	var near := []
 	for u: Variant in all:
-		if not is_instance_valid(u) or int(u.get("team")) != 0 or u.get("brain") == null or not u.active():
+		if not is_instance_valid(u) or int(u.get("team")) != 0 or u.get("brain") == null and u.get("copy") != true or not u.active():
 			continue
 		var d: float = (u as Node3D).global_position.distance_to(cam.global_position)
 		if d < TORCH_FAR:

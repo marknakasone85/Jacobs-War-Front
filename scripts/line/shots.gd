@@ -59,9 +59,11 @@ func fire(who: Node, s: Dictionary, spread_deg: float) -> void:
 
 ## Wi-Fi: a shot from another computer. On the host it is a friend's: `dirs` = where each bullet went, `back` = the moment the friend
 ## saw, and everybody is where they were then (wire.gd back_then).
-func fire_for(who: Node, s: Dictionary, from: Vector3, dirs: PackedVector3Array, back: float) -> void:
-	_bang(who, s, from, who.muzzle())
-	var tip: Vector3 = who.muzzle().global_position
+func fire_for(who: Node, s: Dictionary, from: Vector3, dirs: PackedVector3Array, back: float, mz: Node3D = null) -> void:
+	if mz == null:
+		mz = who.muzzle()
+	_bang(who, s, from, mz)
+	var tip: Vector3 = mz.global_position
 	var g: Dictionary = s["g"]
 	for i in dirs.size():
 		_bullet(who, s, from, dirs[i], tip, i == 0 or i % 3 == 0, back)
@@ -218,7 +220,7 @@ func show_shot(who: Node, s: Dictionary, end: Vector3, struck: int, first: bool)
 		who.fired_t = 0.12
 		if "shot_count" in who:          # (the armoured car has none)
 			who.shot_count += 1
-	_tracer(mz.global_position, end, int(who.team))
+	_tracer(mz.global_position if mz else from, end, int(who.team))
 	var dir := (end - from).normalized()
 	if struck == 2:
 		bleed_at(end, dir, 1.0)

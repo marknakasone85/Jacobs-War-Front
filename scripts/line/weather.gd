@@ -61,6 +61,8 @@ func _soak(rain: float) -> void:
 
 
 func start(what: String, how_strong: float, blow := Vector3(2, 0, 1)) -> void:
+	if game.wire:
+		game.wire.did("weather", "start", [what, how_strong, blow])
 	kind = what
 	wind = blow
 	Kit.breeze(Vector2(blow.x, blow.z), clampf(blow.length() * 0.11 + 0.15, 0.3, 1.2))
@@ -148,6 +150,8 @@ static func _soft(streak: bool) -> Texture2D:
 
 
 func change(how_strong: float, secs: float) -> void:
+	if game.wire:
+		game.wire.did("weather", "change", [how_strong, secs])
 	_rate = absf(how_strong - strength) / maxf(0.1, secs)
 	_to = how_strong
 

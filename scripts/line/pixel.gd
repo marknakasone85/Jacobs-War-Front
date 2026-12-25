@@ -45,7 +45,7 @@ func _sweep() -> void:
 	var me: Vector3 = game.me.global_position
 	var near := 999.0
 	for u in game.foes():
-		if u.brain == null:                   # machines have no heart
+		if u.brain == null and not (u.copy and "guns" in u):                   # machines have no heart
 			continue
 		var d: Vector3 = u.global_position - me
 		var l := Vector2(d.x, d.z).length()
@@ -55,6 +55,8 @@ func _sweep() -> void:
 		var yaw: float = game._yaw
 		dots.append([Vector2(d.x * cos(yaw) - d.z * sin(yaw), -d.x * sin(yaw) - d.z * cos(yaw)), l, signf(d.y) if absf(d.y) > 2.2 else 0.0])
 		game.hud.map.seen[u.uid] = {"who": u, "pos": u.global_position, "t": game.clock - 0.8, "car": false}
+	if game.wire and not dots.is_empty():          # your friends' maps show them, too
+		game.wire.sensed(game.foes().filter(func(u): return game.hud.map.seen.has(u.uid) and float(game.hud.map.seen[u.uid]["t"]) == game.clock - 0.8).map(func(u): return u.uid))
 	if not dots.is_empty():
 		game.bank.play_flat("hit/metal", -30.0 + 10.0 * (1.0 - near / range_), 2.6 + 1.2 * (1.0 - near / range_))
 
@@ -80,7 +82,7 @@ func call_() -> String:
 	_up = STAYS[Gear.tier("drone")]
 	_make()
 	_drone.global_position = game.me.global_position + Vector3(0, 3.0, 0)
-	game.calls.say("Pixel", ["Drone's up. Give me a second... there.", "On it. I've got tea AND a drone. Best job in the army.", "Flying. Nobody shoot the little one, it's new."][randi() % 3], 4, "", 0.0)
+	game.calls.to_me("Pixel", ["Drone's up. Give me a second... there.", "On it. I've got tea AND a drone. Best job in the army.", "Flying. Nobody shoot the little one, it's new."][randi() % 3], 4, "", 0.0)
 	return ""
 
 
@@ -167,7 +169,7 @@ func _fly(dt: float) -> void:
 		_mark_t = 1.0
 		var n: int = game.mark_enemies(_over, 40.0, 2.5)
 		if n > 0:
-			game.calls.say("Pixel", "I see %d of them. Look for the red marks." % n if n > 1 else "Just one. He's picking his nose.", 3, "pixel_n", 24.0, _over)
+			game.calls.to_me("Pixel", "I see %d of them. Look for the red marks." % n if n > 1 else "Just one. He's picking his nose.", 3, "pixel_n", 24.0, _over)
 	if _up <= 0.0:
 		_drone.visible = false
 		if _hum:

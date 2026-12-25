@@ -17,6 +17,20 @@ var _on := false                   # on the train
 var _fell_t := 0.0
 
 
+func shared() -> Array:
+	return ["_momo_t", "_door"]
+
+
+func shows() -> Array:
+	return ["_momo_there"]
+
+
+## Out of the window, over the roof, and in at the other end.
+func _momo_there(yes: bool) -> void:
+	if is_instance_valid(animal):
+		animal.visible = yes
+
+
 func _set_up() -> void:
 	_check = _spot("village")
 	for d in level.spots.get("drums", []):
@@ -137,8 +151,7 @@ func _get_on() -> void:
 	if animal:
 		animal.global_position = p + Vector3(0.9, 0.1, 1.0)
 		animal_state = "waiting"
-	if level.has_method("roll"):
-		level.roll(19.0)
+	act("roll", [19.0])
 	game.weather.change(0.7, 5.0)
 	_fill_wagon(0)
 	_fill_wagon(1)
@@ -149,8 +162,7 @@ func _skipped(n: int) -> void:
 	game.weather.start("snow", 0.4, Vector3(3, 0, 1))
 	if n >= 4:
 		_on = true
-		if level.has_method("roll"):
-			level.roll(19.0)
+		act("roll", [19.0])
 
 
 func _run(dt: float, me: Vector3) -> void:
@@ -198,8 +210,7 @@ func _train_is_here() -> void:
 	progress = -1.0
 	aim = _spot("board")
 	aim_name = "Last wagon"
-	if level.has_method("train_in"):
-		level.train_in()
+	act("train_in")
 	game.bank.play("weather/siren", _spot("platform"), -4.0, 1.8)
 	game.hud.banner(title, hint)
 	get_tree().create_timer(8.0).timeout.connect(func() -> void:          # when it stands still, not before
@@ -258,8 +269,8 @@ func _aimed_door() -> String:
 	for u in game.uses:
 		var id := str(u["id"])
 		if id.begins_with("lock"):
-			var to: Vector3 = (u["pos"] as Vector3) - game.cam.global_position
-			if to.length() < 14.0 and (-game.cam.global_basis.z).angle_to(to) < 0.35:
+			var to: Vector3 = (u["pos"] as Vector3) - (game.eyes_of(by())[0] as Vector3)
+			if to.length() < 14.0 and (game.eyes_of(by())[1] as Vector3).angle_to(to) < 0.35:
 				return id
 	return ""
 
@@ -282,7 +293,7 @@ func _animal_key() -> void:
 		return
 	_door = d
 	_momo_t = 4.5
-	animal.visible = false             # out of the window, over the roof, and in at the other end
+	all_do("_momo_there", [false])
 	game.bank.play("break/glass", animal.global_position, -6.0, 1.4)
 	say("engineer", ["Off he goes. Somebody in there is about to lose his keys.", "Momo! Only the keys! ONLY the keys!"][randi() % 2], "", animal.global_position)
 
@@ -295,12 +306,11 @@ func _momo(dt: float, me: Vector3) -> void:
 		var id := _door
 		_door = ""
 		_momo_t = MOMO_REST
-		animal.visible = true
+		all_do("_momo_there", [true])
 		animal.global_position = me + Vector3(0.8, 0.05, 0.8)
 		animal_does = {"hold": true, "sit": true}
 		game.uses = game.uses.filter(func(u): return str(u["id"]) != id)
-		if level.has_method("open_gate"):
-			level.open_gate(id)
+		act("open_gate", [id])
 		game.bank.play("door/metal_open", me, 3.0)
 		game.hud.banner("Momo has the key!", "And a watch. And somebody's sandwich.")
 	elif _door == "" and animal.visible and step >= 2 and animal.global_position.distance_to(me) > 9.0:
@@ -330,9 +340,7 @@ func _used(u: Dictionary) -> void:
 		"desk":
 			game.uses.erase(u)
 			_said["got_admiral"] = true
-			_admiral = (load("res://scripts/line/captive.gd") as GDScript).new()
-			game.add_child(_admiral)
-			_admiral.setup(game, "admiral", _spot("desk"))
+			_admiral = captive("admiral", _spot("desk"))
 			game.hud.banner("You found the Admiral!", "Under his own desk. With a cushion.")
 			say("heavy", "Permission to come aboard. ...Out. Permission to come OUT.", "e4", _spot("desk"))
 			_both()
@@ -341,8 +349,7 @@ func _used(u: Dictionary) -> void:
 			_phase = 1
 			_t = 0.0
 			game.bank.play("break/metal", _spot("brake"), 8.0, 0.5)
-			if level.has_method("roll"):
-				level.roll(0.0)
+			act("roll", [0.0])
 			game.shake(game.me.global_position, 10.0)
 			ask_targets("coupling")
 			title = "Blow the couplings"
@@ -366,10 +373,10 @@ func _brake_step(me: Vector3) -> void:
 	if _phase == 0:
 		return
 	if _phase == 1:
-		var set_: int = game.shots.packs_of(game.me).size()
+		var set_: int = our_packs().size()
 		tasks = [["Pull the brake", true, ""], ["Bomb packs on the couplings: %d of %d" % [mini(set_, _targets["coupling"].size()), _targets["coupling"].size()], set_ >= _targets["coupling"].size(), "don't press B yet"], ["Get on the helicopter", false, "up on the roof"]]
 		for t in _targets["coupling"]:
-			if game.shots.packs_of(game.me).any(func(k): return (k["pos"] as Vector3).distance_to(t["pos"]) < 3.5):
+			if our_packs().any(func(k): return (k["pos"] as Vector3).distance_to(t["pos"]) < 3.5):
 				job_gone(t["id"])
 		aim = _spot("pickup")
 		aim_name = "Helicopter"
@@ -386,7 +393,7 @@ func _brake_step(me: Vector3) -> void:
 				if is_instance_valid(_admiral):
 					_admiral.board(_bird, Vector3(0, 0.45, 0.9))
 				if is_instance_valid(animal):          # he was quicker than anybody
-					animal.visible = false
+					all_do("_momo_there", [false])
 					say("medic", "%s is in the helicopter already. In my seat." % animal_name, "momo_seat")
 				charges = true
 				title = "Press B!"
@@ -418,9 +425,8 @@ func _b_key() -> bool:
 	_phase = 3
 	_t = 0.0
 	charges = false
-	game.shots.set_off(game.me)
-	if level.has_method("fell"):
-		level.fell("train")
+	set_off_all()
+	act("fell", ["train"])
 	var w: Array = level.spots.get("wagons", [])
 	for i in w.size():
 		_later.append([0.2 + i * 0.3, (w[i] as Vector3) + Vector3(0, 1.5, 0)])

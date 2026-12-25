@@ -20,6 +20,14 @@ var _ape_t := 0.0                 # the test player's F
 var _boom_once := false
 
 
+func shared() -> Array:
+	return ["troop.friends", "troop.bananas", "troop.wild_t", "troop.rest_t", "_meet"]
+
+
+func shows() -> Array:
+	return ["_calm", "_hand", "_hat_trick", "_beret", "_offers"]
+
+
 func _set_up() -> void:
 	_check = _spot("landing")
 	for d in level.spots.get("drums", []):
@@ -33,6 +41,8 @@ func _set_up() -> void:
 	var homes: Array = level.spots.get("nests", [])
 	troop.setup(game, homes if not homes.is_empty() else [_spot("clearing")])
 	troop.wall_down.connect(_on_wall_down)
+	if game.wire:
+		game.wire.cast("troop", troop)
 
 
 func goodbye() -> String:
@@ -177,7 +187,7 @@ func _meeting(dt: float, me: Vector3) -> void:
 		st["reach"] = 0.0
 		st["beat"] = false
 		st["up"] = 0.0
-		_calm(false)
+		all_do("_calm", [false])
 		game.uses = game.uses.filter(func(u): return str(u["id"]) != "banana")
 		game.hud.banner("You frightened them", "Don't shoot. Come back slowly.")
 		game.bank.play("ape/hoot", p, 4.0)
@@ -185,11 +195,11 @@ func _meeting(dt: float, me: Vector3) -> void:
 	match _meet:
 		0:
 			counter = "%d m to the clearing" % int(me.distance_to(_spot("clearing")))
-			if d < 20.0 and _meet_t > 0.0 and game.me.active():
+			if d < 20.0 and _meet_t > 0.0 and lead.active():
 				_meet = 1
 				_meet_t = 0.0
 				counter = ""
-				_calm(true)
+				all_do("_calm", [true])
 				a["job"] = "stay"
 				a["yaw"] = Troop._yaw_to(p, me)
 				st["sit"] = false
@@ -246,23 +256,21 @@ func _meeting(dt: float, me: Vector3) -> void:
 				st["reach"] = 0.0
 				st["sit"] = true
 				st["eat"] = true
-				_give(a, 0)
+				all_do("_hand", [0])
 				game.bank.play("ape/munch", p, 5.0)
 				title = "He likes it"
 				hint = ""
 				_others_come(me)
 		5:
 			if _meet_t > 1.6 and _meet_t - dt <= 1.6:
-				_give(a, 1)
+				all_do("_hand", [1])
 				game.bank.play("ape/munch", p, 5.0)
 			if _meet_t > 3.4 and _meet_t - dt <= 3.4:
-				_give(a, 2)
-				_hat_trick()
+				all_do("_hand", [2])
+				all_do("_hat_trick")
 			if _meet_t > 5.2:
 				_meet = 6
-				if _in_hand:
-					_in_hand.queue_free()
-					_in_hand = null
+				all_do("_hand", [-1])
 				st["eat"] = false
 				_friends(true)
 
@@ -274,9 +282,13 @@ func _calm(on: bool) -> void:
 	game.calm = on
 
 
-func _give(a: Dictionary, state: int) -> void:
+func _hand(state: int) -> void:
+	var a: Dictionary = troop.ape(0)
 	if _in_hand:
 		_in_hand.queue_free()
+		_in_hand = null
+	if state < 0:
+		return
 	_in_hand = Banana.build(state)
 	_in_hand.scale = Vector3.ONE * 1.15
 	var h := (a["node"] as Node3D).find_child("Hold", true, false)
@@ -330,7 +342,7 @@ func _friends(loud: bool) -> void:
 			continue
 		a["job"] = "follow"
 		a["st"].merge({"sit": false, "reach": 0.0, "eat": false, "beat": false, "up": 0.0}, true)
-	_calm(false)
+	all_do("_calm", [false])
 	if not loud:
 		return
 	game.uses = game.uses.filter(func(u): return str(u["id"]) != "banana")
@@ -347,8 +359,8 @@ func _animal_key() -> void:
 		if step == 2:
 			game.hud.note("They don't know you yet")
 		return
-	var what: Dictionary = troop.look()
-	var t: String = troop.order(what)
+	var what: Dictionary = troop.look(by())
+	var t: String = troop.order(what, by())
 	if t != "":
 		game.hud.note(t)
 	elif step == 3 and not tasks.is_empty():
@@ -482,7 +494,12 @@ func _sit_tumbo() -> void:
 	a["pos"] = s
 	a["yaw"] = Troop._yaw_to(s, _spot("cupboard"))
 	a["st"].merge({"sit": true, "charge": false, "push": false, "up": 0.0, "beat": false, "hat": true}, true)
-	var head := (a["node"] as Node3D).find_child("Hat", true, false)
+	all_do("_beret")
+
+
+## The Marshal's hat looks good on him.
+func _beret() -> void:
+	var head := (troop.ape(0)["node"] as Node3D).find_child("Hat", true, false)
 	if head:
 		var red := StandardMaterial3D.new()
 		red.albedo_color = Color(0.48, 0.07, 0.08)
@@ -499,9 +516,7 @@ func _used(u: Dictionary) -> void:
 			game.uses.erase(u)
 			_meet = 4
 			_meet_t = 0.0
-			if game.view:
-				game.view.calm = false
-				game.view.offer()
+			all_do("_offers", [by().uid])
 		"safe":
 			game.uses.erase(u)
 			tasks[0][1] = true
@@ -518,6 +533,13 @@ func _used(u: Dictionary) -> void:
 			game.hud.banner("You found the Marshal!", "He was hiding from Tumbo, who is sitting in his chair. In his hat.")
 			say("heavy", "He wants to surrender. To us. Not to the gorilla.", "k3", _spot("cupboard"), 0.6)
 			_both()
+
+
+## Your hand with the banana in it.
+func _offers(who: int) -> void:
+	if game.view and game.me and game.me.uid == who:
+		game.view.calm = false
+		game.view.offer()
 
 
 func _both() -> void:
@@ -538,9 +560,7 @@ func _both() -> void:
 
 ## The Marshal walks along behind you, very politely.
 func _out_he_comes() -> void:
-	_marshal = (load("res://scripts/line/captive.gd") as GDScript).new()
-	game.add_child(_marshal)
-	_marshal.setup(game, "marshal", _by(_spot("cupboard")))
+	_marshal = captive("marshal", _by(_spot("cupboard")))
 
 
 func _keep(me: Vector3) -> void:
