@@ -2,6 +2,7 @@ extends CanvasLayer
 ## What's on the screen: a compass, what to do now, your squad, the radio, your ammo. Nothing else unless it's needed:
 ## red circles where shells land, DODGE! for grenades, what E does here, and short tips the first time something comes up.
 
+const Gear := preload("res://scripts/line/gear.gd")
 const Version := preload("res://scripts/line/version.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Map := preload("res://scripts/line/map.gd")
@@ -303,6 +304,8 @@ func _paint() -> void:
 	else:
 		_paint_down(sz, me)
 	_paint_compass(sz, me)
+	if game.pixel and me.active() and not scoped:
+		game.pixel.paint(draw, Vector2(sz.x * 0.5 - 275.0, sz.y - 74.0), 50.0)
 	_paint_mission(sz)
 	_paint_squad(sz)
 	_paint_radio(sz)
@@ -549,6 +552,8 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 		_txt(Vector2(sz.x * 0.5, sz.y * 0.76), "SAFE: press B" if ok else "TOO CLOSE: get %d m further away" % maxi(1, int(float(G.SATCHEL["blast"]) - near) + 1), 24, GREEN if ok else RED, HORIZONTAL_ALIGNMENT_CENTER)
 	elif me.satchels > 0:
 		extra = "B: bomb pack %d     " % me.satchels + extra
+	if game.pixel and game.pixel.line() != "":
+		extra = game.pixel.line() + "     " + extra
 	if game.mission.f_line() != "":
 		extra = game.mission.f_line() + "     " + extra
 	_txt(r - Vector2(0, 74), extra, 17, GOLD if packs > 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1085,6 +1090,18 @@ func _show_numbers() -> void:
 		b.add_theme_color_override("font_color", GOLD)
 		h.add_child(b)
 		v.add_child(h)
+	var got: Array = Gear.earned(st, game.difficulty)
+	for m in got:
+		var ml := Label.new()
+		ml.text = ("★  " if m[1] else "☆  ") + str(m[0])
+		ml.add_theme_font_size_override("font_size", 18)
+		ml.add_theme_color_override("font_color", GOLD if m[1] else Color(0.6, 0.6, 0.58))
+		v.add_child(ml)
+	var sum := Label.new()
+	sum.text = ("%d new medal%s! " % [game.mission.new_medals, "" if game.mission.new_medals == 1 else "s"] if game.mission.new_medals > 0 else "") + "You have %d to spend in the team room." % Gear.free_()
+	sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sum.add_theme_font_size_override("font_size", 18)
+	v.add_child(sum)
 	_focus_first.call_deferred(_end)
 	var next := int(game.level_info["n"]) + 1
 	if game.Levels.ready(next) and next <= game.Levels.ROWS.size():

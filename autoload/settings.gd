@@ -103,6 +103,7 @@ const BINDINGS := {
 	"answer": {"keys": [KEY_T], "joy": [JOY_BUTTON_DPAD_RIGHT]},
 	"night": {"keys": [KEY_N], "joy": [JOY_BUTTON_RIGHT_SHOULDER]},                # night vision, thermal (where you have them)
 	"melee": {"keys": [KEY_V], "joy": [JOY_BUTTON_LEFT_SHOULDER]},              # the knife (Hold the Line)
+	"line_drone": {"keys": [KEY_O]},                                             # Pixel, the drone guy (team room)
 	"line_order": {"keys": [KEY_X]},                                             # send your fire team (controller: the calls button twice)
 	"line_map": {"keys": [KEY_M], "joy": [JOY_BUTTON_BACK]},                    # big map, small map
 	"line_keys": {"keys": [KEY_H], "joy": [JOY_BUTTON_DPAD_UP]},                # every button on the screen, on and off

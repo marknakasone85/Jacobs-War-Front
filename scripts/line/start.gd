@@ -15,6 +15,7 @@ var _desc: Label
 var _places: Array = []
 var _about: Label
 var _back: Control
+var _page: Control
 var _buttons: Label
 
 
@@ -49,6 +50,7 @@ func version_changed() -> void:
 
 func _build() -> void:
 	var m := MarginContainer.new()
+	_page = m
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for s in ["left", "right"]:
 		m.add_theme_constant_override("margin_" + s, 90)
@@ -128,6 +130,7 @@ func _build() -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 14)
 	v.add_child(foot)
+	_choice(foot, "TEAM ROOM  ★", _team_room).toggle_mode = false
 	_choice(foot, "The vehicle battles (0.11)", func() -> void: get_tree().change_scene_to_file("res://scenes/menu.tscn")).toggle_mode = false
 	_choice(foot, "Quit", func() -> void: Settings.quit_game()).toggle_mode = false
 	var card := PanelContainer.new()
@@ -155,6 +158,15 @@ func _build() -> void:
 		(_quality[q] as Button).custom_minimum_size = Vector2(100, 40)
 	_buttons = _label(side, "", 17, Color(0.88, 0.88, 0.85))
 	_refresh()
+
+
+## The team room, over the start screen.
+func _team_room() -> void:
+	var room: Control = (load("res://scripts/line/team_room.gd") as GDScript).new()
+	add_child(room)
+	room.setup()
+	_page.visible = false
+	room.closed.connect(func() -> void: _page.visible = true)
 
 
 ## Making a town and everybody in it takes some seconds: say what's going on.

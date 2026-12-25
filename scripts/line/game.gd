@@ -5,6 +5,7 @@ extends Node3D
 ## Test flags (after --): --line-auto (a brain plays your soldier), --line-step=N (start at mission step N), --probe (a status
 ## line every 5 s), --exit-after=S, --difficulty=, --kit=, --stub (a plain stand-in town), --line-shots=<dir> --shot-every=S.
 
+const Gear := preload("res://scripts/line/gear.gd")
 const Soldiers := preload("res://scripts/line/soldier_model.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Fighter := preload("res://scripts/line/fighter.gd")
@@ -87,6 +88,7 @@ var _paths_left := 2
 var _blaster: Node = null           # whose explosion is breaking walls now
 var see_far := 120.0                # how far anybody can see in this weather (weather.gd)
 var mounts: Array = []              # guns fixed to the ground (mount.gd)
+var pixel: Node3D                   # the heartbeat sensor and the drone guy (team room)
 var mounted: Node = null            # the one you're using
 var weather: Node3D
 var mines: Node3D
@@ -199,6 +201,10 @@ func _ready() -> void:
 	mines.name = "Mines"
 	add_child(mines)
 	mines.setup(self)
+	pixel = (load("res://scripts/line/pixel.gd") as GDScript).new()
+	pixel.name = "Pixel"
+	add_child(pixel)
+	pixel.setup(self)
 	night = (load("res://scripts/line/night.gd") as GDScript).new()
 	night.name = "Night"
 	add_child(night)
@@ -569,7 +575,7 @@ func who_to_help(u: Node) -> Node:
 
 func help_up(u: Node, hurt: Node, dt: float) -> void:
 	u.helped_t = clock
-	var need := G.REVIVE * (0.5 if u.kit_id == "medic" else 1.0)
+	var need := G.REVIVE * (0.5 if u.kit_id == "medic" else 1.0) * (0.5 if u == me and Gear.tier("firstaid") > 0 else 1.0)
 	hurt.set_meta("help", float(hurt.get_meta("help", 0.0)) + dt)
 	hurt.bleed = maxf(hurt.bleed, 5.0)
 	if float(hurt.get_meta("help", 0.0)) >= need:
@@ -834,6 +840,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		_want_slot = mini(1, me.guns.size() - 1)
 	elif e.is_action_pressed("night") and night.have:
 		night.next()
+	elif e.is_action_pressed("line_drone") and pixel:
+		var say_: String = pixel.call_()
+		if say_ != "":
+			hud.note(say_)
 	elif e.is_action_pressed("line_order"):
 		if mission.step > 0 and me.active():
 			orders.toggle()
@@ -1079,7 +1089,7 @@ func _use(dt: float, held: bool) -> void:
 			var d: float = o.global_position.distance_to(me.global_position)
 			if d < 2.2 and d < bd:
 				bd = d
-				best = {"id": "help", "who": o, "pos": o.global_position, "text": "Hold E: get %s back up" % o.call_sign, "secs": G.REVIVE * (0.5 if me.kit_id == "medic" else 1.0)}
+				best = {"id": "help", "who": o, "pos": o.global_position, "text": "Hold E: get %s back up" % o.call_sign, "secs": G.REVIVE * (0.5 if me.kit_id == "medic" else 1.0) * (0.5 if Gear.tier("firstaid") > 0 else 1.0)}
 	if best.is_empty():
 		for u in uses:
 			var d2: float = (u["pos"] as Vector3).distance_to(me.global_position + Vector3(0, 0.8, 0))
@@ -1155,7 +1165,7 @@ func _physics_process(dt: float) -> void:
 		_kick_v += me.kick * 9.0
 		me.kick = Vector2.ZERO
 		# your health comes back when nobody has hit you for a while
-		if me.active() and clock - me.last_hit_t > float(level_data["heal"]) and me.hp < me.max_hp:
+		if me.active() and clock - me.last_hit_t > float(level_data["heal"]) * (0.65 if Gear.tier("firstaid") > 0 else 1.0) and me.hp < me.max_hp:
 			me.hp = minf(me.max_hp, me.hp + 22.0 * dt)
 	for u in fighters:
 		if u.brain and playing:

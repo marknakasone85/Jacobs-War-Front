@@ -88,6 +88,31 @@ const HELPERS := {
 		["biscuit", {}, 1.5, 45, 6, "body", 5], ["biscuit_side", {}, 1.5, 90, 3, "body", 5], ["biscuit_face", {}, 1.0, 20, 0, "face", 5], ["biscuit_sit", {"sit": true, "reach": 1.0, "hat": true}, 2.5, 25, 6, "body", 5],
 		["biscuit_run", {"speed": 2.5}, 1.5, 60, 5, "strip", 5], ["mama_eat", {"sit": true, "eat": true}, 1.1, 20, 4, "body", 1], ["knuckles_beat", {"beat": true}, 2.03, 20, 3, "body", 2], ["pepper_beat", {"beat": true}, 2.0, 25, 3, "body", 3], ["biscuit_eat", {"sit": true, "eat": true}, 2.75, 30, 5, "body", 5],
 		["far", {}, 1.5, 60, 4, "far"], ["troop", {}, 2.0, 0, 0, "troop"]]},
+	"barnaby": {"l": 1.65, "h": 1.5, "head": Vector3(0, 1.20, -0.86), "r": 0.27, "most": 14000, "cards": [
+		["stand", {}, 1.5, 50, 6, "body"], ["side", {}, 1.5, 90, 3, "body"], ["front", {}, 1.5, 8, 4, "body"], ["back", {"bags": false}, 1.5, 200, 24, "body"],
+		["face", {}, 1.0, 48, 2, "face"], ["face_front", {}, 1.0, 6, 4, "face"], ["face_side", {}, 1.0, 90, 2, "face"], ["nuzzle_face", {"nuzzle": 1.0}, 2.5, 48, 2, "face"],
+		["bare", {"bags": false}, 1.5, 60, 8, "body"], ["nuzzle", {"nuzzle": 1.0, "bags": false}, 2.5, 80, 3, "body"], ["graze", {"graze": true}, 3.5, 75, 5, "body"], ["alert", {"alert": true}, 2.0, 40, 3, "body"],
+		["walk", {"speed": 1.1}, 1.5, 90, 3, "strip"], ["trot", {"speed": 2.8}, 1.5, 90, 3, "strip"], ["run", {"speed": 6.5}, 1.5, 90, 3, "strip"], ["walk34", {"speed": 1.1}, 1.5, 35, 6, "strip"],
+		["bags", {}, 1.5, 70, 16, "bags"], ["far", {}, 1.5, 60, 4, "far"]]},
+	"duchess": {"l": 2.95, "h": 2.3, "head": Vector3(0, 2.25, -1.72), "r": 0.38, "most": 14000, "cards": [
+		["stand", {}, 1.5, 50, 5, "body"], ["side", {}, 1.5, 90, 3, "body"], ["front", {}, 1.5, 8, 4, "body"], ["back", {"bags": false}, 1.5, 205, 16, "body"],
+		["face", {}, 1.0, 48, 0, "face"], ["face_front", {}, 1.0, 6, 2, "face"], ["face_side", {}, 1.0, 90, 2, "face"], ["nuzzle_face", {"nuzzle": 1.0}, 2.5, 48, 2, "face"],
+		["bare", {"bags": false}, 1.5, 60, 8, "body"], ["nuzzle", {"nuzzle": 1.0, "bags": false}, 2.5, 80, 3, "body"], ["graze", {"graze": true}, 3.5, 75, 5, "body"], ["alert", {"alert": true}, 2.0, 40, 3, "body"],
+		["walk", {"speed": 1.3}, 1.5, 90, 3, "strip"], ["trot", {"speed": 3.4}, 1.5, 90, 3, "strip"], ["run", {"speed": 7.0}, 1.5, 90, 3, "strip"], ["walk34", {"speed": 1.3}, 1.5, 35, 6, "strip"],
+		["bags", {}, 1.5, 70, 14, "bags"], ["far", {}, 1.5, 60, 4, "far"]]},
+	"flash": {"l": 0.42, "h": 0.95, "head": Vector3(0, 0.755, -0.08), "r": 0.20, "most": 14000, "gap": 2.1, "cards": [
+		["stand", {}, 1.5, 35, 5, "body"], ["side", {}, 1.5, 90, 3, "body"], ["front", {}, 1.5, 4, 4, "body"], ["back", {}, 1.5, 205, 14, "body"],
+		["face", {}, 1.0, 30, 2, "face"], ["face_front", {}, 1.0, 0, 0, "face"], ["eat", {"sit": true, "eat": true}, 3.6, 25, 5, "body"], ["eat_face", {"eat": true}, 3.6, 20, 2, "face"],
+		["sit", {"sit": true}, 3.0, 35, 8, "body"], ["reach", {"reach": 1.0}, 3.5, 40, 5, "body"], ["shrug", {"shrug": true}, 2.0, 12, 4, "body"], ["wave", {"wave": true}, 3.0, 15, 4, "body"],
+		["walk", {"speed": 0.5}, 2.0, 90, 4, "strip"], ["walk34", {"speed": 0.5}, 2.0, 35, 5, "strip"], ["sneak", {"speed": 0.9, "sneak": true}, 2.4, 50, 5, "strip"], ["waddle", {"speed": 1.2}, 2.0, 30, 5, "strip"],
+		["shh", {"speed": 0.0, "sneak": true}, 2.65, 20, 4, "body"], ["plant", {"plant": true}, [0.2, 0.5, 0.8, 1.0, 1.15, 1.32], 60, 8, "times"],
+		["slap", {"slap": 1}, [0.55, 1.20, 1.66, 1.82, 1.94, 2.40], 25, 6, "times"], ["slap2", {"slap": 1}, [1.72, 1.76, 1.79, 1.82, 1.86, 1.90], 25, 6, "times"], ["slap_side", {"slap": 1}, [0.30, 0.90, 1.50, 1.82, 2.05, 2.15], 75, 6, "times"],
+		["hang", {"hang": true}, 3.0, 55, -4, "body"], ["hang_wave", {"hang": true, "wave": true}, 3.4, 20, -8, "body"], ["hang_go", {"hang": true, "speed": 0.25}, 3.0, 90, 0, "strip"], ["far", {}, 1.5, 40, 4, "far"]]},
+	"wobble": {"l": 7.2, "h": 3.6, "head": Vector3(0, 2.6, -2.6), "r": 1.45, "most": 14000, "gap": 0.85, "cards": [
+		["stand", {}, 1.5, 40, 5, "body"], ["side", {}, 1.5, 90, 4, "body"], ["front", {}, 1.5, 4, 4, "body"], ["back", {}, 1.5, 210, 14, "body"],
+		["face", {}, 1.0, 32, 2, "face"], ["face_front", {}, 1.0, 0, -4, "face"], ["shy", {"shy": true}, 3.4, 20, 4, "body"], ["shy_face", {"shy": true}, 3.4, 8, 2, "face"],
+		["wave", {"wave": true}, 3.0, 15, 4, "body"], ["sniff", {"sniff": true}, 2.6, 50, 4, "body"], ["walk", {"speed": 2.4}, 2.0, 90, 4, "strip"], ["walk34", {"speed": 2.4}, 2.0, 35, 6, "strip"],
+		["night", {}, 1.5, 38, 4, "night"], ["far", {}, 1.5, 40, 4, "far"]]},
 }
 
 var cam: Camera3D
@@ -327,6 +352,14 @@ func _check_helpers() -> bool:
 		var b: AABB = bb[0]
 		var tris := Animals.triangle_count(m)
 		var most := 12000 if kind == "elephant" else 9000
+		if d.has("most"):
+			most = d["most"]
+			tris = _near_triangles(m)
+			var far := Animals.triangle_count(m) - tris
+			print("  %s: %d triangles near, %d far" % [kind, tris, far])
+			if far > 4500:
+				ok = false
+				print("FAIL too many triangles far away")
 		if kind == "gorilla":
 			ok = _check_gorillas() and ok
 			most = 14500
@@ -615,7 +648,9 @@ func _strip(kind: String, d: Dictionary, c: Array, dir: String) -> Image:
 		extra.append(_wire(up))
 	elif st.has("fly"):
 		up = h * 2.0
-	var gap := l * (1.12 if not st.has("fly") else 1.6)
+	var gap := l * (1.12 if not st.has("fly") else 1.6) * float(d.get("gap", 1.0))
+	if kind == "flash" and st.has("slap"):
+		gap *= 2.0
 	var across := absf(sin(deg_to_rad(float(c[3])))) < 0.7
 	var out := Image.create_empty(800, 450, false, Image.FORMAT_RGB8)
 	for half in 2:
@@ -644,6 +679,8 @@ func _strip(kind: String, d: Dictionary, c: Array, dir: String) -> Image:
 		if kind == "gorilla" and (st.has("up") or not times.is_empty()):
 			tall = h * 1.6
 			wide *= 1.1
+		if kind == "flash" and st.has("slap"):
+			tall = h * 2.3
 		_aim(Vector3(0, up + (h * 0.5 if not st.has("hang") else -h * 0.6) * (0.0 if st.has("fly") else 1.0), 0), tall * 2.0, wide, c[3], c[4])
 		var img := _snap().get_region(Rect2i(0, 180, 1280, 360))
 		img.save_jpg("%s/%s_%s_%d.jpg" % [dir, kind, c[0], half + 1], 0.93)
@@ -668,6 +705,36 @@ func _until(m: Node3D, st: Dictionary, t: float) -> void:
 
 ## Only for the pictures: a banana in the hand, a barrel over the head.
 func _props(m: Node3D, st: Dictionary, t := 100.0) -> void:
+	if m.name.begins_with("flash") and (st.has("eat") or st.has("plant")):
+		var n := MeshInstance3D.new()
+		var mat := StandardMaterial3D.new()
+		if st.has("eat"):                    # a twig with leaves
+			var im := ImmediateMesh.new()
+			im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+			im.surface_set_normal(Vector3(0, 0, 1))
+			for i in 6:
+				var y := 0.03 + i * 0.026
+				var x := -1.0 if i % 2 == 0 else 1.0
+				for p: Vector3 in [Vector3(0, y, 0), Vector3(x * 0.03, y + 0.032, 0.01), Vector3(x * 0.052, y + 0.018, 0), Vector3(0, y, 0), Vector3(x * 0.052, y + 0.018, 0), Vector3(x * 0.03, y - 0.004, 0.012)]:
+					im.surface_add_vertex(p)
+			for p: Vector3 in [Vector3(-0.004, -0.06, 0), Vector3(0.004, -0.06, 0), Vector3(0, 0.19, 0)]:
+				im.surface_add_vertex(p)
+			im.surface_end()
+			n.mesh = im
+			mat.albedo_color = Color(0.36, 0.60, 0.20)
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.get_node("Hold").add_child(n)
+		else:
+			var b := BoxMesh.new()
+			b.size = Vector3(0.17, 0.12, 0.12)
+			n.mesh = b
+			mat.albedo_color = Color(0.36, 0.38, 0.22)
+			if t < 0.8:
+				m.get_node("Carry").add_child(n)
+			else:
+				m.add_child(n)
+				n.position = Vector3(0, 0.06, -0.60)
+		n.material_override = mat
 	if not m.has_meta("who"):
 		return
 	var k: float = m.get_meta("size")
@@ -748,6 +815,23 @@ func _troop(dir: String) -> Image:
 		x.free()
 	img.resize(800, 450, Image.INTERPOLATE_LANCZOS)
 	return img
+
+
+func _night(on: bool) -> void:
+	for n in get_children():
+		if n is DirectionalLight3D:
+			(n as DirectionalLight3D).light_energy = 0.04 if on else float(n.get_meta("was", 1.0))
+			if on and not n.has_meta("was"):
+				n.set_meta("was", 1.2)
+		elif n is WorldEnvironment:
+			var e := (n as WorldEnvironment).environment
+			if on:
+				e.set_meta("was", [e.background_energy_multiplier, e.ambient_light_energy])
+				e.background_energy_multiplier = 0.02
+				e.ambient_light_energy = 0.05
+			else:
+				e.background_energy_multiplier = e.get_meta("was")[0]
+				e.ambient_light_energy = e.get_meta("was")[1]
 
 
 func _wire(y: float) -> Node3D:
@@ -876,10 +960,14 @@ func _helpers() -> void:
 				_aim(head, float(d["r"]) * 2.0, 0.0, c[3], c[4])
 			elif what == "rider":
 				_aim((gone[0] as Node).get_node("Rider").global_position + Vector3(0, 0.12, 0), 0.75, 0.0, c[3], c[4])
+			elif what == "bags":
+				_aim(Vector3(0, h * 0.62, 0.05), h * 0.52, 0.0, c[3], c[4])
+			elif what == "night":                # only its own light, and the moon
+				_night(true)
+				_aim(Vector3(0, h * 0.5, 0), h * 1.15, l * 1.1, c[3], c[4])
 			elif what == "far":                 # 40 m away through a long lens: the simple skin
-				cam.fov = 3.4
-				_aim(Vector3(0, h * 0.5, 0), h * 1.2, 0.0, c[3], c[4])
-				cam.fov = 24.0 if cam.global_position.length() < 35.0 else 3.4
+				cam.fov = rad_to_deg(2.0 * atan(maxf(h * 1.2, l * 0.65) * 0.56 / 40.0))
+				_aim(Vector3(0, h * 0.5, 0), maxf(h * 1.2, l * 0.65), 0.0, c[3], c[4])
 			elif what == "held":
 				_aim((gone[0] as Node).get_node("Hold").global_position, 0.85, 0.0, c[3], c[4])
 			elif what == "hands":
@@ -891,6 +979,8 @@ func _helpers() -> void:
 				_aim(Vector3(0, up + h * (0.47 if not hang else -0.55), 0), h * 1.25, l * 1.5 + (0.6 if up == 0.0 else 0.0), c[3], c[4])
 			var img := _snap()
 			cam.fov = 24.0
+			if what == "night":
+				_night(false)
 			img.save_jpg("%s/%s_%s.jpg" % [dir, kind, c[0]], 0.93)
 			img.resize(800, 450, Image.INTERPOLATE_LANCZOS)
 			pics.append(img)

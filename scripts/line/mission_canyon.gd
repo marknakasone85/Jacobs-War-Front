@@ -82,7 +82,7 @@ func _step(n: int) -> void:
 			say("hq", "Here it comes. For ten minutes he's blind. So are you.", "c1", Vector3.INF, 0.7)
 			say("medic", "I have sand in places I didn't know I had.", "c2")
 			game.hud.tip("storm", "They can't see you either. Get close, and press V. The dots on the map show the way.", 9.0)
-			put_animal("camel", "Duchess", _spot("camel"), PI * 0.5, true)
+			put_animal("duchess", "Duchess", _spot("camel"), PI * 0.5)
 		4:
 			_check = _by(_spot("cliff_door"))
 			title = "Switch off the control room"
@@ -148,7 +148,7 @@ func _skipped(n: int) -> void:
 		for m in _masts:
 			m["up"] = false
 	if n >= 5:
-		put_animal("camel", "Duchess", _spot("camel"), PI * 0.5, true)
+		put_animal("duchess", "Duchess", _spot("camel"), PI * 0.5)
 	if n >= 7:
 		_open_door(false)
 

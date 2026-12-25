@@ -18,7 +18,7 @@ const KITS := ["rifleman", "medic", "heavy", "sniper", "engineer"]
 ## goes, medal: where the medal hangs, on: something it stands on (m), does: what it does in the 2nd, 3rd and 4th picture.
 ## lines: [who, what], one for each of the first three pictures; end: the words at the last.
 const WHO := {
-	"donkey": {"head": Vector3(0, 1.25, -0.85), "size": 1.0, "pet": Vector3(0.16, 1.15, -0.60), "medal": Vector3(0, 0.80, -0.55), "does": [{}, {"graze": true}, {"alarm": 0.5}],
+	"barnaby": {"head": Vector3(0, 1.17, -0.86), "size": 1.0, "pet": Vector3(0.06, 1.09, -0.57), "medal": Vector3(0, 0.79, -0.57), "stand": true, "does": [{"nuzzle": 1.0}, {"nuzzle": 0.6, "chew": true}, {"alert": true}],
 		"lines": [["engineer", "Best partner I ever had. Never argued once."], ["medic", "He ate the ribbon."], ["heavy", "Come on, before I start crying."]], "end": "Barnaby went back to the stables. There were carrots."},
 	"pigeon": {"head": Vector3(0, 0.24, -0.09), "size": 0.34, "pet": Vector3(0.05, 0.20, 0.02), "medal": Vector3(0, 0.13, -0.095), "on": 0.95, "does": [{}, {"graze": true}, {"alert": true}],
 		"lines": [["engineer", "Eyes like that, and he works for bread."], ["sniper", "Better than any scope I've had."], ["medic", "He did it again. On my helmet."]], "end": "Pip has the best roof in Lisbon now. All of them, really."},
@@ -28,7 +28,7 @@ const WHO := {
 		"lines": [["engineer", "She found every single one. Every one."], ["heavy", "I used to be scared of rats."], ["medic", "She's asking if you have any peanuts left."]], "end": "Peanut has a field with no mines in it. She cleared it herself."},
 	"gorilla": {"head": Vector3(0, 1.45, -0.95), "size": 1.5, "pet": Vector3(0.42, 1.25, -0.50), "medal": Vector3(0, 0.98, -0.80), "does": [{"sit": true}, {"sit": true, "eat": true}, {"up": 1.0, "beat": true}],
 		"lines": [["heavy", "He hugged me. I heard something crack. Worth it."], ["medic", "The little one still has my hat."], ["sniper", "Listen. He's saying goodbye."]], "end": "The forest belongs to Tumbo again. It always did."},
-	"camel": {"head": Vector3(0, 2.1, -1.35), "size": 1.4, "pet": Vector3(0.22, 1.55, -0.80), "medal": Vector3(0, 1.20, -0.85), "does": [{}, {"graze": true}, {"alarm": 0.4}],
+	"duchess": {"head": Vector3(0, 2.25, -1.72), "size": 1.5, "pet": Vector3(0.13, 1.60, -1.42), "medal": Vector3(0, 1.11, -0.78), "does": [{"chew": true}, {"nuzzle": 1.0, "chew": true}, {"alert": true}],
 		"lines": [["engineer", "A metre of steel door, and she didn't even blink."], ["heavy", "She's chewing my sleeve."], ["medic", "Leave it. It looks better on her."]], "end": "Duchess never looked back. Then, once, she did."},
 	"sloth": {"head": Vector3(0, 0.3, -0.3), "size": 0.55, "pet": Vector3(0.10, 0.30, -0.05), "medal": Vector3(0, 0.14, -0.24), "on": 0.7, "does": [{}, {"wave": true}, {"wave": true}],
 		"lines": [["sniper", "Quietest spy I ever worked with."], ["medic", "He's waving. He started this morning."], ["engineer", "Wait for it... there."]], "end": "Flash is on his way home. He'll be there by spring."},
@@ -76,7 +76,7 @@ func play(g: Node, what: String, nm: String) -> void:
 	game = g
 	kind = what
 	pet_name = nm
-	_w = WHO.get(kind, WHO["donkey"])
+	_w = WHO.get(kind, WHO["barnaby"])
 	for l in g.find_children("*", "DirectionalLight3D", true, false):
 		_sun = (l as DirectionalLight3D).global_basis.z
 		break
@@ -210,8 +210,9 @@ func _make() -> void:
 	_pet.rotation.y = yaw
 	_medal = _make_medal(clampf(s, 0.4, 1.15))
 	_medal.visible = false
-	_pet.add_child(_medal)
-	_medal.position = _w["medal"]
+	var hook := _pet.find_child("Medal", true, false) as Node3D          # some of them have a place for it that moves with them
+	(hook if hook else _pet).add_child(_medal)
+	_medal.position = Vector3.ZERO if hook else _w["medal"]
 	if kind == "gorilla":                  # the whole family
 		for i in [1, 2, 3, 4]:
 			var n: Node3D = Animals.build("gorilla", i)
@@ -240,7 +241,7 @@ func _make() -> void:
 		man.global_position = p
 		var to: Vector3 = _pet.to_global(_w["pet"] if i < 2 else (_w["head"] as Vector3) * Vector3(1, 1, 0.6)) - p
 		man.rotation.y = atan2(-to.x, -to.z) if i < 2 else lerp_angle(yaw, atan2(-to.x, -to.z), 0.55)
-		var st := {"speed": 0.0, "aim": 0.0, "slung": true, "weapon": "rifle", "kneel": small and i < 2 and lift < 0.8, "crouch": 0.0}
+		var st := {"speed": 0.0, "aim": 0.0, "slung": true, "weapon": "rifle", "kneel": small and i < 2 and lift < 0.8 and not _w.get("stand", false), "crouch": 0.0}
 		_men.append({"node": man, "st": st, "kit": k, "yaw": man.rotation.y, "v": 0.0})
 	for q in _men + []:
 		_layers(q["node"])

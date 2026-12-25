@@ -41,7 +41,7 @@ func _set_up() -> void:
 	troop.setup(game, homes)
 	troop.wall_down.connect(_wall_fell)
 	for q in [["elephant", "lotus"], ["duchess", "duchess"], ["saint_bernard", "bruno"], ["llama", "carmen"], ["kangaroo", "matilda"], ["polar_bear", "snowball"], ["barnaby", "barnaby"]]:
-		var kind: String = q[0] if Animals.kinds().has(q[0]) else {"duchess": "camel", "barnaby": "donkey"}.get(q[0], "")
+		var kind: String = q[0]
 		var s = level.spots.get(q[1], null)
 		if kind == "" or not s is Vector3:
 			continue

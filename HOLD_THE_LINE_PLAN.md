@@ -101,7 +101,7 @@ out of the airfield, all of them in the finale.
 **All 12 levels can be built now** (the owner, 2026-12-25: "you can go ahead with all 12 levels"), and the guns, hands,
 shells and muzzle flash get finer detail.
 
-Next, with the team room (step 2):
+**Built on 2026-12-25: the team room,** with everything below. Medals instead of money: up to four a level.
 
 - **A team room / store / garage between missions,** where what you earn buys better ways to find the enemy:
   - **Heartbeat sensor:** a small screen on your arm; it beeps and puts a dot on the map for anybody within about 20 m,

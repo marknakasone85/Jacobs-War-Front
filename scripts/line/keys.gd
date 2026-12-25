@@ -25,6 +25,7 @@ const ROWS := [
 	[["line_order"], "X", "Right twice", "send your fire team"],
 	[["night"], "N", "R bumper", "night vision, thermal"],
 	[["animal"], "F", "Pad left", "send the animal"],
+	[["line_drone"], "O", "", "call the drone guy"],
 	[],
 	[["line_map"], "M", "Back", "big map, small map"],
 	[["line_keys"], "H", "Pad up", "show or hide this list"],
@@ -72,6 +73,8 @@ func _use_of(a: String) -> int:
 			if m.charges or not game.shots.packs_of(me).is_empty():
 				return 2
 			return 1 if me.satchels > 0 else 0
+		"line_drone":
+			return (2 if game.pixel.ready_() else 0) if game.pixel else 0
 		"night":
 			return 1 if game.night.have else 0
 		"animal":

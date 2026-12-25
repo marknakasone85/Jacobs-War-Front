@@ -587,28 +587,27 @@ static func _link(g: Kit.Geo, bone: String, a: Vector3, b: Vector3, ra: float, r
 
 
 ## An eye that can look about: the ball turns on its own bone, the spot of light stays, the upper lid blinks.
-static func _eye(g: Kit.Geo, side: String, c: Vector3, r: float, dir: Vector3, iris: Color, skin: Color, pupil: float) -> void:
+static func _eye(g: Kit.Geo, side: String, c: Vector3, r: float, dir: Vector3, iris: Color, skin: Color, pupil: float, glint := Vector2(0.26, 0.36), segs := 12) -> void:
 	var sd := dir.cross(Vector3.UP).normalized()
 	var up := sd.cross(dir)
 	g.on("Eye" + side, 0.85)
 	var white := Color(0.33, 0.25, 0.20)
 	var rings := [0.0, pupil * 0.86, pupil * 0.92, pupil + 0.22, pupil + 0.36, pupil + 0.44, 1.35, 1.9]
 	var cols := [Color(0.012, 0.010, 0.010), Color(0.012, 0.010, 0.010), iris.lightened(0.22), iris, iris.darkened(0.55), white, white.darkened(0.45), white.darkened(0.6)]
-	const SEGS := 12
 	var base := g.P.size()
 	for i in rings.size():
 		var a: float = rings[i]
-		for j in SEGS + 1:
-			var u := TAU * j / SEGS
+		for j in segs + 1:
+			var u := TAU * j / segs
 			var d := dir * cos(a) + (sd * cos(u) + up * sin(u)) * sin(a)
 			g.v(c + d * r, d, cols[i])
 	for i in rings.size() - 1:
-		for j in SEGS:
-			var a := base + i * (SEGS + 1) + j
-			g.tri(a, a + SEGS + 1, a + 1)
-			g.tri(a + 1, a + SEGS + 1, a + SEGS + 2)
-	var gl := (dir + up * 0.36 + sd * 0.26).normalized()
-	g.on("Head", 0.9).egg(c + gl * r * 0.975, Vector3.ONE * r * 0.185, Color(1, 1, 1), 6, 4)
+		for j in segs:
+			var a := base + i * (segs + 1) + j
+			g.tri(a, a + segs + 1, a + 1)
+			g.tri(a + 1, a + segs + 1, a + segs + 2)
+	var gl := (dir + up * glint.y + sd * glint.x).normalized()
+	g.on("Head", 0.9).egg(c + gl * r * 1.0, Vector3(0.185, 0.185, 0.055) * r, Color(1, 1, 1), 7, 4, Basis.looking_at(gl, Vector3.UP).get_euler())
 	g.on("Lid" + side, 0.25)
 	g._cap(c, r * 1.14, (up * cos(0.50) - dir * sin(0.50)).normalized(), sd, Color(skin.r, skin.g, skin.b, 0.0))
 	g.on("Head", 0.25)

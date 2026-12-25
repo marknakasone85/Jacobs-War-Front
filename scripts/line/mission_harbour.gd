@@ -182,7 +182,7 @@ func _step(n: int) -> void:
 				_put("e_rifle", "guard", at(p[0], p[1]), Vector3(0, 0, 1))
 			_posts("Tall House", 2, at(50, 150), ["e_sniper", "e_rifle"], "roof")
 			_posts("Stables", 1, at(50, 146), ["e_storm"])
-			put_animal("donkey", "Barnaby", at(33, 167), -PI / 2, true)
+			put_animal("barnaby", "Barnaby", at(33, 167), -PI / 2)
 			say("hq", "Good work. Every gun they have looks at the front gate. There's another way in: old steps, west side.", "d1")
 		6:
 			_check = at(60, 204)

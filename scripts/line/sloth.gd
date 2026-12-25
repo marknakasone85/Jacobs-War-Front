@@ -172,7 +172,7 @@ func _physics_process(dt: float) -> void:
 			st["plant"] = true
 			_yaw = _to(_spot)
 			if _t > 1.8:
-				var n := node.global_position - node.global_basis.z * 0.7
+				var n := node.global_position - node.global_basis.z * 0.59
 				game.shots.plant(game.me, Vector3(n.x, node.global_position.y + 0.05, n.z), Vector3.UP)
 				game.hud.banner("Flash has put it there!", "Wait until he's gone. Then press B.")
 				_home()

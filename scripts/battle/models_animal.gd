@@ -17,7 +17,7 @@ extends RefCounted
 const KINDS := ["camel", "donkey", "goat", "chicken", "cow"]
 ## The helpers of Hold the Line: a file each (models_animal_<kind>.gd), made of one smooth skin with bones in it
 ## (models_animal_kit.gd). The same build() and animate(); each file's top says which st keys it knows.
-const MORE := ["pigeon", "saint_bernard", "giant_rat", "sloth", "llama", "kangaroo", "elephant", "snow_monkey", "polar_bear", "gorilla"]
+const MORE := ["pigeon", "saint_bernard", "giant_rat", "sloth", "llama", "kangaroo", "elephant", "snow_monkey", "polar_bear", "gorilla", "barnaby", "duchess", "flash", "wobble"]
 const NVAR := {"camel": 3, "donkey": 3, "goat": 4, "chicken": 4, "cow": 3, "gorilla": 6}
 ## Whole-animal size change per variant (a little, so a herd isn't clones).
 const SIZE := {"camel": [1.0, 0.94, 1.05], "donkey": [1.0, 1.06, 0.94], "goat": [1.0, 0.92, 1.06, 0.97],

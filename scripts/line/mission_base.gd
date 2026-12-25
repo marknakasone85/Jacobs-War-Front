@@ -8,6 +8,7 @@ extends Node
 ##   _used(u), _blast(p, r, who), _animal_key(), _b_key() -> bool, _auto() -> where the test player goes
 ## Nobody loses: if you go down and nobody reaches you, you start again from the last checkpoint.
 
+const Gear := preload("res://scripts/line/gear.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Animals := preload("res://scripts/battle/models_animal.gd")
 const Car := preload("res://scripts/line/car.gd")
@@ -34,6 +35,7 @@ var crates: Array = []            # green ammo boxes
 var gates: Array = []             # shut gates for the map: [[x0, y0], [x1, y1]] in the plan
 var animal: Node3D                # the level's helper
 var _sweep_t := 4.0
+var new_medals := 0                # earned with this level just now
 var auto_runs := false             # the test player runs for it and doesn't stop to shoot
 var animal_name := ""
 var animal_kind := ""
@@ -425,6 +427,7 @@ func _make_us() -> void:
 	var p := _check
 	var m: Node = game.add_fighter(1, game.kit, you, p, 0.0)
 	game.take_over(m)
+	Gear.put_on(m)
 	var kits := ["sniper", "medic", "engineer", "heavy"]
 	for i in 4:
 		var f: Node = game.add_fighter(1, kits[i], str(signs[i]), p + Vector3(-3.0 + i * 1.8, 0.2, 2.0), 0.0)
@@ -1154,6 +1157,7 @@ func _finish() -> void:
 	aim = Vector3.INF
 	print("MISSION DONE t=%.0f %s" % [game.clock, str(game.stats)])
 	Sfx.music_sting("victory")
+	new_medals = Gear.award(int(info.get("n", 1)), game.stats, game.difficulty)
 	Profile.data["line_done"] = maxi(int(Profile.data.get("line_done", 0)), int(info.get("n", 1)))
 	if Profile.has_method("save"):
 		Profile.save()

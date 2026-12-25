@@ -148,6 +148,12 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
 - Results 2026-12-25 (the test player, who never dodges or hides well): Easy ~9-10 min with 0-3 downs, Normal 10-18 min
   with 7-21, Hard 14-21 min with 24-55; every kit finishes. Full screen (2880x1800, M5, the biggest fight): ~60 frames
   a second on Best, ~90 on High, ~120 on Low (`game.gd render_scale`, which also steps down by itself).
+- **Team room** (`team_room.gd`, from the start screen): medals (`gear.gd`, up to 4 a level, the best counts, `Profile.line_best`) buy the
+  heartbeat sensor, Pixel the drone guy (O; both in `pixel.gd`), plates, pockets, first aid, boots (`Profile.line_gear`,
+  `Gear.put_on`). Every animal you've finished a level with lives there (`PETS`). Test: `scripts/dev/team_show.gd`.
+- **Goodbyes** (`farewell.gd`, the owner's idea): after every level with an animal, about 20 s, Space skips. Test pictures:
+  `scripts/dev/farewell_show.gd`. **Gorillas** `troop.gd`, **Flash the sloth** `sloth.gd` (the giant sloth slap), both the owner's ideas.
+- Soldiers are `soldier_model.gd` + `soldier_*.gd` now (faces, cloth, gear, three levels of detail; `levels.gd` `cloth` per place).
 - Fuel drums that blow up have a yellow explosion triangle on every side (`shots.boom_sign()`, the owner's idea); a drum
   that's only decoration must not have one, and must not be red.
 - `scripts/dev/wall_check.gd`: runs, jumps and leans against everything like a child would, and finds walls that let you

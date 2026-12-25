@@ -107,7 +107,7 @@ func _physics_process(dt: float) -> void:
 	d.y = 0.0
 	if d.length() > 0.1:
 		rotation.y = lerp_angle(rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 1.6))
-	global_position = p + Vector3(0, absf(sin(_s * 1.1)) * 0.12, 0)
+	global_position = p + Vector3(0, absf(sin(_s * 1.1)) * 0.12 if _fallback else 0.0, 0)
 	if _s >= _len - 0.2:
 		home = true
 		global_position.y -= minf(6.0, maxf(0.0, _t - _home_t) * 0.9)
