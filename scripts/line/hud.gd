@@ -8,6 +8,7 @@ const G := preload("res://scripts/line/guns.gd")
 const Map := preload("res://scripts/line/map.gd")
 const Keys := preload("res://scripts/line/keys.gd")
 const Icons := preload("res://scripts/line/gun_icons.gd")
+const Scope := preload("res://scripts/line/view_guns_scope.gd")
 const WallMap := preload("res://scripts/line/wall_map.gd")
 
 const INK := Color(0.94, 0.95, 0.92)
@@ -715,6 +716,9 @@ func _paint_cross(sz: Vector2, me: Node) -> void:
 
 
 func _paint_scope(sz: Vector2) -> void:
+	if game.view and game.view.scope_kind() != "":          # the 3x and the 10x have their own picture
+		Scope.paint(draw, sz, game.view.scope_kind(), font)
+		return
 	var c := sz * 0.5
 	var r := sz.y * 0.44
 	# everything outside the lens is black
@@ -1155,6 +1159,9 @@ static func settings_rows(v: Control) -> void:
 ## A level is won: the wall at Home Plate first (what this level added to the story), then the numbers.
 func show_end() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if game.mission.get("quick"):              # a quick battle adds nothing to the story
+		_show_numbers()
+		return
 	var wall := WallMap.new()
 	add_child(wall)
 	wall.bank = game.bank
@@ -1206,7 +1213,7 @@ func _show_numbers() -> void:
 		b.add_theme_color_override("font_color", GOLD)
 		h.add_child(b)
 		v.add_child(h)
-	var got: Array = Gear.earned(st, game.difficulty)
+	var got: Array = Gear.earned(st, game.difficulty) if not game.mission.get("quick") else []
 	for m in got:
 		var ml := Label.new()
 		ml.text = ("★  " if m[1] else "☆  ") + str(m[0])
@@ -1226,7 +1233,7 @@ func _show_numbers() -> void:
 	v.add_child(sum)
 	_focus_first.call_deferred(_end)
 	var next := int(game.level_info["n"]) + 1
-	if game.Levels.ready(next) and next <= game.Levels.ROWS.size():
+	if game.Levels.ready(next) and next <= game.Levels.ROWS.size() and not game.mission.get("quick"):
 		_button(v, "Level %d: %s" % [next, game.Levels.row(next)["name"]], func() -> void:
 			Profile.data["line_level"] = next
 			Profile.save()

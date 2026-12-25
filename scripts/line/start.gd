@@ -3,6 +3,7 @@ extends Control
 
 const Arms := preload("res://scripts/line/arms.gd")
 const Icons := preload("res://scripts/line/gun_icons.gd")
+const Quick := preload("res://scripts/line/mission_quick.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Hud := preload("res://scripts/line/hud.gd")
 const Levels := preload("res://scripts/line/levels.gd")
@@ -15,6 +16,11 @@ var _levels := {}
 var _quality: Array = []
 var _desc: Label
 var _carries: Control
+var _modes := {}
+var _armies := {}
+var _against: VBoxContainer
+var _go: Button
+const MODES := [["story", "THE STORY"], ["force", "QUICK BATTLE"], ["flags", "CAPTURE THE FLAG"]]
 var _places: Array = []
 var _about: Label
 var _back: Control
@@ -41,6 +47,9 @@ func _ready() -> void:
 	else:
 		Version.popup(self, _build)
 	if Settings.has_arg("start-shot"):
+		if Settings.has_arg("start-mode"):
+			Profile.data["line_mode"] = Settings.arg("start-mode")
+			_refresh()
 		await get_tree().create_timer(1.5).timeout
 		RenderingServer.force_draw(false)
 		get_viewport().get_texture().get_image().save_png(Settings.arg("start-shot"))
@@ -71,7 +80,16 @@ func _build() -> void:
 	v.add_theme_constant_override("separation", 12)
 	row.add_child(v)
 	_label(v, "JACOB'S WAR FRONT", 24, Color(0.9, 0.9, 0.88))
-	_label(v, "HOLD THE LINE", 76, GOLD)
+	_label(v, "HOLD THE LINE", 66, GOLD)
+	var how := HBoxContainer.new()             # the story, or a battle on one of its maps
+	how.add_theme_constant_override("separation", 5)
+	v.add_child(how)
+	for q in MODES:
+		var id := str(q[0])
+		_modes[id] = _choice(how, q[1], func() -> void:
+			Profile.data["line_mode"] = id
+			_refresh())
+		_modes[id].custom_minimum_size.x = 190.0
 	var pick := HBoxContainer.new()
 	pick.add_theme_constant_override("separation", 5)
 	v.add_child(pick)
@@ -86,8 +104,9 @@ func _build() -> void:
 		_places.append(b)
 	_about = _label(v, "", 20, Color(0.9, 0.9, 0.88))
 	var go := Button.new()
+	_go = go
 	go.text = "START THE MISSION"
-	go.custom_minimum_size = Vector2(420, 72)
+	go.custom_minimum_size = Vector2(420, 64)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	go.add_theme_font_size_override("font_size", 30)
 	for st in [["normal", GOLD], ["hover", Color(1.0, 0.9, 0.55)], ["pressed", Color(0.85, 0.66, 0.25)], ["focus", GOLD]]:
@@ -106,18 +125,23 @@ func _build() -> void:
 		get_tree().change_scene_to_file("res://scenes/line.tscn"))
 	v.add_child(go)
 	go.grab_focus.call_deferred()
-	_label(v, "Your call sign", 18, GOLD)
+	var named := HBoxContainer.new()
+	named.add_theme_constant_override("separation", 14)
+	v.add_child(named)
+	var nl := _label(named, "Your call sign", 18, GOLD)
+	nl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var name_box := LineEdit.new()
 	name_box.text = str(Profile.data.get("line_sign", ""))
 	name_box.placeholder_text = "Player 1"
 	name_box.max_length = 18
-	name_box.custom_minimum_size = Vector2(420, 44)
+	name_box.custom_minimum_size = Vector2(300, 42)
 	name_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	name_box.add_theme_font_size_override("font_size", 20)
 	name_box.text_changed.connect(func(t: String) -> void:
 		Profile.data["line_sign"] = t.strip_edges()
 		Profile.save())
-	v.add_child(name_box)
+	named.add_child(name_box)
 	_label(v, "You are the", 18, GOLD)
 	var kr := HBoxContainer.new()
 	v.add_child(kr)
@@ -131,13 +155,30 @@ func _build() -> void:
 	_carries.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_carries.draw.connect(_paint_carries)
 	v.add_child(_carries)
-	_label(v, "How hard", 18, GOLD)
+	var two := HBoxContainer.new()
+	two.add_theme_constant_override("separation", 24)
+	v.add_child(two)
+	var hard := VBoxContainer.new()
+	two.add_child(hard)
+	_label(hard, "How hard", 18, GOLD)
 	var lr := HBoxContainer.new()
-	v.add_child(lr)
+	hard.add_child(lr)
+	_against = VBoxContainer.new()             # who you're fighting in a quick battle
+	two.add_child(_against)
+	_label(_against, "Against", 18, GOLD)
+	var ar := HBoxContainer.new()
+	_against.add_child(ar)
+	for a in Quick.ARMIES:
+		_armies[a] = _choice(ar, Quick.ARMIES[a]["name"], func() -> void:
+			Profile.data["line_army"] = a
+			_refresh())
+		_armies[a].custom_minimum_size.x = 122.0
+		_armies[a].add_theme_font_size_override("font_size", 16)
 	for l in ["easy", "normal", "hard"]:
 		_levels[l] = _choice(lr, l.capitalize(), func() -> void:
 			Profile.data["line_difficulty"] = l
 			_refresh())
+		_levels[l].custom_minimum_size.x = 104.0
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 14)
 	v.add_child(foot)
@@ -277,7 +318,22 @@ func _refresh() -> void:
 	for i in _places.size():
 		(_places[i] as Button).button_pressed = i == at - 1
 	var lv: Dictionary = Levels.row(at)
-	_about.text = "Level %d: %s.  %s" % [at, lv["name"], lv["where"]]
+	var mode := str(Profile.data.get("line_mode", "story"))
+	if not _modes.has(mode):
+		mode = "story"
+	for i in _modes:
+		(_modes[i] as Button).button_pressed = i == mode
+	var foe := str(Profile.data.get("line_army", "rifles"))
+	if not _armies.has(foe):
+		foe = "rifles"
+	for i in _armies:
+		(_armies[i] as Button).button_pressed = i == foe
+	_against.visible = mode != "story"
+	_go.text = "START THE MISSION" if mode == "story" else "START THE BATTLE"
+	if mode == "story":
+		_about.text = "Level %d: %s.  %s" % [at, lv["name"], lv["where"]]
+	else:
+		_about.text = "%s.  %s  %s" % [lv["name"], "Stand on a flag to take it. Hold more of them than they do." if mode == "flags" else "Beat the whole army.", Quick.ARMIES[foe]["about"]]
 	for q in _quality.size():
 		(_quality[q] as Button).button_pressed = q == Settings.quality
 	_desc.text = str(G.KIT[k]["desc"])

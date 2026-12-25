@@ -14,6 +14,19 @@ func ok(what: String, good: bool, more := "") -> void:
 	bad += 0 if good else 1
 
 
+## The gun that turns in the shop: is it there, and how long did it take?
+func turned(what: String) -> void:
+	var t := Time.get_ticks_msec()
+	var room: Node = current_scene.find_child("TeamRoom", true, false)
+	for c in current_scene.find_children("*", "Control", true, false):
+		if c.has_method("_turn_out"):
+			room = c
+	while room and (not is_instance_valid(room._show) or not room._show.has_meta("size")) and Time.get_ticks_msec() - t < 15000:
+		await process_frame
+	ok("the gun in the shop: " + what, room != null and is_instance_valid(room._show) and room._show.has_meta("size"), "%d ms, %s" % [Time.get_ticks_msec() - t, str(room._show.get_meta("size")) if room and is_instance_valid(room._show) and room._show.has_meta("size") else "nothing"])
+	await create_timer(0.4).timeout
+
+
 func snap(n: String) -> void:
 	if out != "":
 		RenderingServer.force_draw(false)
@@ -85,7 +98,8 @@ func _run() -> void:
 	ok("the launcher goes under the rifle", press.call("Part_gl40") and Arms.fitted("rifle")["under"] == "gl40", str(Gear.cash()))
 	for i in 20:
 		await process_frame
-	await snap("team_3")
+	await turned("rifle with everything")
+	await snap("team_0")
 	press.call("Gun_side")
 	for i in 3:
 		await process_frame
@@ -93,7 +107,14 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	ok("too dear is too dear", not Arms.buy_side("p57") and Gear.cash() == 450)
+	await turned("pistols")
 	await snap("team_4")
+	for g2 in ["rifle", "sniper", "mg"]:
+		room._gun = g2
+		room._fill()
+		room._turn_out()
+		await turned(g2)
+		await snap("gun_" + g2)
 	room._close()
 	for i in 4:
 		await process_frame

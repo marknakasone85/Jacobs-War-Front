@@ -2,6 +2,9 @@ extends Node3D
 ## Your own hands and gun, seen through your eyes: a child of the player's Camera3D (see CONTRACT.md).
 ##   setup("blue");  show_weapon("rifle");  every frame: update(dt, {speed, sprint, crouch, aim, air, look})
 ##   fire()  reload(secs, empty)  throw_grenade()  muzzle()  sight_zoom()  is_scope()
+##   show_weapon("rifle", {"optic": "x3", "muzzle": "suppressor"})   with what's on it (places and parts as in arms.gd)
+##   carry([["rifle", fit], "p45"])   the guns you'll need soon: made in the background, so that changing never waits
+##   scope_kind()   "" (the sniper rifle's own), "x3", "x10": which picture the HUD draws while you look through it
 ## The guns come from view_guns.gd, the hands from view_hand.gd. Everything that moves is worked out here every
 ## frame from a few springs and short lists of keys: nothing is stored as an animation.
 ## The flash, smoke and empty cases are view_fx.gd's.
@@ -22,12 +25,16 @@ const RELEASE := 0.26
 const THROW := 0.95
 const STAB := 0.62
 const OFFER := 1.75
+const WAIT := 0.7                   # a gun that isn't ready yet: this long hands stay down, then it's made on the spot
+const SELF := ["rifle", "smg", "mg", "pistol", "p45", "p57"]           # their bolt or slide goes back and forward by itself
+const SIDE := ["pistol", "p45", "p57"]                                 # magazine in the grip, a slide to pull
 const Banana := preload("res://scripts/line/banana.gd")
 
 signal grenade_released
 
 ## How each gun is held and how it behaves. hip / run: [position, turn] of the gun in front of the eye (metres,
-## radians: up/down, left/right, roll). kick: back (m), up, side, roll (radians) for a shot from the hip.
+## radians: up/down, left/right, roll). kick: back (m), up, side, roll (radians) for a shot from the hip. bolt: seconds
+## until the slide is all the way back, begins to come forward, is home (if it isn't the usual quick one).
 const FEEL := {
 	"rifle": {"zoom": 1.5, "hip": [Vector3(0.114, -0.150, -0.320), Vector3(0.015, 0.035, -0.02)], "run": [Vector3(0.115, -0.160, -0.350), Vector3(0.22, 0.85, 0.42)],
 		"kick": [0.020, 0.022, 0.008, 0.02], "stiff": 300.0, "shell": "rifle", "tilt": [Vector3(-0.034, 0.078, -0.030), Vector3(0.26, 0.20, -0.60)], "weight": 1.0},
@@ -43,6 +50,14 @@ const FEEL := {
 		"kick": [0.055, 0.095, 0.014, 0.03], "stiff": 170.0, "shell": "shotgun", "tilt": [Vector3(-0.050, 0.060, 0.010), Vector3(0.12, 0.16, -1.15)], "weight": 1.1},
 	"launcher": {"zoom": 1.8, "hip": [Vector3(0.156, -0.118, -0.235), Vector3(0.0, 0.03, -0.02)], "run": [Vector3(0.130, -0.170, -0.240), Vector3(0.45, 0.35, 0.10)],
 		"kick": [0.075, 0.050, 0.016, 0.02], "stiff": 110.0, "shell": "", "tilt": [Vector3(-0.030, -0.060, 0.060), Vector3(-0.10, 0.42, -0.05)], "weight": 1.7},
+	"p45": {"zoom": 1.25, "hip": [Vector3(0.080, -0.126, -0.400), Vector3(0.010, 0.040, 0.0)], "run": [Vector3(0.085, -0.150, -0.350), Vector3(0.50, 0.32, 0.12)],
+		"kick": [0.024, 0.125, 0.014, 0.025], "stiff": 260.0, "shell": "p45", "tilt": [Vector3(-0.026, 0.066, 0.030), Vector3(0.46, 0.16, -0.46)], "weight": 0.7, "bolt": [0.026, 0.032, 0.088]},
+	"p57": {"zoom": 1.3, "hip": [Vector3(0.080, -0.128, -0.400), Vector3(0.010, 0.040, 0.0)], "run": [Vector3(0.085, -0.152, -0.350), Vector3(0.50, 0.32, 0.12)],
+		"kick": [0.012, 0.052, 0.009, 0.014], "stiff": 380.0, "shell": "p57", "tilt": [Vector3(-0.030, 0.070, 0.026), Vector3(0.40, 0.30, -0.62)], "weight": 0.5, "bolt": [0.019, 0.023, 0.062]},
+	"wheel": {"zoom": 1.35, "hip": [Vector3(0.082, -0.148, -0.395), Vector3(0.012, 0.040, 0.0)], "run": [Vector3(0.088, -0.168, -0.350), Vector3(0.46, 0.34, 0.14)],
+		"kick": [0.060, 0.330, 0.030, 0.060], "stiff": 120.0, "shell": "", "tilt": [Vector3(-0.060, 0.070, 0.050), Vector3(0.30, -0.12, -0.20)], "weight": 1.1},
+	"gl40": {"zoom": 1.25, "hip": [Vector3(0.108, -0.142, -0.315), Vector3(0.030, 0.035, -0.02)], "run": [Vector3(0.115, -0.160, -0.350), Vector3(0.22, 0.85, 0.42)],
+		"kick": [0.046, 0.085, 0.012, 0.03], "stiff": 140.0, "shell": "", "tilt": [Vector3(-0.050, 0.092, -0.050), Vector3(0.20, 0.26, -0.72)], "weight": 1.25},
 }
 
 const SHOULDER_R := Vector3(0.185, -0.235, 0.110)
@@ -52,9 +67,10 @@ const POLE_L := Vector3(-0.55, -1.0, 0.10)
 
 var look := "blue"
 var id := ""
+var name_ := ""                     # its whole name, with what's on it: "rifle+x3" (view_guns.gd key)
 var gun := {}                       # what Guns.build() returned for the gun in hand
-var guns := {}                      # id -> the same, kept once built
-var poses := {}                     # id -> finger poses solved for that gun
+var guns := {}                      # name -> the same, kept once built
+var poses := {}                     # name -> finger poses solved for that gun
 var arm_r: Hand
 var arm_l: Hand
 
@@ -70,6 +86,9 @@ var _air := false
 var _air_t := 0.0
 var _up := 1.0                      # 0 = gun out of sight below, 1 = up
 var _next := ""
+var _wait := 0.0                    # how long the next gun has kept us waiting
+var _carried := false               # carry() has said which guns you have
+var _turned := 0                    # revolver: how many chambers the cylinder has turned
 var _trig := 0.0                    # trigger finger: 0 beside the guard, 1 on the trigger
 var _pull := 0.0
 var _bolt := 9.0                    # seconds since the last shot
@@ -92,6 +111,7 @@ var _grenade: Node3D
 var _banana: MeshInstance3D
 var calm := false                  # gun down (level 5: a gorilla is looking at you)
 var _calm := 0.0
+var skip: Array[RID] = []           # bodies the laser shines through (your own)
 var _blade: Node3D
 var _watch: Node3D
 var _day := 0.0                     # the time of day when the watch was put on (seconds)
@@ -139,6 +159,7 @@ func setup(look_: String) -> void:
 	guns.clear()
 	gun = {}
 	id = ""
+	name_ = ""
 
 
 func _exit_tree() -> void:
@@ -154,17 +175,32 @@ func warm(ids: Array) -> void:
 		_gun(w)
 
 
-func show_weapon(w: String) -> void:
-	if not FEEL.has(w):
-		w = "rifle"
-	if w == id and _next == "":
+## The guns you have with you, the most urgent first: ids, or [id, fit], or the soldier's own list (guns.gd state()).
+func carry(list: Array) -> void:
+	var want := []
+	for x in list:
+		if x is Dictionary:
+			want.append([str(x["id"]), x.get("fit", {})])
+		else:
+			want.append(x)
+	_carried = true
+	Guns.prepare(want, true)
+
+
+func show_weapon(w: String, fit := {}) -> void:
+	w = Guns.key(w, fit)
+	if (w == name_ and _next == "") or w == _next:
 		return
 	if id == "":
 		_swap(w)
 		_up = 0.0
-		Guns.prepare(Guns.ORDER)        # the others, in the background
+		if not _carried:
+			Guns.prepare(Guns.ORDER)    # nobody has said which ones you have: all of them, in the background
 		return
 	_next = w
+	_wait = 0.0
+	if not guns.has(w):
+		Guns.prepare([w], true)
 	_act = ""
 	_wait_cycle = -1.0
 
@@ -175,7 +211,7 @@ func fire() -> void:
 	var f: Dictionary = FEEL[id]
 	var k: Array = f["kick"]
 	var soft := lerpf(1.0, 0.55, _aim) * lerpf(1.0, 0.85, _crouch)
-	var push := sqrt(float(f["stiff"])) * 2.7
+	var push := sqrt(float(f["stiff"])) * 2.7 * _tame()
 	var side := _rng.randf_range(-1.0, 1.0)
 	_kick_v += Vector4(float(k[0]) * lerpf(1.0, 0.75, _aim), float(k[1]) * soft * _rng.randf_range(0.8, 1.2), float(k[2]) * side * soft, float(k[3]) * -side * soft) * push
 	_bolt = 0.0
@@ -186,8 +222,8 @@ func fire() -> void:
 	_run = minf(_run, 0.3)
 	if _act == "cycle":
 		_act = ""
-	if id in ["sniper", "shotgun"]:
-		_wait_cycle = 0.17 if id == "sniper" else 0.14
+	if id in ["sniper", "shotgun", "wheel"]:
+		_wait_cycle = {"sniper": 0.17, "shotgun": 0.14, "wheel": 0.15}[id]
 	elif id == "launcher":
 		_loaded = false
 	elif str(f["shell"]) != "":
@@ -203,7 +239,7 @@ func reload(secs: float, empty: bool) -> void:
 	_act_empty = empty
 	_act_n = 0
 	_wait_cycle = -1.0
-	if empty and id in ["rifle", "smg", "mg", "pistol"]:
+	if empty and id in SELF:
 		_locked = 1.0
 
 
@@ -255,11 +291,24 @@ func muzzle() -> Node3D:
 
 
 func sight_zoom() -> float:
-	return float(FEEL[id]["zoom"]) if id != "" else 1.0
+	return float(gun.get("zoom", FEEL[id]["zoom"])) if id != "" else 1.0
 
 
 func is_scope() -> bool:
-	return id != "" and bool(FEEL[id].get("scope", false))
+	if id == "":
+		return false
+	return str(gun["scope"]) != "" if gun.has("scope") else bool(FEEL[id].get("scope", false))
+
+
+## Which scope you look through: "x3", "x10", or "" for the sniper rifle's own.
+func scope_kind() -> String:
+	return str(gun.get("scope", ""))
+
+
+## A brake or a front grip on it: it jumps less.
+func _tame() -> float:
+	var fit: Dictionary = gun["fit"]
+	return (0.70 if str(fit.get("muzzle", "")) == "brake" else 1.0) * (0.78 if str(fit.get("under", "")) == "grip" else 1.0)
 
 
 ## True while a reload, a throw or a swap is still running.
@@ -269,6 +318,7 @@ func busy() -> bool:
 
 # ================================================================= guns
 func _gun(w: String) -> Dictionary:
+	w = Guns.key(w)
 	if guns.has(w):
 		return guns[w]
 	var g := Guns.build(w)
@@ -285,8 +335,10 @@ func _swap(w: String) -> void:
 		(gun["root"] as Node3D).visible = false
 	gun = _gun(w)
 	(gun["root"] as Node3D).visible = true
-	id = w
+	id = gun["id"]
+	name_ = gun["key"]
 	_next = ""
+	_turned = 0
 	_locked = 0.0
 	_kick = Vector4.ZERO
 	_kick_v = Vector4.ZERO
@@ -300,7 +352,7 @@ func _reset_parts() -> void:
 	for n: String in parts:
 		var p: Node3D = parts[n]
 		p.transform = Transform3D(Basis.IDENTITY, gun["pivots"][n])
-		p.visible = true
+		p.visible = not (gun.get("spare", []) as Array).has(n)
 	if parts.has("Rocket"):
 		(parts["Rocket"] as Node3D).visible = _loaded
 	if parts.has("Shell"):
@@ -343,7 +395,7 @@ func update(dt: float, st: Dictionary) -> void:
 		if _wait_cycle < 0.0 and _act == "":
 			_act = "cycle"
 			_act_t = 0.0
-			_act_len = 0.86 if id == "sniper" else 0.46
+			_act_len = {"sniper": 0.86, "wheel": 0.36}.get(id, 0.46)
 			_act_n = 0
 	if _act != "":
 		_act_t += dt
@@ -359,6 +411,8 @@ func update(dt: float, st: Dictionary) -> void:
 	_hands(g, m)
 	_aim_muzzle(g)
 	fx.update(dt, g, _aim)
+	if gun.has("laser") or fx._dot_on > 0.0:
+		fx.laser(gun.has("laser") and (visible or (is_scope() and _aim > 0.9)) and _act == "" and _next == "" and _up > 0.9 and _run < 0.15 and _calm < 0.1, dt)
 	_all.visible = not (is_scope() and _aim > 0.92)
 	if _act != "" and _act_t >= _act_len:
 		_act = ""
@@ -377,7 +431,9 @@ func _switch(dt: float) -> void:
 		_up -= dt / LOWER
 		if _up <= 0.0:
 			_up = 0.0
-			_swap(_next)
+			_wait += dt
+			if guns.has(_next) or Guns.ready(_next) or _wait > WAIT:
+				_swap(_next)
 	elif _up < 1.0:
 		_up = minf(1.0, _up + dt / RAISE)
 
@@ -501,10 +557,18 @@ static func _key(keys: Array, u: float) -> Array:
 func _moves() -> Dictionary:
 	var m := {"gun": Transform3D.IDENTITY, "bolt": 0.0, "handle": 0.0}
 	# the bolt runs back and forward by itself after a shot
-	if id in ["rifle", "smg", "mg", "pistol"]:
+	if id in SELF:
 		var t := _bolt
-		m["bolt"] = smoothstep(0.0, 0.022, t) if t < 0.022 else 1.0 - smoothstep(0.026, 0.072, t)
+		var bt: Array = FEEL[id].get("bolt", [0.022, 0.026, 0.072])
+		m["bolt"] = smoothstep(0.0, bt[0], t) if t < float(bt[0]) else 1.0 - smoothstep(bt[1], bt[2], t)
 		m["bolt"] = maxf(m["bolt"], _locked)
+	if gun.has("hammer"):
+		# down when it strikes; the slide pushes it back past where it catches. On the revolver your thumb does that.
+		if id == "wheel":
+			m["hammer"] = 1.0 if _wait_cycle >= 0.0 else 0.0
+		else:
+			m["hammer"] = 1.0 if _bolt < 0.010 else -float(m["bolt"])
+		m["turn"] = float(_turned)
 	if _act == "":
 		return m
 	var u := clampf(_act_t / _act_len, 0.0, 1.0)
@@ -517,6 +581,10 @@ func _moves() -> Dictionary:
 					_reload_shells(m, u)
 				"launcher":
 					_reload_rocket(m, u)
+				"wheel":
+					_reload_wheel(m, u)
+				"gl40":
+					_reload_40(m, u)
 				_:
 					_reload_mag(m, u)
 		"throw":
@@ -526,10 +594,13 @@ func _moves() -> Dictionary:
 		"offer":
 			_offer(m)
 		"cycle":
-			if id == "sniper":
-				_work_bolt(m, u)
-			else:
-				_work_pump(m, u)
+			match id:
+				"sniper":
+					_work_bolt(m, u)
+				"wheel":
+					_work_hammer(m, u)
+				_:
+					_work_pump(m, u)
 	return m
 
 
@@ -564,6 +635,19 @@ func _work_pump(m: Dictionary, u: float, first := 0, case := true) -> void:
 		_eject(1.0)
 
 
+## Revolver: the thumb comes up to the hammer, draws it back, and the cylinder turns to the next round.
+func _work_hammer(m: Dictionary, u: float) -> void:
+	var v := _key([[0.0, 0.0, 0.0], [0.34, 1.0, 0.0], [0.70, 1.0, 1.0], [0.78, 1.0, 1.0], [1.0, 0.0, 1.0]], u)
+	m["cock"] = [v[1], v[2]]
+	m["hammer"] = 1.0 - float(v[2])
+	m["turn"] = float(_turned) + smoothstep(0.0, 1.0, float(v[2]))
+	var gv := _key([[0.0, Vector3.ZERO, Vector3.ZERO], [0.40, Vector3(0.0, -0.004, 0.004), Vector3(0.05, 0.02, 0.05)], [0.72, Vector3(0.0, -0.006, 0.006), Vector3(0.075, 0.02, 0.06)], [1.0, Vector3.ZERO, Vector3.ZERO]], u)
+	m["gun"] = (m["gun"] as Transform3D) * _tr(gv[1], gv[2])
+	if _once(0, u, 0.985):
+		_turned = (_turned + 1) % 5
+		m["turn"] = float(_turned)
+
+
 ## Magazine guns: tilt the gun, pull the magazine, fetch a new one from the pouch, push it home, and if the gun
 ## was empty pull the charging handle (pistol: rack the slide; sniper rifle: work the bolt).
 func _reload_mag(m: Dictionary, u: float) -> void:
@@ -585,7 +669,7 @@ func _reload_mag(m: Dictionary, u: float) -> void:
 	var out: Vector3 = gun.get("mag_out", Vector3(0.0, -0.11, -0.012))
 	var away := Vector3(-0.10, -0.36, 0.16)
 	var mk: Array
-	if id == "pistol":
+	if id in SIDE:
 		# the empty magazine drops out by itself
 		mk = [[0.0, Vector3.ZERO, Vector3.ZERO], [0.13 * k, Vector3.ZERO, Vector3.ZERO], [0.20 * k, out, Vector3.ZERO], [0.30 * k, out * 4.5, Vector3(0.6, 0, 0.3)], [0.301 * k, away, Vector3(-0.5, 0.2, 0.3)]]
 	else:
@@ -595,14 +679,21 @@ func _reload_mag(m: Dictionary, u: float) -> void:
 	var mv := _key(mk, u)
 	m["mag"] = _tr(mv[1], mv[2])
 	var hk := [[0.0, "fore"], [0.03, "fore"], [0.17 * k, "mag"], [0.63 * k, "mag"]]
-	if id == "pistol":
+	if id in SIDE:
 		hk = [[0.0, "fore"], [0.08 * k, "fore"], [0.34 * k, "mag"], [0.63 * k, "mag"]]
 	if e and id == "sniper":
 		hk.append([0.70, "fore"])
 		if u > 0.66:
 			_work_bolt(m, (u - 0.66) / 0.34, 0)
+	elif e and id == "p45":
+		# no need to pull anything: the right thumb pushes the catch down and the slide runs home
+		hk.append([0.90, "fore"])
+		m["stop"] = _key([[0.62, 0.0], [0.71, 1.0], [0.77, 1.0], [0.88, 0.0]], u)[1]
+		if u > 0.745:
+			_locked = 0.0
+		m["bolt"] = maxf(_locked, 1.0 - smoothstep(0.745, 0.768, u) if u > 0.62 else 1.0)
 	elif e:
-		var grab := "slide" if id == "pistol" else "handle"
+		var grab := "slide" if id in SIDE else "handle"
 		hk.append_array([[0.725, grab], [0.80, grab], [0.83, grab + "_off"], [0.96, "fore"]])
 		var hv := _key([[0.725, 0.0], [0.785, 1.0], [0.80, 1.0], [0.825, 0.0]], u)
 		m["handle"] = hv[1]
@@ -690,6 +781,62 @@ func _reload_rocket(m: Dictionary, u: float) -> void:
 	m["u"] = u
 
 
+## Revolver: the cylinder swings out to the left, the palm knocks the empty cases out of it, five new rounds go in together
+## from a loader, and the cylinder goes home.
+func _reload_wheel(m: Dictionary, u: float) -> void:
+	var ti: Array = FEEL[id]["tilt"]
+	var tp: Vector3 = ti[0]
+	var tr: Vector3 = ti[1]
+	# muzzle up to throw the cases out, muzzle down to put new ones in, a snap when it shuts
+	var up := Vector3(-0.034, 0.030, 0.085)
+	var ur := Vector3(1.02, -0.30, -0.34)
+	var dn := Vector3(-0.050, 0.076, 0.050)
+	var dr := Vector3(-0.50, -0.24, -0.46)
+	var gv := _key([[0.0, Vector3.ZERO, Vector3.ZERO], [0.09, tp, tr], [0.17, tp + Vector3(0, 0.006, 0), tr + Vector3(0.05, 0, -0.06)], [0.255, up, ur], [0.285, up + Vector3(0, 0.012, 0.006), ur + Vector3(0.03, 0, 0)], [0.315, up + Vector3(0, -0.010, 0), ur], [0.37, up, ur],
+		[0.47, dn, dr], [0.60, dn, dr], [0.635, dn + Vector3(0, -0.010, -0.006), dr + Vector3(-0.04, 0, 0)], [0.70, dn, dr], [0.80, tp, tr], [0.845, tp + Vector3(0.012, 0.006, 0), tr + Vector3(0.0, -0.04, 0.16)], [0.985, Vector3.ZERO, Vector3.ZERO]], u)
+	m["gun"] = _tr(gv[1], gv[2])
+	m["swing"] = _key([[0.0, 0.0], [0.10, 0.0], [0.175, 1.0], [0.775, 1.0], [0.845, 0.0]], u)[1]
+	m["rod"] = _key([[0.0, 0.0], [0.262, 0.0], [0.300, 1.0], [0.335, 1.0], [0.365, 0.0]], u)[1]
+	m["hammer"] = _key([[0.0, 0.0], [0.04, 1.0], [0.88, 1.0], [0.94, 0.0]], u)[1]
+	m["turn"] = 0.0 if u > 0.4 else float(_turned)
+	# the right thumb gets out of the way while you load, and cocks the hammer at the end
+	m["cock"] = [_key([[0.0, 0.0], [0.37, 0.0], [0.45, 1.0], [0.70, 1.0], [0.77, 0.0], [0.84, 0.0], [0.89, 1.0], [0.95, 1.0], [1.0, 0.0]], u)[1], 1.0 - float(m["hammer"])]
+	# what's in the chambers: empty cases until they fall, then nothing, then the new rounds
+	m["cases"] = 1 if u < 0.298 else (0 if u < 0.665 else 2)
+	if _once(0, u, 0.298):
+		_turned = 0
+		fx.drop("magnum", _chambers(m))
+	var away := Vector3(-0.10, -0.26, 0.18)
+	var lv := _key([[0.0, away, Vector3(-0.6, 0.3, 0.0)], [0.44, away, Vector3(-0.6, 0.3, 0.0)], [0.565, Vector3(-0.004, 0.004, 0.066), Vector3(-0.08, 0.05, 0.25)], [0.60, Vector3(0, 0, 0.046), Vector3(0, 0, 0.0)], [0.645, Vector3.ZERO, Vector3.ZERO], [0.665, Vector3.ZERO, Vector3(0, 0, -0.5)], [0.70, Vector3(-0.012, 0.0, 0.040), Vector3(0.0, 0.1, -0.5)], [0.765, away * 1.1, Vector3(-0.4, 0.3, 0.0)]], u)
+	m["loader"] = _tr(lv[1], lv[2])
+	m["loader_on"] = u > 0.43 and u < 0.765
+	m["left"] = [[0.0, "fore"], [0.02, "fore"], [0.095, "drum"], [0.185, "drum"], [0.250, "rod_off"], [0.262, "rod"], [0.340, "rod"], [0.360, "rod_off"], [0.42, "low"], [0.50, "loader"], [0.700, "loader"], [0.752, "drum"], [0.845, "drum"], [0.965, "fore"]]
+	m["u"] = u
+
+
+## The launcher under the rifle: the tube slides forward, the fat case falls out, a new shell goes in, the tube snaps shut.
+func _reload_40(m: Dictionary, u: float) -> void:
+	var ti: Array = FEEL[id]["tilt"]
+	var tp: Vector3 = ti[0]
+	var tr: Vector3 = ti[1]
+	var gv := _key([[0.0, Vector3.ZERO, Vector3.ZERO], [0.10, tp, tr], [0.20, tp + Vector3(0, 0, -0.012), tr + Vector3(-0.03, 0, 0)], [0.25, tp + Vector3(0, 0.004, 0.0), tr], [0.55, tp, tr], [0.655, tp + Vector3(0, 0.004, -0.010), tr + Vector3(0.02, 0, 0)], [0.72, tp, tr],
+		[0.815, tp + Vector3(0, 0.0, 0.020), tr + Vector3(0.05, 0, 0.05)], [0.86, tp, tr], [0.99, Vector3.ZERO, Vector3.ZERO]], u)
+	m["gun"] = _tr(gv[1], gv[2])
+	m["tube"] = _key([[0.0, 0.0], [0.115, 0.0], [0.20, 1.0], [0.745, 1.0], [0.812, 0.0]], u)[1]
+	if _once(0, u, 0.205):
+		fx.drop("shell40", [Transform3D(Basis.IDENTITY, (gun["seat"] as Vector3) + Vector3(0, 0, -0.030))])
+	# the new one: up from below, in line behind the tube, pushed in; then it rides along with the tube
+	var open := Vector3(0, 0, -float(gun["tube_travel"]))
+	var away := Vector3(-0.09, -0.30, 0.20)
+	var rv := _key([[0.0, away, Vector3(-0.3, -0.9, 0)], [0.34, away, Vector3(-0.3, -0.9, 0)], [0.425, Vector3(-0.075, -0.105, 0.075), Vector3(-0.05, -0.95, 0.1)], [0.51, Vector3(-0.018, -0.040, 0.012), Vector3(-0.16, 0.14, 0.2)], [0.57, Vector3(0, -0.002, -0.004), Vector3.ZERO], [0.665, open, Vector3.ZERO]], u)
+	m["round40"] = _tr(rv[1], rv[2])
+	if u >= 0.665:
+		m["round40"] = Transform3D(Basis.IDENTITY, open * float(m["tube"]))
+	m["round40_on"] = u > 0.33 and u < 0.86
+	m["left"] = [[0.0, "fore"], [0.215, "fore"], [0.27, "fore_off"], [0.345, "round40"], [0.670, "round40"], [0.70, "fore_off"], [0.745, "fore"], [1.0, "fore"]]
+	m["u"] = u
+
+
 func _throw(m: Dictionary) -> void:
 	var t := _act_t
 	var gv := _key([[0.0, Vector3.ZERO, Vector3.ZERO], [0.14, Vector3(0.055, -0.085, 0.03), Vector3(-0.30, -0.10, -0.35)], [0.45, Vector3(0.060, -0.095, 0.03), Vector3(-0.34, -0.10, -0.38)], [0.93, Vector3.ZERO, Vector3.ZERO]], t)
@@ -719,7 +866,7 @@ func _stab(m: Dictionary) -> void:
 # ================================================================= hands
 ## A place the left hand can be: [its transform in front of the eye, finger pose].
 func _place(n: String, g: Transform3D, m: Dictionary) -> Array:
-	var ps: Dictionary = poses[id]
+	var ps: Dictionary = gun["poses"]
 	match n:
 		"mag":
 			var rel: Transform3D = m.get("mag", Transform3D.IDENTITY)
@@ -745,6 +892,18 @@ func _place(n: String, g: Transform3D, m: Dictionary) -> Array:
 		"rocket":
 			var rv: Vector3 = gun["pivots"]["Rocket"]
 			return [g * Transform3D(Basis.IDENTITY, rv) * (m["rocket"] as Transform3D) * Transform3D(Basis.IDENTITY, -rv) * (gun["rocket_hand"] as Transform3D), ps["rocket"]]
+		"drum":
+			return [g * (gun["more_hands"]["drum"][0] as Transform3D), ps["drum"]]
+		"rod", "rod_off":
+			var o := Vector3(0, 0, 0.026 * float(m.get("rod", 0.0))) if n == "rod" else Vector3(-0.020, -0.012, -0.060)
+			return [g * Transform3D(Basis.IDENTITY, o) * (gun["more_hands"]["rod"][0] as Transform3D), ps["rod"]]
+		"loader":
+			var lt := _open_axis(1.0)
+			return [g * Transform3D(Basis.IDENTITY, lt.origin) * (m["loader"] as Transform3D) * (gun["more_hands"]["loader"][0] as Transform3D), ps["loader"]]
+		"round40":
+			return [g * Transform3D(Basis.IDENTITY, gun["seat"]) * (m["round40"] as Transform3D) * (gun["more_hands"]["round40"][0] as Transform3D), ps["round40"]]
+		"fore_off":
+			return [Transform3D(Basis.IDENTITY, g.basis * Vector3(-0.045, -0.030, 0.0)) * _fore(g, m), ps["open"]]
 		"low":
 			return [_hand_at(Vector3(-0.16, -0.36, -0.22), Vector3(0.2, 0.3, -1), Vector3(-0.6, 0.8, 0)), ps["open"]]
 		"knife_back":
@@ -775,7 +934,8 @@ func _place(n: String, g: Transform3D, m: Dictionary) -> Array:
 
 
 func _fore(g: Transform3D, m: Dictionary) -> Transform3D:
-	return g * Transform3D(Basis.IDENTITY, Vector3(0, 0, float(m.get("pump", 0.0)) * float(gun.get("pump_travel", 0.0)))) * (gun["hand_l"] as Transform3D)
+	var z := float(m.get("pump", 0.0)) * float(gun.get("pump_travel", 0.0)) - float(m.get("tube", 0.0)) * float(gun.get("tube_travel", 0.0))
+	return g * Transform3D(Basis.IDENTITY, Vector3(0, 0, z)) * (gun["hand_l"] as Transform3D)
 
 
 static func _hand_at(p: Vector3, dir: Vector3, back: Vector3) -> Transform3D:
@@ -785,7 +945,7 @@ static func _hand_at(p: Vector3, dir: Vector3, back: Vector3) -> Transform3D:
 
 
 func _hands(g: Transform3D, m: Dictionary) -> void:
-	var ps: Dictionary = poses[id]
+	var ps: Dictionary = gun["poses"]
 	# right hand: always on the grip, unless the bolt has to be worked
 	var tr: Transform3D = g * (gun["hand_r"] as Transform3D)
 	var fr := Hand.mix(ps["r_off"], ps["r_on"], smoothstep(0.0, 1.0, _trig))
@@ -793,6 +953,12 @@ func _hands(g: Transform3D, m: Dictionary) -> void:
 		fr = fr.duplicate()
 		fr[0] += 0.05 * _pull
 		fr[1] += 0.16 * _pull
+	if m.has("cock"):                     # the thumb on the hammer: up, and back with it
+		var ck: Array = m["cock"]
+		if float(ck[0]) > 0.0:
+			fr = _thumb_only(fr, Hand.mix(ps["r_cock"], ps["r_back"], ck[1]), ck[0])
+	if float(m.get("stop", 0.0)) > 0.0:
+		fr = _thumb_only(fr, ps["r_stop"], m["stop"])
 	var kw := float(m.get("right_knob", 0.0))
 	if kw > 0.0:
 		# the hand goes where the knob goes, but turns only a little with it
@@ -848,6 +1014,15 @@ func _hands(g: Transform3D, m: Dictionary) -> void:
 		_grenade.transform = tl * Transform3D(Basis(Vector3.BACK, 0.4), Vector3(0.0, -0.0400, -0.0720))
 
 
+## The same hand with its thumb somewhere else.
+static func _thumb_only(a: PackedFloat32Array, b: PackedFloat32Array, t: float) -> PackedFloat32Array:
+	var o := a.duplicate()
+	var s := smoothstep(0.0, 1.0, t)
+	for i in range(16, 21):
+		o[i] = lerpf(a[i], b[i], s)
+	return o
+
+
 static func _blend(a: Transform3D, b: Transform3D, t: float) -> Transform3D:
 	var q := a.basis.orthonormalized().get_rotation_quaternion().slerp(b.basis.orthonormalized().get_rotation_quaternion(), t)
 	return Transform3D(Basis(q), a.origin.lerp(b.origin, t))
@@ -859,6 +1034,24 @@ func _bolt_at(m: Dictionary) -> Transform3D:
 	var pv: Vector3 = gun["pivots"]["Bolt"]
 	var tb := Transform3D(Basis(Vector3.BACK, float(m.get("bolt_turn", 0.0))), pv + Vector3(0, 0, float(m["bolt"]) * float(gun.get("bolt_travel", 0.05))))
 	return tb * Transform3D(Basis.IDENTITY, -pv)
+
+
+## Revolver: where the back of the cylinder is and how it's turned, swung out by k (0 shut .. 1 open).
+func _open_axis(k: float) -> Transform3D:
+	var h: Vector3 = gun["hinge"]
+	var a: Vector3 = gun["axis"]
+	var b := Basis(Vector3.BACK, float(gun["swing"]) * k)
+	return Transform3D(b, h + b * (a - h))
+
+
+## The five chambers in gun space, as far out as the star has pushed what's in them.
+func _chambers(m: Dictionary) -> Array:
+	var t := _open_axis(float(m["swing"])) * Transform3D(Basis(Vector3.BACK, -float(m["turn"]) * TAU / 5.0), Vector3(0, 0, 0.026))
+	var o := []
+	for i in 5:
+		var c := Vector2.from_angle(PI * 0.5 + TAU * i / 5.0) * 0.0148
+		o.append(t * Transform3D(Basis.IDENTITY, Vector3(c.x, c.y, -0.020)))
+	return o
 
 
 func _parts(m: Dictionary) -> void:
@@ -877,6 +1070,30 @@ func _parts(m: Dictionary) -> void:
 			"Mag", "Belt":
 				var mo: Vector3 = pv["Mag"]
 				p.transform = Transform3D(Basis.IDENTITY, mo) * (m.get("mag", Transform3D.IDENTITY) as Transform3D) * Transform3D(Basis.IDENTITY, o - mo)
+			"Hammer":
+				var hm: Array = gun["hammer"]
+				var hk := float(m.get("hammer", 0.0))
+				p.rotation.x = -float(hm[0]) * hk if hk > 0.0 else -float(hm[1]) * hk
+			"Crane":
+				p.rotation.z = float(gun["swing"]) * float(m.get("swing", 0.0))
+			"Cyl":
+				p.transform = _open_axis(float(m.get("swing", 0.0))) * Transform3D(Basis(Vector3.BACK, -float(m.get("turn", 0.0)) * TAU / 5.0), Vector3.ZERO)
+			"Rounds", "Empties", "Rod":
+				var out := float(m.get("rod", 0.0)) * 0.026
+				var what := int(m.get("cases", 2))
+				p.transform = _open_axis(float(m.get("swing", 0.0))) * Transform3D(Basis(Vector3.BACK, -float(m.get("turn", 0.0)) * TAU / 5.0), Vector3(0, 0, out))
+				p.visible = (n == "Rounds" and what == 2) or (n == "Empties" and what == 1) or (n == "Rod" and float(m.get("swing", 0.0)) > 0.0)
+			"Loader":
+				p.visible = bool(m.get("loader_on", false))
+				if p.visible:
+					var lt := _open_axis(1.0)
+					p.transform = Transform3D(Basis.IDENTITY, lt.origin) * (m["loader"] as Transform3D) * Transform3D(lt.basis, Vector3(0, 0, 0.0014))
+			"Tube":
+				p.position = o + Vector3(0, 0, -float(m.get("tube", 0.0)) * float(gun["tube_travel"]))
+			"Round40":
+				p.visible = bool(m.get("round40_on", false))
+				if p.visible:
+					p.transform = Transform3D(Basis.IDENTITY, gun["seat"]) * (m["round40"] as Transform3D)
 			"Cover":
 				p.rotation.x = -1.15 * float(m.get("cover", 0.0))
 			"Pump":

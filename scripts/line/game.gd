@@ -64,6 +64,7 @@ var _scale := 1.0
 var _scale_down := 0.0
 var _slow_t := 0.0
 var _want_slot := 0
+var _carried := ""
 const PISTOLS := ["pistol", "p45", "p57", "wheel"]
 var _knife_t := 0.0                 # until the next stab
 var _stab_t := -1.0                 # until this one lands
@@ -161,6 +162,8 @@ func _ready() -> void:
 	if not Levels.ready(n, Settings.has_arg("line-level")):
 		n = 1
 	level_info = Levels.row(n)
+	if Settings.arg("line-mode", str(Profile.data.get("line_mode", "story"))) in ["force", "flags"]:          # a quick battle on this map
+		level_info["mission"] = "res://scripts/line/mission_quick.gd"
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(level_info["plan"]))
 	level_plan = plan
 	var path := STUB if Settings.has_arg("stub") else str(level_info["place"])
@@ -844,10 +847,12 @@ func on_my_weapon() -> void:
 	sight_on = false
 	if view and me:
 		var s: Dictionary = me.gun()
-		if view.get_method_argument_count("show_weapon") > 1:
-			view.show_weapon(str(s["id"]), s.get("fit", {}))
-		else:
-			view.show_weapon(str({"p45": "pistol", "p57": "pistol", "wheel": "pistol", "gl40": "rifle"}.get(s["id"], s["id"])))
+		var mine := str(me.guns.map(func(q): return [q["id"], q.get("fit", {})]))
+		if mine != _carried:                   # what you carry gets made in the background, before you ask for it
+			_carried = mine
+			view.skip = [me.get_rid()] as Array[RID]
+			view.carry(me.guns)
+		view.show_weapon(str(s["id"]), s.get("fit", {}))
 	if hud and me:
 		hud.on_weapon()
 
@@ -872,7 +877,9 @@ func on_my_reload(secs: float, empty: bool) -> void:
 	if view:
 		view.reload(secs, empty)
 	var id := str(me.gun()["id"])
-	var key: String = {"shotgun": "reload/shotgun", "pistol": "reload/pistol", "smg": "reload/rifle_b"}.get(id, "reload/rifle")
+	var key: String = {"shotgun": "reload/shotgun", "pistol": "reload/pistol", "p45": "reload/pistol", "p57": "reload/pistol", "smg": "reload/rifle_b", "wheel": "reload/wheel", "gl40": "reload/gl40"}.get(id, "reload/rifle")
+	if not bank._sets.has(key):
+		key = "reload/pistol" if id == "wheel" else "reload/rifle"
 	bank.play_flat(key, 2.0, 0.8 if id == "mg" else 1.0)
 
 

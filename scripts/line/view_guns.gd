@@ -1,9 +1,14 @@
 extends RefCounted
-## The seven first-person guns, made in code (viewmodel.gd holds and moves them). Our own designs, no real brands.
+## The first-person guns, made in code (viewmodel.gd holds and moves them). Our own designs, no real brands.
+## Seven of them here, the pistols you can buy in view_guns_side.gd, everything you can put on a gun in view_guns_parts.gd.
 ## Gun space: x right, y up, -Z forward; the origin is the top of the pistol grip, on the middle line. Outlines are
 ## (f, y) with f = metres forward. Every gun is a few parts, so things can move: Body, Bolt (bolt carrier, slide or
 ## bolt handle), Mag, Handle (charging handle), Trigger, Cover, Pump, Rocket...
-##   build(id) -> {"root": Node3D, "parts": {name: Node3D}, "tris": int, and everything in SPEC[id]}
+##   build(id, fit) -> {"root": Node3D, "parts": {name: Node3D}, "tris": int, and what its function below returns}
+## fit = what's on it, as in arms.gd: {"muzzle": "suppressor", "optic": "x3", "under": "grip", "laser": "laser", "mag": "longmag"}.
+## A gun with its parts is one name, its key: "rifle+x3+suppressor" (key()); meshes and finger poses are kept by that name.
+##   prepare([...])   makes guns in the background: ids, keys, or [id, fit]        ready(id, fit)   is it made?
+##   display(id, fit) the gun by itself for a shop window: ordinary materials, about its middle, its real size
 
 const VM := preload("res://scripts/line/view_mesh.gd")
 const Mats := preload("res://scripts/line/view_mats.gd")
@@ -16,18 +21,40 @@ const O = VM.Outline
 const KNIFE := Transform3D(Vector3(0.5817, 0.0, 0.8134), Vector3(0.0, 1.0, 0.0), Vector3(-0.8134, 0.0, 0.5817), Vector3(0.0, -0.0350, -0.0700))
 
 const ORDER := ["rifle", "smg", "mg", "sniper", "pistol", "shotgun", "launcher"]
+const SIDES := ["p45", "p57", "wheel"]
+const ALL := ["rifle", "smg", "mg", "sniper", "pistol", "shotgun", "launcher", "p45", "p57", "wheel", "gl40"]
+## Which part goes on which gun (the same as "for" in arms.gd: viewmodel_show.gd --check compares them). "gl40" is the rifle
+## with the launcher in your hand, so it takes whatever else is on the rifle.
+const FITS := {"suppressor": ["rifle", "smg", "sniper", "pistol", "p45", "p57"], "brake": ["rifle", "mg", "sniper", "wheel"], "holo": ["rifle", "smg", "mg", "shotgun"],
+	"x3": ["rifle", "mg"], "x10": ["sniper"], "dot": ["pistol", "p45", "p57", "wheel"], "grip": ["rifle", "smg"], "gl40": ["rifle"],
+	"laser": ["rifle", "smg", "shotgun", "pistol", "p45", "p57"], "longmag": ["rifle", "smg", "pistol"]}
+const PLACES := ["optic", "muzzle", "under", "laser", "mag"]
+const PLACE_OF := {"suppressor": "muzzle", "brake": "muzzle", "holo": "optic", "x3": "optic", "x10": "optic", "dot": "optic", "grip": "under", "gl40": "under", "laser": "laser", "longmag": "mag"}
+const ZOOM := {"holo": 1.35, "x3": 3.2, "x10": 10.0}
+const KEEP := 24                        # this many guns with parts are kept (a shop shows many)
 
-static var _meshes := {}
+static var _meshes := {}                # key -> all about that gun
+static var _used := []                  # the keys with parts, the last one used at the end
+static var _poses := {}                 # finger poses, by what the hands hold: most parts change nothing about them
 static var _task := -1                  # the background worker, its list, and what it has finished
-static var _making := []
+static var _queue := []
+static var _now := ""
+static var _busy := false
 static var _done := {}
 static var _lock := Mutex.new()
 static var _stop := false
+static var _more := {}
+static var plain := false               # tests: no baked shade (it takes half of the time)
 
 
 class Kit extends RefCounted:
 	var vb := {}
 	var pivot := {}
+	var fit := {}
+
+	## The part on one place of the gun, or "".
+	func on(place: String) -> String:
+		return str(fit.get(place, ""))
 
 	## The builder for a part; pivot = where it turns or slides from (only matters the first time).
 	func part(n: String, at := Vector3.ZERO) -> VB:
@@ -84,28 +111,90 @@ static func _lie(t: Transform3D, w: float, rise: float) -> Array:
 	return o
 
 
+## The name of a gun with what's on it. Parts that don't belong on it are left out.
+static func key(id: String, fit := {}) -> String:
+	var bits := id.split("+")
+	id = bits[0] if ALL.has(bits[0]) else "rifle"
+	var on := {}
+	for i in range(1, bits.size()):
+		on[PLACE_OF.get(bits[i], "")] = bits[i]
+	on.merge(fit, true)
+	var o := id
+	for place: String in PLACES:
+		var p := str(on.get(place, ""))
+		if FITS.has(p) and PLACE_OF[p] == place and (id if id != "gl40" else "rifle") in (FITS[p] as Array) and not (id == "gl40" and place == "under"):
+			o += "+" + p
+	return o
+
+
+## What's on the gun with this name: {place: part}.
+static func fit_of(k: String) -> Dictionary:
+	var o := {}
+	var bits := k.split("+")
+	for i in range(1, bits.size()):
+		o[PLACE_OF[bits[i]]] = bits[i]
+	return o
+
+
+static func _key_of(x: Variant) -> String:
+	if x is Array:
+		return key(str(x[0]), x[1] if (x as Array).size() > 1 else {})
+	return key(str(x))
+
+
+## The files with more guns and parts are loaded by the main thread, before the worker needs them.
+static func _files() -> void:
+	if _more.is_empty():
+		_more = {"side": load("res://scripts/line/view_guns_side.gd"), "parts": load("res://scripts/line/view_guns_parts.gd")}
+
+
 ## Make guns in the background, one after the other, so that nothing stops when one is first taken out. (One worker:
-## seven at once only wait for each other.)
-static func prepare(ids: Array) -> void:
-	if _task >= 0:
-		return
-	var todo := []
-	for id: String in ids:
-		if not _meshes.has(id):
-			todo.append(id)
-	if todo.is_empty():
-		return
-	Hand.rests()
-	_stop = false
-	_making = todo
-	_task = WorkerThreadPool.add_task(func() -> void:
-		for id: String in todo:
-			if _stop:
-				return
-			var spec := _make(id)
-			_lock.lock()
-			_done[id] = spec
-			_lock.unlock(), false, "guns")
+## seven at once only wait for each other.) first: before everything else on the list.
+static func prepare(list: Array, first := false) -> void:
+	_files()
+	_lock.lock()
+	var n := 0
+	for x in list:
+		var k := _key_of(x)
+		if _meshes.has(k) or _done.has(k) or _now == k:
+			continue
+		if _queue.has(k):
+			if not first:
+				continue
+			_queue.erase(k)
+		if first:
+			_queue.insert(n, k)
+			n += 1
+		else:
+			_queue.append(k)
+	var go := not _queue.is_empty() and not _busy
+	if go:
+		_busy = true
+	_lock.unlock()
+	if go:
+		if _task >= 0:
+			WorkerThreadPool.wait_for_task_completion(_task)
+		Hand.rests()
+		_stop = false
+		_task = WorkerThreadPool.add_task(_work, false, "guns")
+
+
+static func _work() -> void:
+	while true:
+		_lock.lock()
+		if _stop or _queue.is_empty():
+			_busy = false
+			_now = ""
+			_lock.unlock()
+			return
+		var k: String = _queue.pop_front()
+		_now = k
+		_lock.unlock()
+		var spec := _make(k)
+		_lock.lock()
+		_done[k] = spec
+		_now = ""
+		_lock.unlock()
 
 
 ## Stop the background work (before the game closes).
@@ -114,31 +203,54 @@ static func finish() -> void:
 		_stop = true
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
+		_queue.clear()
 
 
-## A gun the background worker has made, or is about to; empty if it isn't on its list.
-static func _collect(id: String) -> Dictionary:
-	if _task < 0 or not _making.has(id):
-		return {}
-	while true:
+## The same without waiting: it makes the gun it's at and no more, until somebody asks again.
+static func pause() -> void:
+	_stop = true
+
+
+static func ready(id: String, fit := {}) -> bool:
+	var k := key(id, fit)
+	_lock.lock()
+	var yes := _meshes.has(k) or _done.has(k)
+	_lock.unlock()
+	return yes
+
+
+## A gun from the background worker: what it has made, is making, or makes next now (two threads never build at once).
+## Empty if the worker isn't running.
+static func _collect(k: String) -> Dictionary:
+	_lock.lock()
+	var there := _done.has(k) or _now == k
+	if not there and _busy:
+		_queue.erase(k)
+		_queue.push_front(k)
+		there = true
+	_lock.unlock()
+	while there:
 		_lock.lock()
-		var spec: Dictionary = _done.get(id, {})
-		_done.erase(id)
+		var spec: Dictionary = _done.get(k, {})
+		_done.erase(k)
+		there = _busy                   # (it has been told to stop: make it here)
 		_lock.unlock()
 		if not spec.is_empty():
 			return spec
-		if WorkerThreadPool.is_task_completed(_task):
-			break
 		OS.delay_msec(2)
 	return {}
 
 
 ## Everything about a gun except its meshes: shapes, baked shade, and how the fingers close on it.
-static func _make(id: String) -> Dictionary:
+static func _make(name_: String) -> Dictionary:
 	var k := Kit.new()
+	var id := name_.get_slice("+", 0)
+	k.fit = fit_of(name_)
+	if id == "gl40":
+		k.fit["under"] = "gl40"
 	var spec: Dictionary
 	match id:
-		"rifle":
+		"rifle", "gl40":
 			spec = _rifle(k)
 		"smg":
 			spec = _smg(k)
@@ -152,60 +264,110 @@ static func _make(id: String) -> Dictionary:
 			spec = _shotgun(k)
 		"launcher":
 			spec = _launcher(k)
+		_:
+			spec = (_more["side"] as GDScript).call("make", k, id)
+	if not k.fit.is_empty():
+		(_more["parts"] as GDScript).call("put_on", k, id, spec)
 	if spec.has("lie"):
 		spec["thumb_l"] = _lie(spec["hand_l"], spec["lie"][0], spec["lie"][1])
-	_shade(k)
+	if not plain:
+		_shade(k)
 	for n: String in k.vb:
 		var b: VB = k.vb[n]
 		var pv: Vector3 = k.pivot[n]
 		for i in b.v.size():
 			b.v[i] -= pv
 	spec["kit"] = k
-	spec["poses"] = solve(spec)
+	spec["fit"] = k.fit
+	spec["poses"] = _solved(spec)
 	return spec
 
 
-static func _commit(id: String, spec: Dictionary) -> void:
+## The finger poses for these hands and shapes: worked out once.
+static func _solved(spec: Dictionary) -> Dictionary:
+	var what := []
+	for n: String in ["hand_r", "shape_r", "guard", "thumb_r", "trigger", "beside", "hand_l", "shape_l", "over_right", "thumb_l", "mag_hand", "mag_shape", "slide_hand", "slide_shape", "cover_hand", "cover_shape",
+			"shell_hand", "shell_shape", "rocket_hand", "rocket_shape", "knob_hand", "knob", "more_hands", "thumbs"]:
+		what.append(spec.get(n))
+	var h := hash(var_to_str(what))
+	if not _poses.has(h):
+		_poses[h] = solve(spec)
+	return _poses[h]
+
+
+static func _commit(name_: String, spec: Dictionary) -> void:
 	var k: Kit = spec["kit"]
 	var ms := {}
 	var tris := 0
 	for n: String in k.vb:
 		var b: VB = k.vb[n]
-		ms[n] = b.commit(id + "_" + n)
+		ms[n] = b.commit(name_ + "_" + n)
 		tris += b.tris
 	spec.erase("kit")
 	spec["meshes"] = ms
 	spec["pivots"] = k.pivot
 	spec["tris"] = tris
-	_meshes[id] = spec
+	_meshes[name_] = spec
 
 
-static func build(id: String) -> Dictionary:
-	if not ORDER.has(id):
-		id = "rifle"
-	if not _meshes.has(id):
-		var spec := _collect(id)
-		_commit(id, spec if not spec.is_empty() else _make(id))
-	var sp: Dictionary = _meshes[id]
+static func _spec_of(k: String) -> Dictionary:
+	if not _meshes.has(k):
+		_files()
+		var spec := _collect(k)
+		_commit(k, spec if not spec.is_empty() else _make(k))
+	if k.contains("+"):
+		_used.erase(k)
+		_used.append(k)
+		if _used.size() > KEEP:
+			_meshes.erase(_used.pop_front())
+	return _meshes[k]
+
+
+static func build(id: String, fit := {}) -> Dictionary:
+	var k := key(id, fit)
+	var sp := _spec_of(k)
 	var root := Node3D.new()
-	root.name = id
+	root.name = k.replace("+", "_")
+	var parts := _nodes(sp, root, Mats.gun())
+	for g: Array in sp.get("glass", []):
+		_pane_on(sp, root, parts, g, _pane(g))
+	var out := sp.duplicate()
+	out["root"] = root
+	out["parts"] = parts
+	out["id"] = k.get_slice("+", 0)
+	out["key"] = k
+	return out
+
+
+static func _nodes(sp: Dictionary, root: Node3D, mat: Material) -> Dictionary:
 	var parts := {}
 	for n: String in sp["meshes"]:
 		var mi := MeshInstance3D.new()
 		mi.name = n
 		mi.mesh = sp["meshes"][n]
-		mi.material_override = Mats.gun()
+		mi.material_override = mat
 		_vm(mi)
 		mi.position = sp["pivots"][n]
+		mi.visible = not (sp.get("spare", []) as Array).has(n)
 		root.add_child(mi)
 		parts[n] = mi
-	for g: Array in sp.get("glass", []):
-		root.add_child(_pane(g))
-	var out := sp.duplicate()
-	out["root"] = root
-	out["parts"] = parts
-	out["id"] = id
-	return out
+	return parts
+
+
+## Glass belongs to the whole gun, or to the part that carries it (its seventh number): a slide, a cover.
+static func _pane_on(sp: Dictionary, root: Node3D, parts: Dictionary, g: Array, pane: Node3D) -> void:
+	if g.size() > 6 and parts.has(g[6]):
+		pane.position -= sp["pivots"][g[6]] as Vector3
+		(parts[g[6]] as Node3D).add_child(pane)
+	else:
+		root.add_child(pane)
+
+
+## A gun by itself, for a shop: ordinary depth and light, standing about its own middle, its real size, muzzle to -Z. It's there
+## at once if it has been made before, or else as soon as the background worker has it (at_once: wait for it here).
+static func display(id: String, fit := {}, at_once := false) -> Node3D:
+	_files()
+	return (_more["parts"] as GDScript).call("stand", key(id, fit), at_once)
 
 
 static func _vm(mi: GeometryInstance3D) -> void:
@@ -313,6 +475,15 @@ static func solve(g: Dictionary) -> Dictionary:
 		if g.has(n + "_hand"):
 			var q := Hand.grip(g[n + "_hand"], true, g[n + "_shape"], rest, [0, 1, 2, 3])
 			o[n] = Hand.grip(g[n + "_hand"], true, g[n + "_shape"], q, [4])
+	# other places for the left hand: name -> [transform, shapes, which fingers close (the others stay open)]
+	var more: Dictionary = g.get("more_hands", {})
+	for n: String in more:
+		var q := Hand.grip(more[n][0], true, more[n][1], rest, [0, 1, 2, 3])
+		o[n] = Hand.grip(more[n][0], true, more[n][1], q, [4])
+	# other places for the right thumb: name -> its three points
+	var th: Dictionary = g.get("thumbs", {})
+	for n: String in th:
+		o[n] = Hand.thumb(g["hand_r"], false, o["r_on"], th[n])
 	if g.has("knob_hand"):
 		o["knob"] = Hand.grip(g["knob_hand"], false, [Hand.shape(g["knob"], Vector3(0.0098, 0.0098, 0.0098), 0.0096)], rest, [0, 1, 2, 3, 4])
 	var open := rest.duplicate()
@@ -348,7 +519,8 @@ static func solve(g: Dictionary) -> Dictionary:
 
 # ================================================================= shared pieces
 ## A raked pistol grip with a moulded palm swell. top / bottom: middle of the grip (f, y); d: depth front to back.
-static func _grip(b: VB, top: Vector2, bot: Vector2, w: float, d: float, checks := true) -> void:
+## Returns its skin [outlines, frames], for things that lie on it (_skin_at).
+static func _grip(b: VB, top: Vector2, bot: Vector2, w: float, d: float, checks := true) -> Array:
 	var outs := []
 	var fr: Array[Transform3D] = []
 	var ax := (bot - top).normalized()
@@ -370,13 +542,94 @@ static func _grip(b: VB, top: Vector2, bot: Vector2, w: float, d: float, checks 
 		var dir3 := at(0, ax.y, ax.x)
 		for s: float in [-1.0, 1.0]:
 			b.knurl(at(s * (w * 0.5 + 0.0009), mid.y, mid.x), Vector3(s, 0, 0), dir3, (bot - top).length() * 0.56, d * 0.42, 0.0032, 0.0006)
+	return [outs, fr]
 
 
-## A trigger guard: a flat strip bent through the points (f, y).
+## A place on the skin of a grip (or anything lofted): t from its top 0 to its bottom 1, a round it (0 right, 90 in front,
+## 180 left, 270 behind). Returns [point, normal].
+static func _skin_at(skin: Array, t: float, a: float) -> Array:
+	var outs: Array = skin[0]
+	var fr: Array[Transform3D] = skin[1]
+	var x := clampf(t, 0.0, 1.0) * (fr.size() - 1)
+	var i := mini(int(x), fr.size() - 2)
+	var o: O = outs[i]
+	var q: O = outs[i + 1]
+	var m := o.p.size()
+	var y := fposmod(a / 360.0, 1.0) * m
+	var j := int(y) % m
+	var k := (j + 1) % m
+	var u := y - floorf(y)
+	var p0 := o.p[j].lerp(o.p[k], u)
+	var p1 := q.p[j].lerp(q.p[k], u)
+	var n := o.n[j].lerp(o.n[k], u)
+	return [(fr[i] * Vector3(p0.x, p0.y, 0)).lerp(fr[i + 1] * Vector3(p1.x, p1.y, 0), x - i), (fr[i].basis * Vector3(n.x, n.y, 0)).normalized()]
+
+
+## Rough polymer: small bumps thrown about on a grip's skin, between two heights and two angles.
+static func _pebbles(b: VB, skin: Array, t0: float, t1: float, a0: float, a1: float, n: int, rng: RandomNumberGenerator) -> void:
+	var keep := b.wear
+	b.wear = 0.25
+	for i in n:
+		var s := _skin_at(skin, lerpf(t0, t1, clampf(fposmod(i * 0.61803, 1.0) + rng.randf_range(-0.015, 0.015), 0.0, 1.0)), lerpf(a0, a1, (i + 0.5) / n))
+		var p: Vector3 = s[0]
+		var nr: Vector3 = s[1]
+		var u := nr.cross(Vector3.RIGHT if absf(nr.x) < 0.7 else Vector3.UP).normalized()
+		var w := nr.cross(u)
+		var r := rng.randf_range(0.0008, 0.0014)
+		var top := p + nr * rng.randf_range(0.0004, 0.0007)
+		var turn := rng.randf() * TAU
+		for k in 4:
+			var c := (u * cos(turn + TAU * k / 4.0) + w * sin(turn + TAU * k / 4.0)) * r - nr * 0.0001
+			var d := (u * cos(turn + TAU * (k + 1) / 4.0) + w * sin(turn + TAU * (k + 1) / 4.0)) * r - nr * 0.0001
+			var fn := ((c + d).normalized() + nr * 1.3).normalized()
+			b.tri(p + c, p + d, top, fn, fn, fn, 1.0)
+	b.wear = keep
+
+
+## Bars across the front (a = 90) or the back (270) of a grip, bent round it: da degrees to both sides, h high.
+static func _bars(b: VB, skin: Array, t0: float, t1: float, a: float, n: int, da := 20.0, h := 0.0007) -> void:
+	const ACROSS := 6
+	var st := (t1 - t0) / n
+	for i in n:
+		var t := t0 + (i + 0.5) * st
+		var rows := []
+		for k in ACROSS + 1:
+			var g := a - da + 2.0 * da * k / ACROSS
+			var e := h * (0.0 if k == 0 or k == ACROSS else 1.0)          # it runs out flat at both ends
+			var row := []
+			for q: Array in [[-0.36, -0.0001], [-0.16, e], [0.16, e], [0.36, -0.0001]]:
+				var s := _skin_at(skin, t + float(q[0]) * st, g)
+				row.append((s[0] as Vector3) + (s[1] as Vector3) * float(q[1]))
+			row.append(_skin_at(skin, t, g)[1])
+			rows.append(row)
+		var down := ((_skin_at(skin, t1, a)[0] as Vector3) - (_skin_at(skin, t0, a)[0] as Vector3)).normalized()
+		for k in ACROSS:
+			var p: Array = rows[k]
+			var q: Array = rows[k + 1]
+			var n0: Vector3 = p[4]
+			var n1: Vector3 = q[4]
+			b.quad(p[0], q[0], q[1], p[1], (n0 - down).normalized(), (n1 - down).normalized(), (n1 - down).normalized(), (n0 - down).normalized(), 0.5)
+			b.quad(p[1], q[1], q[2], p[2], n0, n1, n1, n0, 0.7)
+			b.quad(p[2], q[2], q[3], p[3], (n0 + down).normalized(), (n1 + down).normalized(), (n1 + down).normalized(), (n0 + down).normalized(), 0.5)
+
+
+## A trigger guard: a flat strip bent through the points (f, y), rounded between them.
 static func _guard(b: VB, pts: Array, w := 0.0105, th := 0.0032) -> void:
 	var path := PackedVector3Array()
-	for q: Vector2 in pts:
-		path.append(at(0, q.y, q.x))
+	var last := pts.size() - 1
+	for i in last:
+		var p: Vector2 = pts[i]
+		var q: Vector2 = pts[i + 1]
+		var a := (q - (pts[maxi(i - 1, 0)] as Vector2)) * 0.5
+		var c := ((pts[mini(i + 2, last)] as Vector2) - p) * 0.5
+		var l := (q - p).length()
+		a = a.limit_length(l)                    # a short step after a long one mustn't swing out
+		c = c.limit_length(l)
+		for k in 3:
+			var u := k / 3.0
+			var v := p * (2.0 * u * u * u - 3.0 * u * u + 1.0) + a * (u * u * u - 2.0 * u * u + u) + q * (3.0 * u * u - 2.0 * u * u * u) + c * (u * u * u - u * u)
+			path.append(at(0, v.y, v.x))
+	path.append(at(0, (pts[last] as Vector2).y, (pts[last] as Vector2).x))
 	b.sweep(path, O.rect(th, w, 0.0008), Vector3.RIGHT, 0.0006)
 
 
@@ -468,13 +721,10 @@ static func _magazine(b: VB, f: float, y: float, w: float, d: float, h: float, l
 	b.loft([O.rect(w + 0.005, d + 0.006, 0.003, 2)], [last, last * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.0095))], 0.0015, 0.0022)
 
 
-## A reflex sight on a rail: a hood round a pane of glass. c: middle of the glass. Returns the pane's entry.
-static func _reflex(b: VB, c: Vector3, w: float, h: float, len_: float, rail_y: float, style: int, wall := 0.0026, glow := Color(1.0, 0.12, 0.05)) -> Array:
-	# hood: four walls with rounded corners, open at both ends
-	b.alloy(0.85)
-	b.wear = 0.45                       # (its corners are wide: worn all over they'd look painted)
-	var outer := O.rect(w + wall * 2.0, h + wall * 2.0, 0.006, 4)
-	var inner := O.rect(w, h, 0.0042, 4)
+## The hood of a sight: four walls with rounded corners round a window, open at both ends. c: the middle of the window.
+static func _hood(b: VB, c: Vector3, w: float, h: float, len_: float, wall: float, r := 0.006) -> void:
+	var outer := O.rect(w + wall * 2.0, h + wall * 2.0, r, 4)
+	var inner := O.rect(w, h, maxf(r - 0.0018, 0.001), 4)
 	var z0 := c.z + len_ * 0.5
 	var z1 := c.z - len_ * 0.5
 	var a0 := Transform3D(Basis.IDENTITY, Vector3(c.x, c.y, z0))
@@ -503,6 +753,13 @@ static func _reflex(b: VB, c: Vector3, w: float, h: float, len_: float, rail_y: 
 		b.quad(a0 * Vector3(inner.p[j].x, inner.p[j].y, 0), a0 * Vector3(inner.p[i].x, inner.p[i].y, 0), a1 * Vector3(inner.p[i].x, inner.p[i].y, 0), a1 * Vector3(inner.p[j].x, inner.p[j].y, 0),
 			-Vector3(inner.n[j].x, inner.n[j].y, 0), -Vector3(inner.n[i].x, inner.n[i].y, 0), -Vector3(inner.n[i].x, inner.n[i].y, 0), -Vector3(inner.n[j].x, inner.n[j].y, 0))
 		b.shade = keep
+
+
+## A reflex sight on a rail: a hood round a pane of glass. c: middle of the glass. Returns the pane's entry.
+static func _reflex(b: VB, c: Vector3, w: float, h: float, len_: float, rail_y: float, style: int, wall := 0.0026, glow := Color(1.0, 0.12, 0.05)) -> Array:
+	b.alloy(0.85)
+	b.wear = 0.45                       # (its corners are wide: worn all over they'd look painted)
+	_hood(b, c, w, h, len_, wall)
 	# foot, clamp and its screw
 	var foot := c.y - h * 0.5 - wall
 	b.box(Vector3(c.x, (foot + rail_y) * 0.5, c.z), Vector3(w * 0.62, foot - rail_y + 0.004, len_ * 1.05), 0.0015)
@@ -627,9 +884,9 @@ static func _rifle(k: Kit) -> Dictionary:
 			b.screw(at(s * 0.0220, 0.0560, f), Vector3(s, 0, 0), 0.0026, 0.0010)
 	# barrel, gas block, muzzle brake
 	b.steel(0.85)
-	_barrel(b, BORE, [[0.436, 0.0085], [0.452, 0.0085], [0.4521, 0.0115], [0.470, 0.0115], [0.4701, 0.0080], [0.508, 0.0080], [0.5081, 0.0112], [0.566, 0.0112]], 0.0036)
+	_barrel(b, BORE, [[0.436, 0.0085], [0.452, 0.0085], [0.4521, 0.0115], [0.470, 0.0115], [0.4701, 0.0080], [0.508, 0.0080]] + ([[0.5081, 0.0112], [0.566, 0.0112]] if k.on("muzzle") == "" else []), 0.0036)
 	b.box(at(0, 0.0735, 0.461), Vector3(0.012, 0.016, 0.017), 0.002)
-	for i in 3:
+	for i in 3 if k.on("muzzle") == "" else 0:
 		for s: float in [-1.0, 1.0]:
 			b.slot(at(s * 0.0112, BORE, 0.522 + i * 0.0145), Vector3(s, 0, 0), Vector3.UP, 0.0120, 0.0052, 0.0009)
 		b.slot(at(0, BORE + 0.0112, 0.522 + i * 0.0145), Vector3.UP, Vector3.RIGHT, 0.0120, 0.0052, 0.0009)
@@ -649,14 +906,17 @@ static func _rifle(k: Kit) -> Dictionary:
 	# magazine: dark, with the rounds showing on top when it's out
 	var m := k.part("Mag", at(0, -0.020, 0.144))
 	m.tan_poly(0.62)
-	_magazine(m, 0.144, 0.004, 0.0235, 0.0600, 0.168, 0.40, 0.09)
+	var long := k.on("mag") != ""
+	_magazine(m, 0.144, 0.004, 0.0235, 0.0600, 0.168 * (1.32 if long else 1.0), 0.40 * (1.32 if long else 1.0), 0.09)
 	_round(m, at(0.0035, 0.0085, 0.118), 0.0048, 0.055)
 	_round(m, at(-0.0040, 0.0025, 0.118), 0.0048, 0.055)
 	# sight
-	var pane := _reflex(b, at(0, 0.1265, 0.086), 0.0310, 0.0265, 0.046, 0.0915, 0)
-	b.steel(1.1)
-	b.lathe(at(0.0180, 0.1300, 0.086), Vector3.RIGHT, [Vector2(0.0062, 0), Vector2(0.0062, 0.0050), Vector2(0.0052, 0.0060), Vector2(0, 0.0060)], 18, 0.0006)
-	b.lathe(at(0, 0.1423, 0.086), Vector3.UP, [Vector2(0.0062, 0), Vector2(0.0062, 0.0046), Vector2(0.0052, 0.0056), Vector2(0, 0.0056)], 18, 0.0006)
+	var glass := []
+	if k.on("optic") == "":
+		glass.append(_reflex(b, at(0, 0.1265, 0.086), 0.0310, 0.0265, 0.046, 0.0915, 0))
+		b.steel(1.1)
+		b.lathe(at(0.0180, 0.1300, 0.086), Vector3.RIGHT, [Vector2(0.0062, 0), Vector2(0.0062, 0.0050), Vector2(0.0052, 0.0060), Vector2(0, 0.0060)], 18, 0.0006)
+		b.lathe(at(0, 0.1423, 0.086), Vector3.UP, [Vector2(0.0062, 0), Vector2(0.0062, 0.0046), Vector2(0.0052, 0.0056), Vector2(0, 0.0056)], 18, 0.0006)
 	# folded iron sight in front, sling loop
 	b.steel()
 	b.box(at(0, 0.0945, 0.420), Vector3(0.018, 0.006, 0.026), 0.0015)
@@ -686,7 +946,8 @@ static func _rifle(k: Kit) -> Dictionary:
 		b.scratch(at(-0.01625, 0.022 + sin(a0) * 0.0165, 0.030 + cos(a0) * 0.0165), at(-0.01625, 0.022 + sin(a0 + 0.36) * 0.0165, 0.030 + cos(a0 + 0.36) * 0.0165), L, 0.0006, 0.8)
 	b.steel(1.3)
 	b.slotted(at(-0.0188, 0.0205, 0.176), L, 0.0040, 0.0011, 0.5)
-	b.slotted(at(0.0197, 0.0895, 0.086), Vector3.RIGHT, 0.0036, 0.0056, 1.1)
+	if k.on("optic") == "":
+		b.slotted(at(0.0197, 0.0895, 0.086), Vector3.RIGHT, 0.0036, 0.0056, 1.1)
 	# the sling: a loop on the receiver's end plate and its strap along the butt
 	b.steel(1.25)
 	b.along(O.make([v2(-0.0200, 0.0400), v2(0.0170, 0.0400), v2(0.0170, 0.0760), v2(-0.0140, 0.0760), v2(-0.0200, 0.0700)], 0.004, 2), -0.0345, -0.0300, 0.0006, 0.0)
@@ -716,9 +977,9 @@ static func _rifle(k: Kit) -> Dictionary:
 			m.brass()
 			m.box(hp + Vector3(s * 0.0002, 0, 0), Vector3(0.0004, 0.0024, 0.0066), 0.0001)
 			m.tan_poly(0.62)
-	_etch(m, "30", at(-0.01178, -0.140, 0.180), L, Vector3(0, 0.33, 0.94), 0.0060, Color(0.20, 0.16, 0.11))
+	_etch(m, "40" if long else "30", at(-0.01178, -0.140, 0.180), L, Vector3(0, 0.33, 0.94), 0.0060, Color(0.20, 0.16, 0.11))
 	return {
-		"glass": [pane], "muzzle": at(0, BORE, 0.567), "sight": at(0, 0.1265, 0.063), "front": at(0, 0.1265, 0.109), "eye": 0.175,
+		"glass": glass, "muzzle": at(0, BORE, 0.567), "sight": at(0, 0.1265, 0.063), "front": at(0, 0.1265, 0.109), "eye": 0.175,
 		"eject": at(0.024, 0.060, 0.108), "bolt_travel": 0.056, "handle_travel": 0.070,
 		"hand_r": _on_grip(0.006),
 		"shape_r": [Hand.shape(at(0, -0.046, 0.006), Vector3(0.0155, 0.060, 0.0225), 0.012, Basis(Vector3.RIGHT, -0.31))],
@@ -774,7 +1035,8 @@ static func _smg(k: Kit) -> Dictionary:
 	for i in 5:
 		for s: float in [-1.0, 1.0]:
 			b.slot(at(s * 0.0225, 0.0370, 0.180 + i * 0.0175), Vector3(s, 0, 0), Vector3.UP, 0.0200, 0.0050, 0.0014, 0.05)
-	b.side([v2(0.262, 0.018), v2(0.276, 0.020), v2(0.278, -0.004), v2(0.270, -0.010), v2(0.262, 0.002)], 0.020, 0.003, 0.003, 2)
+	if k.on("under") == "":
+		b.side([v2(0.262, 0.018), v2(0.276, 0.020), v2(0.278, -0.004), v2(0.270, -0.010), v2(0.262, 0.002)], 0.020, 0.003, 0.003, 2)
 	# barrel in a drilled jacket
 	b.steel(0.95)
 	_barrel(b, BORE, [[0.258, 0.0165], [0.330, 0.0165], [0.3301, 0.0145]], 0.0098)
@@ -784,7 +1046,7 @@ static func _smg(k: Kit) -> Dictionary:
 			var nr := Vector3(cos(a), sin(a), 0)
 			b.slot(at(0, BORE, 0.277 + i * 0.0185) + nr * 0.0165, nr, Vector3.FORWARD, 0.0118, 0.0088, 0.0010)
 	b.steel(0.8)
-	_barrel(b, BORE, [[0.300, 0.0078], [0.342, 0.0078], [0.3421, 0.0098], [0.366, 0.0098]], 0.0046)
+	_barrel(b, BORE, [[0.300, 0.0078], [0.342, 0.0078]] + ([[0.3421, 0.0098], [0.366, 0.0098]] if k.on("muzzle") == "" else []), 0.0046)
 	# retracting stock: two rods and a butt plate
 	b.steel(1.1)
 	for s: float in [-1.0, 1.0]:
@@ -803,13 +1065,16 @@ static func _smg(k: Kit) -> Dictionary:
 	_trigger(k, 0.0690, 0.001, -0.0185)
 	var m := k.part("Mag", at(0, -0.020, 0.132))
 	m.steel(0.95)
-	_magazine(m, 0.132, 0.004, 0.0215, 0.0350, 0.178, 0.16, 0.05)
+	var long := k.on("mag") != ""
+	_magazine(m, 0.132, 0.004, 0.0215, 0.0350, 0.178 * (1.32 if long else 1.0), 0.16 * (1.32 if long else 1.0), 0.05)
 	_round(m, at(0.0030, 0.0080, 0.118), 0.0050, 0.030)
 	_round(m, at(-0.0036, 0.0015, 0.118), 0.0050, 0.030)
 	# small open sight
-	var pane := _reflex(b, at(0, 0.1085, 0.066), 0.0250, 0.0205, 0.013, 0.0830, 1, 0.0019)
-	b.alloy(0.85)
-	b.box(at(0, 0.0905, 0.056), Vector3(0.0250, 0.0090, 0.0420), 0.0018)
+	var glass := []
+	if k.on("optic") == "":
+		glass.append(_reflex(b, at(0, 0.1085, 0.066), 0.0250, 0.0205, 0.013, 0.0830, 1, 0.0019))
+		b.alloy(0.85)
+		b.box(at(0, 0.0905, 0.056), Vector3(0.0250, 0.0090, 0.0420), 0.0018)
 	const L := Vector3(-1, 0, 0)
 	var dice := _dice(12)
 	b.alloy()
@@ -848,9 +1113,9 @@ static func _smg(k: Kit) -> Dictionary:
 			m.brass()
 			m.box(hp + Vector3(s * 0.0002, 0, 0), Vector3(0.0004, 0.0022, 0.0046), 0.0001)
 			m.steel(0.95)
-	_etch(m, "32", at(-0.01078, -0.166, 0.152), L, Vector3(0, 0.12, 0.99), 0.0056)
+	_etch(m, "43" if long else "32", at(-0.01078, -0.166, 0.152), L, Vector3(0, 0.12, 0.99), 0.0056)
 	return {
-		"glass": [pane], "muzzle": at(0, BORE, 0.367), "sight": at(0, 0.1085, 0.0595), "front": at(0, 0.1085, 0.0725), "eye": 0.185,
+		"glass": glass, "muzzle": at(0, BORE, 0.367), "sight": at(0, 0.1085, 0.0595), "front": at(0, 0.1085, 0.0725), "eye": 0.185,
 		"eject": at(0.023, 0.054, 0.096), "bolt_travel": 0.044, "handle_travel": 0.058,
 		"hand_r": _on_grip(0.004),
 		"shape_r": [Hand.shape(at(0, -0.044, 0.004), Vector3(0.0152, 0.060, 0.0220), 0.012, Basis(Vector3.RIGHT, -0.31))],
@@ -936,8 +1201,8 @@ static func _mg(k: Kit) -> Dictionary:
 			b.slot(at(s * 0.0140, 0.0820, 0.240 + i * 0.030), Vector3(s * 0.78, 0.62, 0), Vector3.FORWARD, 0.0210, 0.0070, 0.0014)
 	# barrel, gas tube, front sight, flash hider
 	b.steel(0.8)
-	_barrel(b, BORE, [[0.400, 0.0110], [0.470, 0.0110], [0.4701, 0.0140], [0.500, 0.0140], [0.5001, 0.0098], [0.580, 0.0098], [0.5801, 0.0130], [0.600, 0.0140], [0.648, 0.0140]], 0.0044)
-	for i in 5:
+	_barrel(b, BORE, [[0.400, 0.0110], [0.470, 0.0110], [0.4701, 0.0140], [0.500, 0.0140], [0.5001, 0.0098], [0.580, 0.0098]] + ([[0.5801, 0.0130], [0.600, 0.0140], [0.648, 0.0140]] if k.on("muzzle") == "" else []), 0.0044)
+	for i in 5 if k.on("muzzle") == "" else 0:
 		var a := TAU * i / 5.0 + 0.3
 		var nr := Vector3(cos(a), sin(a), 0)
 		b.slot(at(0, BORE, 0.624) + nr * 0.0140, nr, Vector3.FORWARD, 0.0380, 0.0052, 0.0010)
@@ -957,16 +1222,17 @@ static func _mg(k: Kit) -> Dictionary:
 	b.box(at(0, 0.0230, 0.458), Vector3(0.0380, 0.0150, 0.0200), 0.0024)
 	# rear sight: a peep ring between two wings, high enough to see over the cover
 	b.steel(1.0)
-	b.side([v2(-0.030, 0.078), v2(0.016, 0.078), v2(0.006, 0.100), v2(-0.020, 0.100)], 0.0220, 0.0018, 0.003, 2)
-	for s: float in [-1.0, 1.0]:
-		b.side([v2(-0.018, 0.098), v2(0.004, 0.098), v2(-0.002, 0.123), v2(-0.012, 0.123)], 0.0024, 0.0008, 0.003, 2, s * 0.0110)
-	var ring := PackedVector3Array()
-	for i in 21:
-		var a := TAU * i / 20.0
-		ring.append(at(0.0052 * cos(a), 0.1140 + 0.0052 * sin(a), -0.007))
-	b.sweep(ring, O.oval(0.0024, 0.0040, 8, 2.6), Vector3.BACK)
-	b.box(at(0, 0.1035, -0.007), Vector3(0.0040, 0.0100, 0.0036), 0.0008)
-	b.lathe(at(0.0122, 0.1060, -0.007), Vector3.RIGHT, [Vector2(0.0050, 0), Vector2(0.0050, 0.0046), Vector2(0, 0.0052)], 16, 0.0006)
+	if k.on("optic") == "":
+		b.side([v2(-0.030, 0.078), v2(0.016, 0.078), v2(0.006, 0.100), v2(-0.020, 0.100)], 0.0220, 0.0018, 0.003, 2)
+		for s: float in [-1.0, 1.0]:
+			b.side([v2(-0.018, 0.098), v2(0.004, 0.098), v2(-0.002, 0.123), v2(-0.012, 0.123)], 0.0024, 0.0008, 0.003, 2, s * 0.0110)
+		var ring := PackedVector3Array()
+		for i in 21:
+			var a := TAU * i / 20.0
+			ring.append(at(0.0052 * cos(a), 0.1140 + 0.0052 * sin(a), -0.007))
+		b.sweep(ring, O.oval(0.0024, 0.0040, 8, 2.6), Vector3.BACK)
+		b.box(at(0, 0.1035, -0.007), Vector3(0.0040, 0.0100, 0.0036), 0.0008)
+		b.lathe(at(0.0122, 0.1060, -0.007), Vector3.RIGHT, [Vector2(0.0050, 0), Vector2(0.0050, 0.0046), Vector2(0, 0.0052)], 16, 0.0006)
 	# butt
 	b.poly()
 	b.side([v2(-0.040, 0.072), v2(-0.060, 0.078), v2(-0.220, 0.074), v2(-0.232, 0.066), v2(-0.232, -0.036), v2(-0.212, -0.038), v2(-0.176, 0.000), v2(-0.060, 0.022), v2(-0.040, 0.020)], 0.0360, 0.006, 0.006, 3)
@@ -993,11 +1259,13 @@ static func _mg(k: Kit) -> Dictionary:
 	b.steel(1.3)
 	for s: float in [-1.0, 1.0]:
 		b.slotted(at(s * 0.0165, 0.0800, -0.0270), Vector3.UP, 0.0034, 0.0010, 0.4 + s)
-		b.screw(at(s * 0.0122, 0.1060, -0.007), Vector3(s, 0, 0), 0.0030, 0.0008)
-	var sn := Vector3(0, 0.413, 0.911)                   # the slope behind the sight
+		if k.on("optic") == "":
+			b.screw(at(s * 0.0122, 0.1060, -0.007), Vector3(s, 0, 0), 0.0030, 0.0008)
 	b.steel(1.0)
-	b.groove([at(-0.0085, 0.0845, -0.02720), at(0.0085, 0.0845, -0.02720)], sn, 0.0009)
-	_etch(b, "2 4 6 8", at(0, 0.0905, -0.02445), sn, Vector3.RIGHT, 0.0021)
+	if k.on("optic") == "":
+		var sn := Vector3(0, 0.413, 0.911)               # the slope behind the sight
+		b.groove([at(-0.0085, 0.0845, -0.02720), at(0.0085, 0.0845, -0.02720)], sn, 0.0009)
+		_etch(b, "2 4 6 8", at(0, 0.0905, -0.02445), sn, Vector3.RIGHT, 0.0021)
 	b.steel(1.15)
 	b.loop(at(-0.0230, 0.0560, -0.0330), L, Vector3.UP, 0.022, 0.0110, 0.0034)
 	b.loop(at(-0.0150, 0.0260, 0.4300), Vector3(-0.8, -0.6, 0), Vector3.BACK, 0.020, 0.0100)
@@ -1085,40 +1353,41 @@ static func _sniper(k: Kit) -> Dictionary:
 	bolt.ball(at(0.0530, BORE - 0.0340, 0.0145), 0.0098, 16, 10)
 	# barrel with flutes and a brake
 	b.steel(0.9)
-	_barrel(b, BORE, [[0.190, 0.0150], [0.236, 0.0145], [0.270, 0.0108], [0.640, 0.0095], [0.6401, 0.0135], [0.708, 0.0135]], 0.0045)
+	_barrel(b, BORE, [[0.190, 0.0150], [0.236, 0.0145], [0.270, 0.0108], [0.640, 0.0095]] + ([[0.6401, 0.0135], [0.708, 0.0135]] if k.on("muzzle") == "" else []), 0.0045)
 	for q in 6:
 		var a := TAU * (q + 0.5) / 6.0
 		var nr := Vector3(cos(a), sin(a), 0)
 		b.slot(at(0, BORE, 0.460) + nr * 0.0101, nr, Vector3.FORWARD, 0.300, 0.0044, 0.0010, 0.02)
-	for i in 3:
+	for i in 3 if k.on("muzzle") == "" else 0:
 		for s: float in [-1.0, 1.0]:
 			b.slot(at(s * 0.0135, BORE, 0.656 + i * 0.0175), Vector3(s, 0, 0), Vector3.UP, 0.0170, 0.0070, 0.0012)
 	# scope: tube, bells, turrets, rings
 	const SY := 0.1270
-	b.mat(Color(0.10, 0.10, 0.102), 0.5, 0.35, 0.3, 0.9)
-	b.lathe(at(0, SY, -0.062), Vector3.FORWARD, [Vector2(0.0175, 0.004), Vector2(0.0180, 0.0), Vector2(0.0208, 0.0), Vector2(0.0215, 0.014), Vector2(0.0215, 0.046), Vector2(0.0170, 0.062), Vector2(0.0152, 0.070), Vector2(0.0152, 0.206), Vector2(0.0190, 0.226), Vector2(0.0282, 0.262),
-		Vector2(0.0282, 0.316), Vector2(0.0258, 0.316), Vector2(0.0250, 0.300)], 28, 0.0009)
-	for q in 18:
-		var a := TAU * q / 18.0
-		b.at(at(0, SY, -0.032), Basis(Vector3.BACK, a))
-		b.box(Vector3(0.0214, 0, 0), Vector3(0.0022, 0.0030, 0.0200), 0.0006)
-		b.pop()
-	b.lathe(at(0, SY + 0.012, 0.074), Vector3.UP, [Vector2(0.0120, 0), Vector2(0.0120, 0.0075), Vector2(0.0105, 0.0080), Vector2(0.0105, 0.0200), Vector2(0.0092, 0.0215), Vector2(0, 0.0215)], 22, 0.0007)
-	b.lathe(at(0.012, SY, 0.074), Vector3.RIGHT, [Vector2(0.0120, 0), Vector2(0.0120, 0.0075), Vector2(0.0105, 0.0080), Vector2(0.0105, 0.0180), Vector2(0.0092, 0.0195), Vector2(0, 0.0195)], 22, 0.0007)
-	b.lathe(at(-0.012, SY, 0.074), Vector3.LEFT, [Vector2(0.0130, 0), Vector2(0.0130, 0.0120), Vector2(0.0115, 0.0135), Vector2(0, 0.0135)], 22, 0.0007)
-	b.box(at(0, SY, 0.074), Vector3(0.0320, 0.0320, 0.0320), 0.0060, 3)
-	b.steel(1.0)
-	for f: float in [0.030, 0.122]:
-		b.lathe(at(0, SY, f), Vector3.FORWARD, [Vector2(0.0150, 0), Vector2(0.0190, 0), Vector2(0.0190, 0.0190), Vector2(0.0150, 0.0190)], 24, 0.0008)
-		b.box(at(0, 0.0990, f + 0.0095), Vector3(0.0260, 0.0260, 0.0190), 0.0020)
-		for s: float in [-1.0, 1.0]:
-			b.box(at(s * 0.0190, SY, f + 0.0095), Vector3(0.0080, 0.0110, 0.0190), 0.0014)
-			b.screw(at(s * 0.0190, SY + 0.0055, f + 0.0095), Vector3.UP, 0.0026, 0.0012)
-		b.lathe(at(0.0130, 0.0880, f + 0.0095), Vector3.RIGHT, [Vector2(0.0050, 0), Vector2(0.0050, 0.0070), Vector2(0, 0.0070)], 6, 0.0006)
-	b.black(0.25)
-	b.cyl(at(0, SY, -0.0580), at(0, SY, -0.0578), 0.0178, 24, 0.0)
-	b.mat(Color(0.05, 0.03, 0.09), 0.06, 0.6, 0.0, 0.0)
-	b.lathe(at(0, SY, 0.2370), Vector3.FORWARD, [Vector2(0.0252, 0), Vector2(0.018, 0.0024), Vector2(0.009, 0.0036), Vector2(0, 0.0040)], 24, 0.0)
+	if k.on("optic") == "":
+		b.mat(Color(0.10, 0.10, 0.102), 0.5, 0.35, 0.3, 0.9)
+		b.lathe(at(0, SY, -0.062), Vector3.FORWARD, [Vector2(0.0175, 0.004), Vector2(0.0180, 0.0), Vector2(0.0208, 0.0), Vector2(0.0215, 0.014), Vector2(0.0215, 0.046), Vector2(0.0170, 0.062), Vector2(0.0152, 0.070), Vector2(0.0152, 0.206), Vector2(0.0190, 0.226), Vector2(0.0282, 0.262),
+			Vector2(0.0282, 0.316), Vector2(0.0258, 0.316), Vector2(0.0250, 0.300)], 28, 0.0009)
+		for q in 18:
+			var a := TAU * q / 18.0
+			b.at(at(0, SY, -0.032), Basis(Vector3.BACK, a))
+			b.box(Vector3(0.0214, 0, 0), Vector3(0.0022, 0.0030, 0.0200), 0.0006)
+			b.pop()
+		b.lathe(at(0, SY + 0.012, 0.074), Vector3.UP, [Vector2(0.0120, 0), Vector2(0.0120, 0.0075), Vector2(0.0105, 0.0080), Vector2(0.0105, 0.0200), Vector2(0.0092, 0.0215), Vector2(0, 0.0215)], 22, 0.0007)
+		b.lathe(at(0.012, SY, 0.074), Vector3.RIGHT, [Vector2(0.0120, 0), Vector2(0.0120, 0.0075), Vector2(0.0105, 0.0080), Vector2(0.0105, 0.0180), Vector2(0.0092, 0.0195), Vector2(0, 0.0195)], 22, 0.0007)
+		b.lathe(at(-0.012, SY, 0.074), Vector3.LEFT, [Vector2(0.0130, 0), Vector2(0.0130, 0.0120), Vector2(0.0115, 0.0135), Vector2(0, 0.0135)], 22, 0.0007)
+		b.box(at(0, SY, 0.074), Vector3(0.0320, 0.0320, 0.0320), 0.0060, 3)
+		b.steel(1.0)
+		for f: float in [0.030, 0.122]:
+			b.lathe(at(0, SY, f), Vector3.FORWARD, [Vector2(0.0150, 0), Vector2(0.0190, 0), Vector2(0.0190, 0.0190), Vector2(0.0150, 0.0190)], 24, 0.0008)
+			b.box(at(0, 0.0990, f + 0.0095), Vector3(0.0260, 0.0260, 0.0190), 0.0020)
+			for s: float in [-1.0, 1.0]:
+				b.box(at(s * 0.0190, SY, f + 0.0095), Vector3(0.0080, 0.0110, 0.0190), 0.0014)
+				b.screw(at(s * 0.0190, SY + 0.0055, f + 0.0095), Vector3.UP, 0.0026, 0.0012)
+			b.lathe(at(0.0130, 0.0880, f + 0.0095), Vector3.RIGHT, [Vector2(0.0050, 0), Vector2(0.0050, 0.0070), Vector2(0, 0.0070)], 6, 0.0006)
+		b.black(0.25)
+		b.cyl(at(0, SY, -0.0580), at(0, SY, -0.0578), 0.0178, 24, 0.0)
+		b.mat(Color(0.05, 0.03, 0.09), 0.06, 0.6, 0.0, 0.0)
+		b.lathe(at(0, SY, 0.2370), Vector3.FORWARD, [Vector2(0.0252, 0), Vector2(0.018, 0.0024), Vector2(0.009, 0.0036), Vector2(0, 0.0040)], 24, 0.0)
 	# folded bipod, sling loop
 	b.steel(1.05)
 	b.box(at(0, 0.0130, 0.396), Vector3(0.0300, 0.0140, 0.0300), 0.0024)
@@ -1152,29 +1421,30 @@ static func _sniper(k: Kit) -> Dictionary:
 	_strap(b, [at(-0.0252, 0.0230, -0.0580), at(-0.0262, 0.0225, -0.0720), at(-0.0215, 0.0200, -0.0960), at(-0.0192, 0.0140, -0.1300), at(-0.0188, 0.0000, -0.2150)], L)
 	b.tan_poly(0.9)
 	b.ribs(at(-0.0170, 0.0060, -0.2050), L, Vector3.UP, 0.044, 0.030, 9)
-	# scope: numbers on the turrets and the power ring, marks to line them up with
-	b.mat(Color(0.66, 0.65, 0.62), 0.6, 0.0, 0.0, 0.0)
-	for q in 10:
-		var a := TAU * q / 10.0
-		var r3 := Vector3(sin(a), 0, cos(a))
-		b.digits(str(q), at(0, SY + 0.0245, 0.074) + r3 * 0.01052, r3, Vector3(cos(a), 0, -sin(a)), 0.0036)
-		b.box(at(0, SY + 0.0208, 0.074) + r3.rotated(Vector3.UP, 0.314) * 0.0105, Vector3(0.0005, 0.0020, 0.0005), 0.0)
-	for q in 5:
-		var a := 0.95 + q * 0.42
-		var r3 := Vector3(cos(a), sin(a), 0)
-		b.digits(["4", "6", "8", "10", "12"][4 - q], at(0, SY, -0.0560) + r3 * 0.02125, r3, Vector3(sin(a), -cos(a), 0), 0.0040)
-	b.box(at(0, SY + 0.0170, 0.0020), Vector3(0.0008, 0.0008, 0.0060), 0.0)
-	b.mat(Color(0.10, 0.10, 0.102), 0.45, 0.35, 0.3, 0.9)
-	for q in 24:
-		var a := TAU * q / 24.0
-		b.at(at(0, SY + 0.0305, 0.074), Basis(Vector3.UP, a))
-		b.box(Vector3(0.0104, 0, 0), Vector3(0.0012, 0.0034, 0.0011), 0.0003)
-		b.pop()
-	b.scuffs(at(-0.0140, SY + 0.0060, 0.060), Vector3(-0.92, 0.39, 0), Vector3(0, 0, 1), 0.050, 0.003, 4, dice)
-	b.scuffs(at(-0.0250, SY + 0.0130, 0.240), Vector3(-0.88, 0.47, 0), Vector3(0, 0.1, 1), 0.050, 0.006, 6, dice)
-	# the eyepiece: deep blue glass with a violet shine
-	b.mat(Color(0.035, 0.045, 0.085), 0.05, 0.55, 0.0, 0.0)
-	b.lathe(at(0, SY, -0.0574), Vector3.BACK, [Vector2(0.0178, 0.0), Vector2(0.0130, 0.0016), Vector2(0.0070, 0.0025), Vector2(0, 0.0028)], 28, 0.0)
+	if k.on("optic") == "":
+		# scope: numbers on the turrets and the power ring, marks to line them up with
+		b.mat(Color(0.66, 0.65, 0.62), 0.6, 0.0, 0.0, 0.0)
+		for q in 10:
+			var a := TAU * q / 10.0
+			var r3 := Vector3(sin(a), 0, cos(a))
+			b.digits(str(q), at(0, SY + 0.0245, 0.074) + r3 * 0.01052, r3, Vector3(cos(a), 0, -sin(a)), 0.0036)
+			b.box(at(0, SY + 0.0208, 0.074) + r3.rotated(Vector3.UP, 0.314) * 0.0105, Vector3(0.0005, 0.0020, 0.0005), 0.0)
+		for q in 5:
+			var a := 0.95 + q * 0.42
+			var r3 := Vector3(cos(a), sin(a), 0)
+			b.digits(["4", "6", "8", "10", "12"][4 - q], at(0, SY, -0.0560) + r3 * 0.02125, r3, Vector3(sin(a), -cos(a), 0), 0.0040)
+		b.box(at(0, SY + 0.0170, 0.0020), Vector3(0.0008, 0.0008, 0.0060), 0.0)
+		b.mat(Color(0.10, 0.10, 0.102), 0.45, 0.35, 0.3, 0.9)
+		for q in 24:
+			var a := TAU * q / 24.0
+			b.at(at(0, SY + 0.0305, 0.074), Basis(Vector3.UP, a))
+			b.box(Vector3(0.0104, 0, 0), Vector3(0.0012, 0.0034, 0.0011), 0.0003)
+			b.pop()
+		b.scuffs(at(-0.0140, SY + 0.0060, 0.060), Vector3(-0.92, 0.39, 0), Vector3(0, 0, 1), 0.050, 0.003, 4, dice)
+		b.scuffs(at(-0.0250, SY + 0.0130, 0.240), Vector3(-0.88, 0.47, 0), Vector3(0, 0.1, 1), 0.050, 0.006, 6, dice)
+		# the eyepiece: deep blue glass with a violet shine
+		b.mat(Color(0.035, 0.045, 0.085), 0.05, 0.55, 0.0, 0.0)
+		b.lathe(at(0, SY, -0.0574), Vector3.BACK, [Vector2(0.0178, 0.0), Vector2(0.0130, 0.0016), Vector2(0.0070, 0.0025), Vector2(0, 0.0028)], 28, 0.0)
 	# the bolt's shroud: a red ring shows that it's cocked
 	b.mat(Color(0.62, 0.08, 0.05), 0.5, 0.0, 0.0, 0.0)
 	b.lathe(at(0, BORE, -0.0360), Vector3.BACK, [Vector2(0.01135, 0), Vector2(0.01125, 0.0012)], 16, 0.0)
@@ -1210,8 +1480,13 @@ static func _pistol(k: Kit) -> Dictionary:
 	b.side([v2(-0.036, 0.0120), v2(-0.030, 0.0215), v2(0.134, 0.0215), v2(0.136, 0.0160), v2(0.132, 0.0070), v2(0.078, 0.0060), v2(0.070, 0.0030), v2(0.030, 0.0020), v2(0.000, 0.0000), v2(-0.024, 0.0040)], 0.0250, 0.0024, 0.004, 2)
 	for i in 3:
 		b.slot(at(0, 0.0066, 0.092 + i * 0.013), Vector3.DOWN, Vector3.RIGHT, 0.0200, 0.0046, 0.0010, 0.02)
-	_guard(b, [v2(0.024, 0.003), v2(0.026, -0.010), v2(0.033, -0.0205), v2(0.044, -0.0235), v2(0.062, -0.0235), v2(0.072, -0.0195), v2(0.0755, -0.008), v2(0.0760, 0.008)], 0.0110, 0.0034)
-	_grip(b, v2(0.0020, 0.006), v2(-0.0290, -0.0900), 0.0300, 0.0460)
+	_guard(b, [v2(0.024, 0.003), v2(0.026, -0.010), v2(0.032, -0.0205), v2(0.042, -0.0240), v2(0.0650, -0.0240), v2(0.0735, -0.0232), v2(0.0765, -0.0190), v2(0.0765, -0.0080), v2(0.0775, 0.008)], 0.0112, 0.0036)
+	b.ribs(at(0, -0.0125, 0.0783), Vector3.FORWARD, Vector3.UP, 0.0120, 0.0096, 5, 0.0005)
+	var skin := _grip(b, v2(0.0020, 0.006), v2(-0.0290, -0.0900), 0.0300, 0.0460, false)
+	var pebble := _dice(9)
+	_pebbles(b, skin, 0.24, 0.86, -48.0, 48.0, 300, pebble)
+	_pebbles(b, skin, 0.24, 0.86, 132.0, 228.0, 300, pebble)
+	_pebbles(b, skin, 0.30, 0.86, 72.0, 108.0, 90, pebble)
 	b.steel(1.3)
 	for q: Vector2 in [v2(0.008, 0.0135), v2(0.052, 0.0135)]:
 		for s: float in [-1.0, 1.0]:
@@ -1221,12 +1496,12 @@ static func _pistol(k: Kit) -> Dictionary:
 	b.lathe(at(-0.0145, -0.0100, 0.0245), Vector3.LEFT, [Vector2(0.0044, 0), Vector2(0.0044, 0.0022), Vector2(0, 0.0022)], 14, 0.0005)
 	# barrel and its chamber block
 	b.bare(0.85)
-	_barrel(b, BORE, [[0.060, 0.0072], [0.1560, 0.0072]], 0.0046, 18)
+	_barrel(b, BORE, [[0.060, 0.0072], [0.1560 if k.on("muzzle") == "" else 0.1640, 0.0072]], 0.0046, 18)
 	b.box(at(0, 0.0390, 0.0790), Vector3(0.0165, 0.0150, 0.0300), 0.0010)
 	# slide, with the sights on it
 	var t := k.part("Bolt", at(0, BORE, 0.060))
 	t.steel(1.0)
-	t.along(O.make([v2(-0.0128, 0.0220), v2(0.0128, 0.0220), v2(0.0132, 0.0300), v2(0.0132, 0.0430), v2(0.0092, 0.0485), v2(-0.0092, 0.0485), v2(-0.0132, 0.0430), v2(-0.0132, 0.0300)], 0.0022, 3), -0.034, 0.1530, 0.0022, 0.0030)
+	t.along(O.make([v2(-0.0128, 0.0220), v2(0.0128, 0.0220), v2(0.0132, 0.0300), v2(0.0132, 0.0452), v2(0.0106, 0.0485), v2(-0.0106, 0.0485), v2(-0.0132, 0.0452), v2(-0.0132, 0.0300)], 0.0016, 3), -0.034, 0.1530, 0.0022, 0.0030)
 	for i in 7:
 		for s: float in [-1.0, 1.0]:
 			t.slot(at(s * 0.01322, 0.0345, -0.0270 + i * 0.0052), Vector3(s, 0, 0), Vector3(0, 1, -0.12), 0.0190, 0.0025, 0.0008, 0.015, 2)
@@ -1239,19 +1514,28 @@ static func _pistol(k: Kit) -> Dictionary:
 	t.cyl(at(0, BORE, 0.1526), at(0, BORE, 0.1532), 0.0085, 18, 0.0)
 	t.lathe(at(0, 0.0270, 0.1526), Vector3.FORWARD, [Vector2(0.0040, 0), Vector2(0.0040, 0.0008), Vector2(0, 0.0008)], 12, 0.0002)
 	t.steel(0.8)
-	for s: float in [-1.0, 1.0]:
-		t.side([v2(-0.0270, 0.0475), v2(-0.0130, 0.0475), v2(-0.0160, 0.0560), v2(-0.0265, 0.0560)], 0.0070, 0.0006, 0.0012, 1, s * 0.0058)
-	t.side([v2(-0.0270, 0.0475), v2(-0.0130, 0.0475), v2(-0.0150, 0.0520), v2(-0.0265, 0.0520)], 0.0060, 0.0003, 0.0010)
+	var irons := k.on("optic") == ""
+	if irons:
+		for s: float in [-1.0, 1.0]:
+			t.side([v2(-0.0270, 0.0475), v2(-0.0130, 0.0475), v2(-0.0160, 0.0560), v2(-0.0265, 0.0560)], 0.0070, 0.0006, 0.0012, 1, s * 0.0058)
+		t.side([v2(-0.0270, 0.0475), v2(-0.0130, 0.0475), v2(-0.0150, 0.0520), v2(-0.0265, 0.0520)], 0.0060, 0.0003, 0.0010)
 	t.side([v2(0.1330, 0.0475), v2(0.1450, 0.0475), v2(0.1440, 0.0510), v2(0.1360, 0.0560), v2(0.1335, 0.0560)], 0.0036, 0.0004, 0.0010)
 	t.mat(Color(0.93, 0.92, 0.86), 0.45, 0.0, 0.0, 0.0)
-	for s: float in [-1.0, 1.0]:
+	for s: float in ([-1.0, 1.0] if irons else []):
 		t.lathe(at(s * 0.0056, 0.0528, -0.0268), Vector3.BACK, [Vector2(0.0011, 0), Vector2(0.0011, 0.0004), Vector2(0, 0.0004)], 12, 0.0001)
 	t.mat(Color(1.0, 0.30, 0.10), 0.4, 0.0, 0.0, 0.0)
 	t.lathe(at(0, 0.0533, 0.1334), Vector3.BACK, [Vector2(0.0013, 0), Vector2(0.0013, 0.0004), Vector2(0, 0.0004)], 12, 0.0001)
 	_trigger(k, 0.0480, 0.003, -0.0165)
+	var tr := k.part("Trigger")                            # the little blade in its middle that has to go in first
+	tr.steel(1.7)
+	var blade := PackedVector3Array()
+	for i in 6:
+		var u := 0.18 + i * 0.13
+		blade.append(at(0, lerpf(0.006, -0.0165, u), 0.0480 - 0.0045 * sin(u * PI * 0.8) + 0.0035 * u + 0.0019))
+	tr.sweep(blade, O.rect(0.0022, 0.0024, 0.0005), Vector3.RIGHT, 0.0004)
 	var m := k.part("Mag", at(-0.0, -0.040, -0.014))
 	m.steel(1.0)
-	_magazine(m, 0.000, 0.004, 0.0205, 0.0330, 0.0950, 0.0, -0.312)
+	_magazine(m, 0.000, 0.004, 0.0205, 0.0330, 0.0950 if k.on("mag") == "" else 0.1290, 0.0, -0.312)
 	_round(m, at(0, 0.0080, -0.012), 0.0050, 0.030)
 	const L := Vector3(-1, 0, 0)
 	var dice := _dice(15)
@@ -1261,7 +1545,7 @@ static func _pistol(k: Kit) -> Dictionary:
 	t.groove([at(0.0132, 0.0268, -0.030), at(0.0132, 0.0268, 0.150)], Vector3.RIGHT, 0.0007)
 	t.rub(at(-0.0132, 0.0365, 0.1430), L, Vector3.UP, 0.018, 0.020, 0.95)         # the holster rubs it here
 	t.rub(at(0.0132, 0.0365, 0.1430), Vector3.RIGHT, Vector3.UP, 0.018, 0.020, 0.95)
-	t.rub(at(-0.0112, 0.0457, 0.070), Vector3(-0.809, 0.588, 0), Vector3.BACK, 0.150, 0.007, 0.75)
+	t.rub(at(-0.0119, 0.04685, 0.070), Vector3(-0.785, 0.619, 0), Vector3.BACK, 0.150, 0.004, 0.75)
 	t.rub(at(-0.0132, 0.0350, -0.012), L, Vector3.BACK, 0.036, 0.020, 0.7)
 	t.scuffs(at(-0.0132, 0.0360, 0.090), L, Vector3(0, 0.12, 1), 0.080, 0.012, 9, dice, 0.0004)
 	t.scuffs(at(0.0132, 0.0330, 0.090), Vector3.RIGHT, Vector3(0, 0.12, 1), 0.080, 0.008, 7, dice, 0.0004)
@@ -1279,8 +1563,7 @@ static func _pistol(k: Kit) -> Dictionary:
 	b.steel(1.35)
 	b.ribs(at(-0.0149, 0.0175, 0.0360), L, Vector3.FORWARD, 0.012, 0.0044, 5, 0.0005)
 	b.poly(1.05)
-	var gb := Vector3(0, 0.292, 0.956)
-	b.ribs(at(0, -0.0400, -0.0420), gb, Vector3(0, 0.956, -0.292), 0.046, 0.013, 12, 0.0006)
+	_bars(b, skin, 0.24, 0.80, 270.0, 13)
 	return {
 		"muzzle": at(0, BORE, 0.1565), "sight": at(0, 0.0545, -0.0265), "front": at(0, 0.0545, 0.1335), "eye": 0.285,
 		"eject": at(0.012, 0.046, 0.079), "bolt_travel": 0.034,
@@ -1356,15 +1639,16 @@ static func _shotgun(k: Kit) -> Dictionary:
 		p.box(at(s * 0.0140, 0.0440, 0.230), Vector3(0.0030, 0.0090, 0.0700), 0.0008)
 	# ghost ring at the back, a bright bead in front
 	b.rail(0.010, 0.112, 0.0890, 0.0212, 0.0078)
-	b.steel(1.0)
-	b.box(at(0, 0.0930, 0.024), Vector3(0.0220, 0.0090, 0.0240), 0.0018)
-	var ring := PackedVector3Array()
-	for i in 25:
-		var a := TAU * i / 24.0
-		ring.append(at(0.0076 * cos(a), 0.1080 + 0.0076 * sin(a), 0.022))
-	b.sweep(ring, O.oval(0.0022, 0.0050, 8, 2.6), Vector3.BACK)
-	for s: float in [-1.0, 1.0]:
-		b.side([v2(0.012, 0.095), v2(0.034, 0.095), v2(0.027, 0.1170), v2(0.017, 0.1170)], 0.0022, 0.0007, 0.002, 1, s * 0.0118)
+	if k.on("optic") == "":
+		b.steel(1.0)
+		b.box(at(0, 0.0930, 0.024), Vector3(0.0220, 0.0090, 0.0240), 0.0018)
+		var ring := PackedVector3Array()
+		for i in 25:
+			var a := TAU * i / 24.0
+			ring.append(at(0.0076 * cos(a), 0.1080 + 0.0076 * sin(a), 0.022))
+		b.sweep(ring, O.oval(0.0022, 0.0050, 8, 2.6), Vector3.BACK)
+		for s: float in [-1.0, 1.0]:
+			b.side([v2(0.012, 0.095), v2(0.034, 0.095), v2(0.027, 0.1170), v2(0.017, 0.1170)], 0.0022, 0.0007, 0.002, 1, s * 0.0118)
 	b.side([v2(0.530, 0.0740), v2(0.560, 0.0740), v2(0.556, 0.0930), v2(0.548, 0.1085), v2(0.542, 0.1085), v2(0.538, 0.0900)], 0.0034, 0.0006, 0.002)
 	b.box(at(0, 0.0760, 0.545), Vector3(0.0130, 0.0060, 0.0320), 0.0016)
 	b.mat(Color(1.0, 0.36, 0.06), 0.4, 0.0, 0.0, 0.0)

@@ -71,10 +71,19 @@ static func free_() -> int:
 const TIMES := {"easy": 1.0, "normal": 1.25, "hard": 1.6}
 
 
+## The same for a quick battle: no medals, a bit less for winning, something for trying.
+static func reward_quick(stats: Dictionary, difficulty: String, won: bool) -> Array:
+	return _pay_out([["You won" if won else "You gave them a fight", 150 if won else 40]], stats, difficulty)
+
+
 static func reward(level: int, stats: Dictionary, difficulty: String, new_medals: int, first: bool) -> Array:
 	var out: Array = [["Level finished" + (" for the first time" if first else ""), 300 if first else 120]]
 	if new_medals > 0:
 		out.append(["%d new medal%s" % [new_medals, "" if new_medals == 1 else "s"], 150 * new_medals])
+	return _pay_out(out, stats, difficulty)
+
+
+static func _pay_out(out: Array, stats: Dictionary, difficulty: String) -> Array:
 	for q in [["Enemies you stopped", mini(int(stats["kills"]), 80), 4], ["Bullseyes", mini(int(stats["heads"]), 60), 4], ["People you picked up", int(stats["revives"]), 25], ["Drums blown up", mini(int(stats["drums"]), 12), 10]]:
 		if int(q[1]) > 0:
 			out.append([str(q[0]), int(q[1]) * int(q[2])])

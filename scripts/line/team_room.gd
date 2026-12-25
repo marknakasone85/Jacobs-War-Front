@@ -6,6 +6,7 @@ extends Control
 
 signal closed
 
+const Guns := preload("res://scripts/line/view_guns.gd")
 const Gear := preload("res://scripts/line/gear.gd")
 const Arms := preload("res://scripts/line/arms.gd")
 const G := preload("res://scripts/line/guns.gd")
@@ -32,6 +33,9 @@ var _gun := "rifle"                # the one on the table in the armoury
 var _tabs: HBoxContainer
 var _show: Node3D                  # the gun that turns in front of you
 var _shown := ""
+var _spin := 0.0
+var _stage: Node3D                 # behind and in front of it: a dark curtain and two lights only for the gun
+const GUN_LAYER := 1 << 18
 
 
 func setup() -> void:
@@ -264,7 +268,9 @@ func _people() -> void:
 
 func _process(dt: float) -> void:
 	if is_instance_valid(_show):
-		_show.rotation = Vector3(0.10, _t * 0.55 + 1.2, 0)
+		_spin += dt
+		_show.rotation = Vector3(0.12, PI * 0.5 + 0.25 + _spin * 0.5, 0)
+		_shine(_show)
 	_t += dt
 	for m in _men:
 		if m[1].has("wave") and _t > 3.5:
@@ -481,12 +487,58 @@ func _turn_out() -> void:
 	if is_instance_valid(_show):
 		_show.queue_free()
 	_show = null
-	var guns: GDScript = load("res://scripts/line/view_guns.gd")
-	if want == "" or not guns.get_script_method_list().any(func(m): return m["name"] == "display"):
+	_spin = 0.0
+	if _stage == null:
+		_make_stage()
+	_stage.visible = want != ""
+	if want == "":
 		return
-	_show = guns.call("display", _gun, Arms.fitted(_gun))
+	_show = Guns.display(_gun, Arms.fitted(_gun))
 	_cam.add_child(_show)
 	_show.position = Vector3(-0.32, 0.02, -1.05)
+	if _show.has_signal("made") and not _show.has_meta("size"):          # it's still being made
+		_show.connect("made", _to_size, CONNECT_ONE_SHOT)
+	_to_size()
+
+
+func _make_stage() -> void:
+	_stage = Node3D.new()
+	_cam.add_child(_stage)
+	var q := QuadMesh.new()
+	q.size = Vector2(8, 5)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.03, 0.03, 0.04, 0.80)
+	q.material = m
+	var c := MeshInstance3D.new()
+	c.mesh = q
+	c.position = Vector3(0, 0, -1.75)
+	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_stage.add_child(c)
+	for l in [[Vector3(-1.1, 0.7, -0.35), 1.5, Color(1.0, 0.95, 0.88)], [Vector3(0.5, 0.35, -0.3), 0.8, Color(0.80, 0.88, 1.0)], [Vector3(-0.3, 0.6, -1.6), 1.1, Color(1.0, 0.85, 0.6)]]:
+		var o := OmniLight3D.new()
+		o.position = l[0]
+		o.light_energy = l[1]
+		o.light_color = l[2]
+		o.omni_range = 3.0
+		o.light_cull_mask = GUN_LAYER
+		_stage.add_child(o)
+
+
+## The lights are only for the gun: it goes on a layer of its own (its parts arrive when they're ready).
+func _shine(n: Node) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = GUN_LAYER
+	for c in n.get_children():
+		_shine(c)
+
+
+## A pistol fills as much of the picture as a rifle.
+func _to_size() -> void:
+	if is_instance_valid(_show) and _show.has_meta("size"):
+		var l: float = (_show.get_meta("size") as Vector3).length() if _show.get_meta("size") is Vector3 else float(_show.get_meta("size"))
+		_show.scale = Vector3.ONE * clampf(0.62 / maxf(l, 0.05), 0.5, 2.2)
 
 
 func _unhandled_input(e: InputEvent) -> void:

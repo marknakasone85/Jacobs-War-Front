@@ -5,8 +5,10 @@ extends Node3D
 ## The flash belongs to the gun and is drawn with the gun's own field of view. Everything else is in the world: it starts
 ## where you SEE the muzzle or the port, and then the world's own camera takes over.
 ##   swap(id, gun)   shot(g, aim)   eject(kind, g, force)   update(dt, g, aim)
+##   drop(kind, places, g)   cases that fall out by themselves (a revolver's five, the launcher's fat one)
+##   laser(on, dt)           the green dot of a laser on the gun: where your bullets go, up to LASER metres away
 ## Draw calls: one for the flash (two or three frames), one for all puffs and sparks, one for the smoke thread, one for
-## every kind of case lying about. Nothing is made while you play: all of it is pools.
+## every kind of case lying about, one for the laser's dot. Nothing is made while you play: all of it is pools.
 
 const Mats := preload("res://scripts/line/view_mats.gd")
 const VM := preload("res://scripts/line/view_mesh.gd")
@@ -15,6 +17,7 @@ const LIFE := 0.042                 # a flash lasts this long: two or three fram
 const PUFFS := 96
 const THREAD := 30                  # points of the smoke thread (the same number as in the shader)
 const STEP := 0.055
+const LASER := 40.0
 const CASES := [16, 32, 48]         # how many of each kind may lie about, by quality
 
 ## The flash of each gun. ball: radius of the fire at the muzzle; glow: radius of the light in the air; tongue: length and
@@ -36,6 +39,16 @@ const FIRE := {
 		"jets": [[10, 58, 0.0, 0.190, 0.055], [80, 58, 0.0, 0.200, 0.055], [155, 58, 0.0, 0.190, 0.055], [225, 58, 0.0, 0.180, 0.055], [300, 58, 0.0, 0.180, 0.055]]},
 	"launcher": {"ball": 0.175, "glow": 0.60, "tongue": [0.50, 0.12], "light": [4.2, 12.0], "lit": 0.42, "smoke": 1.3, "heat": 0.0, "puffs": 9.0, "sparks": 6.0,
 		"jets": [[20, 52, 0.0, 0.270, 0.075], [80, 52, 0.0, 0.270, 0.075], [140, 52, 0.0, 0.270, 0.075], [200, 52, 0.0, 0.260, 0.075], [260, 52, 0.0, 0.260, 0.075], [320, 52, 0.0, 0.260, 0.075]]},
+	"p45": {"ball": 0.054, "glow": 0.18, "tongue": [0.15, 0.044], "light": [1.6, 5.5], "lit": 0.16, "smoke": 0.42, "heat": 0.012, "puffs": 1.8, "sparks": 0.8,
+		"jets": [[50, 45, 0.0, 0.088, 0.026], [130, 45, 0.0, 0.088, 0.026], [215, 50, 0.0, 0.070, 0.024], [325, 50, 0.0, 0.070, 0.024]]},
+	# hardly any powder, all of it burning fast: a thin white needle
+	"p57": {"ball": 0.036, "glow": 0.17, "tongue": [0.20, 0.022], "light": [1.7, 5.5], "lit": 0.15, "smoke": 0.20, "heat": 0.009, "puffs": 0.8, "sparks": 0.8,
+		"jets": [[45, 38, 0.0, 0.074, 0.013], [135, 38, 0.0, 0.074, 0.013], [270, 42, 0.0, 0.060, 0.013]]},
+	# the revolver also spits fire from both sides of the gap in front of its cylinder
+	"wheel": {"ball": 0.112, "glow": 0.38, "tongue": [0.42, 0.095], "light": [3.4, 9.0], "lit": 0.42, "smoke": 1.0, "heat": 0.03, "puffs": 6.0, "sparks": 5.0,
+		"jets": [[45, 50, 0.0, 0.180, 0.050], [135, 50, 0.0, 0.180, 0.050], [225, 50, 0.0, 0.160, 0.048], [315, 50, 0.0, 0.160, 0.048], [2, 6, 0.1955, 0.105, 0.026], [178, 6, 0.1955, 0.105, 0.026], [70, 4, 0.1955, 0.070, 0.020], [110, 4, 0.1955, 0.070, 0.020]]},
+	"gl40": {"ball": 0.050, "glow": 0.22, "tongue": [0.13, 0.055], "light": [1.3, 6.0], "lit": 0.14, "smoke": 1.0, "heat": 0.0, "puffs": 8.0, "sparks": 1.5,
+		"jets": [[40, 50, 0.0, 0.070, 0.030], [140, 50, 0.0, 0.070, 0.030], [270, 50, 0.0, 0.060, 0.028]]},
 }
 const GLOW := Vector3(1.0, 0.60, 0.27)
 
@@ -71,6 +84,9 @@ var quality := 2
 
 var _id := ""
 var _gun := {}
+var _f := {}                        # its row of FIRE, changed by what sits on the muzzle
+var _dot: MeshInstance3D
+var _dot_on := 0.0
 var _flash: MeshInstance3D
 var _light: OmniLight3D
 var _t := 9.0                       # since the last shot
@@ -203,18 +219,51 @@ func close() -> void:
 func swap(id: String, gun: Dictionary) -> void:
 	_id = id
 	_gun = gun
-	_flash.mesh = _fire_mesh(id)
+	var on := str((gun.get("fit", {}) as Dictionary).get("muzzle", "")) if id != "gl40" else ""
+	_f = _with(FIRE[id], on)
+	_flash.mesh = _fire_mesh(id + ("+" + on if on != "" else ""), _f)
 	_flash.visible = false
 	_smoke = 0.0
 	_t = 9.0
 	_hot = -1.0
 
 
+## The same fire through something: a suppressor swallows nearly all of it and smokes a little more, a brake throws it out to
+## both sides and up.
+static func _with(f: Dictionary, on: String) -> Dictionary:
+	if on == "":
+		return f
+	var o := f.duplicate(true)
+	var tg: Array = o["tongue"]
+	var li: Array = o["light"]
+	if on == "suppressor":
+		o["ball"] = float(f["ball"]) * 0.22
+		o["glow"] = float(f["glow"]) * 0.26
+		o["tongue"] = [float(tg[0]) * 0.10, float(tg[1]) * 0.24]
+		o["light"] = [float(li[0]) * 0.05, float(li[1]) * 0.45]
+		o["lit"] = float(f["lit"]) * 0.05
+		o["jets"] = []
+		o["sparks"] = 0.0
+		o["smoke"] = float(f["smoke"]) * 1.7
+		o["puffs"] = float(f["puffs"]) * 1.5 + 0.8
+		return o
+	var l := float(tg[0]) * 0.62 + 0.10
+	o["tongue"] = [float(tg[0]) * 0.55, float(tg[1]) * 0.85]
+	o["jets"] = (o["jets"] as Array).filter(func(j: Array) -> bool: return float(j[2]) > 0.1)          # what comes out further back stays there
+	for j: Array in o["jets"]:
+		j[2] = float(j[2]) + 0.035
+	for q: Array in [[0.020, 1.0], [0.048, 0.8]]:
+		for a: float in [4.0, 176.0]:
+			(o["jets"] as Array).append([a, 2.0, q[0], l * float(q[1]), 0.045])
+			(o["jets"] as Array).append([a, 28.0, q[0], l * 0.7 * float(q[1]), 0.040])
+		(o["jets"] as Array).append([90.0, 12.0, q[0], l * 0.5 * float(q[1]), 0.032])
+	return o
+
+
 ## The cards of a gun's flash: see FLASH in view_mats.gd.
-static func _fire_mesh(id: String) -> ArrayMesh:
+static func _fire_mesh(id: String, f: Dictionary) -> ArrayMesh:
 	if _flash_mesh.has(id):
 		return _flash_mesh[id]
-	var f: Dictionary = FIRE[id]
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var uv := PackedVector2Array()
@@ -257,14 +306,15 @@ static func _fire_mesh(id: String) -> ArrayMesh:
 func shot(g: Transform3D, aim: float) -> void:
 	if _id == "" or not _open():
 		return
-	var f: Dictionary = FIRE[_id]
+	var f := _f
 	_t = 0.0
 	_power = _rng.randf_range(0.8, 1.15)
 	var m := Mats.effect("flash")
 	m.set_shader_parameter("seed", _rng.randf())
 	m.set_shader_parameter("size", _rng.randf_range(0.88, 1.14) * lerpf(1.0, 0.72, aim))
 	_smoke = minf(_smoke + float(f["smoke"]), 1.35)
-	_heat[_id] = minf(float(_heat.get(_id, 0.0)) + float(f["heat"]), 1.0)
+	if float(f["heat"]) > 0.0:
+		_heat[_id] = minf(float(_heat.get(_id, 0.0)) + float(f["heat"]), 1.0)
 	var mz := (view.call("muzzle") as Node3D).global_transform
 	var fwd := -mz.basis.z.normalized()
 	var li: Array = f["light"]
@@ -332,7 +382,7 @@ func update(dt: float, g: Transform3D, aim: float) -> void:
 	_clock += dt
 	if _id == "" or not _open():
 		return
-	var f: Dictionary = FIRE[_id]
+	var f := _f
 	var at := view.global_position
 	_speed = _speed.lerp((at - _was) / maxf(dt, 0.001) if at.distance_to(_was) < 1.0 else Vector3.ZERO, minf(1.0, dt * 12.0))
 	_was = at
@@ -367,6 +417,74 @@ func update(dt: float, g: Transform3D, aim: float) -> void:
 	pm.set_shader_parameter("aim", aim)
 	_smoke_thread(dt, aim)
 	_fly(dt)
+
+
+## The green dot of a laser. It lies where your bullets go: straight ahead of the eye. (The gun is drawn with its own field of
+## view, so the line of its barrel would end somewhere else.) It fades in and out, and jumps with the kick because you do.
+func laser(on: bool, dt: float) -> void:
+	_dot_on = move_toward(_dot_on, 1.0 if on else 0.0, dt * (9.0 if on else 16.0))
+	if _dot_on <= 0.0 or not _open():
+		if _dot:
+			_dot.visible = false
+		return
+	if _dot == null:
+		var q := QuadMesh.new()
+		q.size = Vector2(2, 2)
+		_dot = MeshInstance3D.new()
+		_dot.name = "Laser"
+		_dot.mesh = q
+		var m := ShaderMaterial.new()
+		m.shader = Shader.new()
+		m.shader.code = SPOT
+		m.render_priority = 5
+		_dot.material_override = m
+		_plain(_dot)
+		_dot.extra_cull_margin = 0.0
+		world.add_child(_dot)
+	var c := view.get_parent() as Node3D
+	var from := c.global_position
+	var dir := -c.global_basis.z.normalized()
+	if from.distance_squared_to(_ask_p) > 1e-6 or dir.distance_squared_to(_ask_d) > 1e-8 or _clock - _ask_t > 0.05:
+		_ask_p = from
+		_ask_d = dir
+		_ask_t = _clock
+		_q.exclude = view.get("skip")
+		_q.from = from
+		_q.to = from + dir * LASER
+		_q.collision_mask = 1 | 4 | 64 | 512                       # what a bullet hits (shots.gd)
+		_spot = view.get_world_3d().direct_space_state.intersect_ray(_q)
+		_q.exclude = []
+	_dot.visible = not _spot.is_empty()
+	if _spot.is_empty():
+		return
+	var p: Vector3 = _spot["position"]
+	var n: Vector3 = _spot["normal"]
+	var d := from.distance_to(p)
+	n = (n - dir * 0.35).normalized()                              # turned to you a little, so that it isn't lost on a floor
+	var x := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
+	# a real one is smaller, but you'd never find it on a screen: it never gets smaller than some pixels
+	var r := 0.016 + 0.0078 * d * tan(deg_to_rad((c as Camera3D).fov if c is Camera3D else 75.0) * 0.5) / 0.767
+	_dot.global_transform = Transform3D(Basis(x * r, n.cross(x) * r, n), p + n * 0.004 - dir * (0.010 + 0.004 * d))
+	(_dot.material_override as ShaderMaterial).set_shader_parameter("power", _dot_on * smoothstep(LASER, LASER * 0.8, d) * (0.86 + 0.14 * sin(_clock * 61.0)))
+
+
+const SPOT := """
+shader_type spatial;
+render_mode blend_premul_alpha, depth_draw_never, cull_disabled, unshaded, shadows_disabled, fog_disabled;
+uniform float power = 1.0;
+void fragment() {
+	// solid in the middle, or it would drown on a sunlit wall; a glow round it
+	float r = length(UV * 2.0 - 1.0);
+	float core = smoothstep(0.52, 0.30, r);
+	float halo = pow(max(1.0 - r, 0.0), 1.8) * 0.30;
+	ALBEDO = (vec3(0.03, 1.0, 0.16) * (core * 1.7 + halo) + vec3(0.5, 1.0, 0.55) * smoothstep(0.20, 0.0, r) * 0.7) * power;
+	ALPHA = clamp(core * 0.95 + halo * 0.5, 0.0, 1.0) * power;
+}
+"""
+var _ask_p := Vector3.INF
+var _ask_d := Vector3.ZERO
+var _ask_t := -1.0
+var _spot := {}
 
 
 func _dark() -> void:
@@ -449,6 +567,45 @@ func _smoke_thread(dt: float, aim: float) -> void:
 func eject(kind: String, g: Transform3D, force: float) -> void:
 	if kind == "" or not _open():
 		return
+	var out: Vector3
+	match kind:
+		"shotgun":
+			out = Vector3(_rng.randf_range(1.5, 2.0), _rng.randf_range(1.0, 1.4), _rng.randf_range(0.2, 0.6))
+		"pistol", "p45":
+			out = Vector3(_rng.randf_range(1.2, 1.9), _rng.randf_range(1.3, 2.0), _rng.randf_range(0.3, 0.9))
+		"p57":
+			out = Vector3(_rng.randf_range(1.8, 2.6), _rng.randf_range(1.0, 1.7), _rng.randf_range(0.2, 0.7))
+		_:
+			out = Vector3(_rng.randf_range(1.7, 2.6), _rng.randf_range(0.9, 1.7), _rng.randf_range(0.0, 0.7))
+	var c := _case(kind, Transform3D(Basis(Vector3.UP, _rng.randf_range(0.0, 0.4)), _gun["eject"]), g, out * force)
+	# mostly end over end, as the ejector kicks one side of the rim
+	var b := view.global_transform.basis.orthonormalized() * g.basis.orthonormalized()
+	c.axis = (b * Vector3(_rng.randf_range(-0.35, 0.35), 1.0, _rng.randf_range(-0.5, 0.5))).normalized()
+	c.spin = _rng.randf_range(16.0, 34.0) * (0.6 if kind == "shotgun" else 1.0) * (-1.0 if _rng.randf() < 0.2 else 1.0)
+	if quality > 0:
+		_emit(c.p, c.v * 0.55 + Vector3(0, 0.3, 0), 0.012, 0.075, 3, _rng.randf_range(0.35, 0.6))
+		if quality > 1:
+			_emit(c.p, b * Vector3(0.3, 0.35, 0.0) + _speed, 0.010, 0.060, 3, _rng.randf_range(0.4, 0.7))
+
+
+## Cases that slide out and fall, from their places in gun space (a case lies along -Z there).
+func drop(kind: String, places: Array, g := (view.gun["root"] as Node3D).transform) -> void:
+	if not _open():
+		return
+	for t: Transform3D in places:
+		# a revolver's slide out backwards; the launcher's is flicked out of its side
+		var v := Vector3(0.0, -0.02, 0.75) if kind == "magnum" else Vector3(-0.85, 0.0, 0.20)
+		var c := _case(kind, t, g, v * _rng.randf_range(0.85, 1.2) + _ball() * 0.09)
+		c.axis = (view.global_transform.basis.orthonormalized() * Vector3(1.0, _rng.randf_range(-0.4, 0.4), _rng.randf_range(-0.3, 0.3))).normalized()
+		c.spin = _rng.randf_range(2.0, 7.0) * (-1.0 if _rng.randf() < 0.4 else 1.0)
+	if quality > 0:
+		var p := view.global_transform * (g * (places[0] as Transform3D).origin)
+		for i in 2:
+			_emit(p, Vector3(_rng.randf_range(-0.1, 0.1), 0.35, _rng.randf_range(-0.1, 0.1)) + _speed, 0.014, 0.090, 3, _rng.randf_range(0.5, 0.9))
+
+
+## One case on its way: at t in gun space (g: the gun in front of the eye), thrown with v (gun space).
+func _case(kind: String, t: Transform3D, g: Transform3D, v: Vector3) -> Case:
 	if not _heaps.has(kind):
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -476,33 +633,19 @@ func eject(kind: String, g: Transform3D, force: float) -> void:
 	# where the port is seen: the world's camera has another field of view than the gun
 	var cam := view.get_parent() as Camera3D
 	var s := tan(deg_to_rad(cam.fov) * 0.5) / tan(deg_to_rad(Mats.FOV) * 0.5) if cam else 1.0
-	var p := g * (_gun["eject"] as Vector3)
+	var p := g * t.origin
 	var vt := view.global_transform
 	c.p = vt * Vector3(p.x * s, p.y * s, p.z)
 	var hit := _ray(vt.origin, c.p)
 	if not hit.is_empty():
 		c.p = (hit["position"] as Vector3) + (hit["normal"] as Vector3) * 0.02
 	var b := vt.basis.orthonormalized() * g.basis.orthonormalized()
-	var out: Vector3
-	match kind:
-		"shotgun":
-			out = Vector3(_rng.randf_range(1.5, 2.0), _rng.randf_range(1.0, 1.4), _rng.randf_range(0.2, 0.6))
-		"pistol":
-			out = Vector3(_rng.randf_range(1.2, 1.9), _rng.randf_range(1.3, 2.0), _rng.randf_range(0.3, 0.9))
-		_:
-			out = Vector3(_rng.randf_range(1.7, 2.6), _rng.randf_range(0.9, 1.7), _rng.randf_range(0.0, 0.7))
-	c.v = b * out * force + _speed
-	c.q = (b * Basis(Vector3.UP, _rng.randf_range(0.0, 0.4))).get_rotation_quaternion()
-	# mostly end over end, as the ejector kicks one side of the rim
-	c.axis = (b * Vector3(_rng.randf_range(-0.35, 0.35), 1.0, _rng.randf_range(-0.5, 0.5))).normalized()
-	c.spin = _rng.randf_range(16.0, 34.0) * (0.6 if kind == "shotgun" else 1.0) * (-1.0 if _rng.randf() < 0.2 else 1.0)
+	c.v = b * v + _speed
+	c.q = (b * t.basis.orthonormalized()).get_rotation_quaternion()
 	c.s0 = s
 	_flying.append(c)
 	_put(c)
-	if quality > 0:
-		_emit(c.p, c.v * 0.55 + Vector3(0, 0.3, 0), 0.012, 0.075, 3, _rng.randf_range(0.35, 0.6))
-		if quality > 1:
-			_emit(c.p, b * Vector3(0.3, 0.35, 0.0) + _speed, 0.010, 0.060, 3, _rng.randf_range(0.4, 0.7))
+	return c
 
 
 func _put(c: Case) -> void:
@@ -516,7 +659,7 @@ func _fly(dt: float) -> void:
 	while i < _flying.size():
 		var c := _flying[i]
 		c.t += dt
-		var r := 0.0105 if c.kind == "shotgun" else 0.0055
+		var r: float = {"shotgun": 0.0105, "shell40": 0.0200, "magnum": 0.0070, "p57": 0.0045, "p45": 0.0060}.get(c.kind, 0.0055)
 		if c.lie >= 0.0:
 			# rolls over on its side, slides a little, stays
 			c.lie += dt
@@ -546,7 +689,7 @@ func _fly(dt: float) -> void:
 			c.spin *= _rng.randf_range(0.45, 0.85)
 			c.hits += 1
 			if hard > 0.55 and c.hits < 4:
-				_ring(c.p, "hull" if c.kind == "shotgun" else "brass", surf, hard)
+				_ring(c.p, {"shotgun": "hull", "shell40": "fat"}.get(c.kind, "brass"), surf, hard)
 			if n.y > 0.6 and (hard < 0.75 or c.hits > 5 or soft):
 				c.lie = 0.0
 				var a := c.q * Vector3.BACK
@@ -585,9 +728,9 @@ func _ring(p: Vector3, what: String, surf: String, hard: float) -> void:
 	_rang = 0.035
 	var a := _ear[_ear_i]
 	_ear_i = (_ear_i + 1) % _ear.size()
-	a.stream = _tinkle(what, _rng.randi() % (4 if what == "brass" else 2))
+	a.stream = _tinkle(what if what != "fat" else "hull", _rng.randi() % (4 if what == "brass" else 2))
 	a.volume_db = -19.0 + float(how[1]) + linear_to_db(clampf(hard / 4.0, 0.12, 1.0))
-	a.pitch_scale = float(how[0]) * _rng.randf_range(0.93, 1.08)
+	a.pitch_scale = float(how[0]) * _rng.randf_range(0.93, 1.08) * (0.52 if what == "fat" else 1.0)
 	a.global_position = p
 	a.play()
 
@@ -660,10 +803,17 @@ static func _shape(kind: String) -> Mesh:
 			b.tri(p0, p1, tip, -nr, -nr, -nr)
 		b.mat(Color(0.20, 0.03, 0.025), 0.8, 0.0, 0.0, 0.0)
 		b.lathe(Vector3(0, 0, 0.0155), Vector3.FORWARD, [Vector2(0.0103, 0.0425), Vector2(0.0092, 0.0385), Vector2(0.0088, 0.004), Vector2(0, 0.004)], 10, 0.0)
+	elif kind == "shell40":
+		b.mat(Color(0.62, 0.60, 0.55), 0.34, 0.88, 0.2, 0.0)
+		b.lathe(Vector3(0, 0, 0.023), Vector3.FORWARD, [Vector2(0.0050, 0.0006), Vector2(0.0074, 0), Vector2(0.0212, 0), Vector2(0.0212, 0.0026), Vector2(0.0196, 0.0034), Vector2(0.0200, 0.0060), Vector2(0.0200, 0.0460), Vector2(0.0186, 0.0460)], 24, 0.0)
+		sooty.call()
+		b.lathe(Vector3(0, 0, 0.023), Vector3.FORWARD, [Vector2(0.0186, 0.0460), Vector2(0.0184, 0.0080), Vector2(0, 0.0080)], 20, 0.0)
+		primer.call(0.0225, 0.0052)
 	else:
-		var long := kind == "rifle"
-		var l := 0.0450 if long else 0.0195
-		var r := 0.0049 if long else 0.0049
+		var long := kind in ["rifle", "p57"]
+		var size: Array = {"rifle": [0.0450, 0.0049], "p45": [0.0228, 0.0060], "p57": [0.0288, 0.0040], "magnum": [0.0405, 0.0067]}.get(kind, [0.0195, 0.0049])
+		var l: float = size[0]
+		var r: float = size[1]
 		var h := l * 0.5
 		shine.call()
 		if long:
@@ -676,6 +826,6 @@ static func _shape(kind: String) -> Mesh:
 			b.lathe(Vector3(0, 0, h), Vector3.FORWARD, [Vector2(0.0021, 0), Vector2(r, 0), Vector2(r, 0.0011), Vector2(r * 0.82, 0.0015), Vector2(r * 0.82, 0.0022), Vector2(r * 0.99, 0.0032), Vector2(r * 0.97, l), Vector2(r * 0.87, l)], 10, 0.0)
 			sooty.call()
 			b.lathe(Vector3(0, 0, h), Vector3.FORWARD, [Vector2(r * 0.87, l), Vector2(r * 0.84, l * 0.2), Vector2(0, l * 0.2)], 8, 0.0)
-		primer.call(h, 0.0021)
+		primer.call(h, minf(r * 0.45, 0.0029))
 	_case_mesh[kind] = b.commit("case_" + kind)
 	return _case_mesh[kind]
