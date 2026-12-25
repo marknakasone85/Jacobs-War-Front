@@ -449,3 +449,13 @@ func _auto() -> Vector3:
 func _auto_press() -> void:
 	if step == 6 and _phase == 2 and _t > 3.0:
 		_b_key()
+
+
+## The last picture: the bridge and the train go down, seen from out over the gorge. (In the helicopter you'd only see your squad's backs.)
+func camera(dt: float) -> bool:
+	if super.camera(dt):
+		return true
+	if step == 6 and _phase == 3 and not done and level.has_method("last_shot"):
+		level.last_shot(game.cam, _t)
+		return true
+	return false

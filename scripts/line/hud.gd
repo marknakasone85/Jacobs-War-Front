@@ -23,6 +23,7 @@ var game: Node
 var draw: Control
 var map: Control                    # small in the corner, big with M
 var keys: Control                   # every button, with H
+var _coins: Array = []             # [text, seconds left]
 var left_end := 96.0               # where the list of what to do ends, on the left
 var font: Font
 var _hurts: Array = []              # [from, time left, how much]
@@ -216,6 +217,10 @@ func _input(e: InputEvent) -> void:
 
 
 func _process(dt: float) -> void:
+	for c in _coins.duplicate():
+		c[1] = float(c[1]) - dt
+		if float(c[1]) <= 0.0:
+			_coins.erase(c)
 	if not get_tree().paused:
 		_hit_t = maxf(0.0, _hit_t - dt)
 		_red = maxf(0.0, _red - dt * 0.55)
@@ -315,6 +320,7 @@ func _paint() -> void:
 		_paint_radio(sz)
 		_txt(Vector2(28, left_end + 30.0), "%s: show the buttons" % ("Pad up" if Keys.pad() else "H"), 15, DIM)
 	_paint_feed(sz)
+	_paint_coins(sz)
 	_paint_banner(sz)
 	_paint_tip(sz)
 	_paint_under_map(sz, me)
@@ -546,7 +552,7 @@ func _paint_subtitles(sz: Vector2) -> void:
 	var wide := 0.0
 	for t in rows:
 		wide = maxf(wide, _wide(str(t).strip_edges(), fs))
-	var y := sz.y - 34.0 - (rows.size() - 1) * 27.0
+	var y := sz.y - (142.0 if game.pixel else 34.0) - (rows.size() - 1) * 27.0          # over the sensor's little screen, if you have one
 	draw.draw_rect(Rect2(sz.x * 0.5 - wide * 0.5 - 14, y - 24, wide + 28, rows.size() * 27.0 + 8), Color(0.02, 0.03, 0.03, 0.5 * a))
 	for i in rows.size():
 		var t := str(rows[i]).strip_edges()
@@ -557,6 +563,23 @@ func _paint_subtitles(sz: Vector2) -> void:
 		else:
 			_txt(Vector2(x, y), t, fs, Color(INK, a))
 		y += 27.0
+
+
+## Coins you've just earned rise beside the crosshair (what they're worth: gear.gd reward).
+func coin(n: int, why := "") -> void:
+	_coins.append(["+%d%s" % [n, "  " + why if why != "" else ""], 1.5])
+	if _coins.size() > 4:
+		_coins.pop_front()
+
+
+func _paint_coins(sz: Vector2) -> void:
+	for i in _coins.size():
+		var c: Array = _coins[i]
+		var a := clampf(float(c[1]) * 1.6, 0.0, 1.0)
+		var p := Vector2(sz.x * 0.5 + 46.0, sz.y * 0.5 - 20.0 - (1.5 - float(c[1])) * 34.0 - (_coins.size() - 1 - i) * 20.0)
+		draw.draw_circle(p + Vector2(0, -6), 6.0, Color(GOLD, a))
+		draw.draw_arc(p + Vector2(0, -6), 6.0, 0, TAU, 20, Color(0.45, 0.30, 0.05, a), 1.5, true)
+		_txt(p + Vector2(12, 0), str(c[0]), 17, Color(GOLD, a))
 
 
 func _paint_gun(sz: Vector2, me: Node) -> void:
@@ -1138,10 +1161,16 @@ func _show_numbers() -> void:
 		ml.add_theme_font_size_override("font_size", 18)
 		ml.add_theme_color_override("font_color", GOLD if m[1] else Color(0.6, 0.6, 0.58))
 		v.add_child(ml)
+	var pay := 0
+	for q in game.mission.coins:
+		pay += int(q[1])
 	var sum := Label.new()
-	sum.text = ("%d new medal%s! " % [game.mission.new_medals, "" if game.mission.new_medals == 1 else "s"] if game.mission.new_medals > 0 else "") + "You have %d to spend in the team room." % Gear.free_()
+	sum.text = "+ %d coins   (%s)\nYou have %d. The team room has parts for your guns." % [pay, ", ".join(game.mission.coins.map(func(q): return "%s %d" % [q[0], q[1]])), Gear.cash()]
+	sum.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sum.custom_minimum_size = Vector2(620, 0)
 	sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sum.add_theme_font_size_override("font_size", 18)
+	sum.add_theme_color_override("font_color", GOLD)
 	v.add_child(sum)
 	_focus_first.call_deferred(_end)
 	var next := int(game.level_info["n"]) + 1
@@ -1150,5 +1179,8 @@ func _show_numbers() -> void:
 			Profile.data["line_level"] = next
 			Profile.save()
 			get_tree().reload_current_scene())
+	_button(v, "Spend your coins in the team room", func() -> void:
+		Engine.set_meta("line_team_room", true)
+		get_tree().change_scene_to_file("res://scenes/line_start.tscn"))
 	_button(v, "Play it again", func() -> void: get_tree().reload_current_scene())
 	_button(v, "Back to the start screen", func() -> void: get_tree().change_scene_to_file("res://scenes/line_start.tscn"))

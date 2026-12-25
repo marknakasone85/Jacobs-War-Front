@@ -32,6 +32,9 @@ func _ready() -> void:
 	add_child(_back)
 	if Version.asked or Settings.has_arg("start-shot") and not Settings.has_arg("ask-version"):
 		_build()
+		if Engine.has_meta("line_team_room"):          # from the end of a level: "spend your coins"
+			Engine.remove_meta("line_team_room")
+			_team_room.call_deferred()
 	else:
 		Version.popup(self, _build)
 	if Settings.has_arg("start-shot"):

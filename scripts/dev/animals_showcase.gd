@@ -50,6 +50,10 @@ const HELPERS := {
 		["stand", {}, 1.5, 50, 6, "body"], ["side", {}, 1.5, 90, 2, "body"], ["face", {}, 1.0, 35, 3, "face"],
 		["walk", {"speed": 1.3}, 1.5, 90, 2, "strip"], ["run", {"speed": 4.5}, 1.5, 90, 2, "strip"], ["ears", {"cross": true}, 1.5, 60, 4, "face"],
 		["spit", {"spit": true}, 0.47, 80, 3, "body"], ["back", {}, 1.5, 215, 12, "body"]]},
+	"quokka": {"l": 0.36, "h": 0.45, "head": Vector3(0, 0.345, -0.05), "r": 0.105, "most": 3500, "gap": 1.35, "cards": [
+		["sit", {}, 1.5, 35, 6, "body"], ["side", {}, 1.5, 90, 3, "body"], ["face", {}, 1.0, 2, 2, "face"], ["carry", {"carry": true}, 1.5, 28, 6, "body"],
+		["offer", {"carry": true, "offer": 1.0}, 2.0, 30, 8, "body"], ["scared", {"scared": true}, 1.5, 50, 10, "body"], ["slow", {"speed": 0.8}, 1.5, 90, 4, "strip"], ["hop", {"speed": 2.5}, 1.5, 90, 4, "strip"],
+		["fast", {"speed": 5.0, "carry": true}, 1.5, 90, 4, "strip"], ["happy", {"happy": 1.0}, [0.12, 0.26, 0.36, 0.48, 0.60, 0.80], 20, 6, "times"], ["one", {"hop": true}, [0.05, 0.12, 0.18, 0.24, 0.30, 0.38], 70, 5, "times"]]},
 	"kangaroo": {"l": 1.6, "h": 1.6, "head": Vector3(0, 1.4, -0.35), "r": 0.22, "cards": [
 		["stand", {}, 3.0, 50, 6, "body"], ["side", {}, 3.0, 90, 2, "body"], ["face", {}, 3.0, 30, 3, "face"],
 		["hop", {"speed": 3.1}, 1.5, 90, 2, "strip"], ["fast", {"speed": 8.0}, 1.5, 90, 2, "strip"], ["pouch", {}, 3.0, 12, 4, "body"],

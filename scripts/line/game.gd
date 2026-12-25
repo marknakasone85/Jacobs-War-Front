@@ -615,6 +615,7 @@ func help_up(u: Node, hurt: Node, dt: float) -> void:
 		calls.on_revived(u, hurt)
 		if u == me:
 			stats["revives"] += 1
+			hud.coin(25, "teammate back up")
 
 
 ## Somebody who can't get anywhere is put back on the nearest walkable ground (when you're not looking, if possible).
@@ -711,6 +712,7 @@ func on_dead(u: Node, how: String) -> void:
 		stats["kills"] += 1
 		if how == "head":
 			stats["heads"] += 1
+		hud.coin(8 if how == "head" else 4, ("head shot" if Settings.blood else "bullseye") if how == "head" else "")
 	calls.on_dead(u, s, how)
 	mission.on_dead(u)
 	hud.on_dead(u, s, how)
@@ -806,6 +808,7 @@ func on_blast(p: Vector3, r: float, who: Node) -> void:
 func on_drum(p: Vector3, who: Node) -> void:
 	if who and who.is_player:
 		stats["drums"] += 1
+		hud.coin(10)
 	calls.on_drum(p)
 
 
@@ -828,7 +831,11 @@ func shake(p: Vector3, r: float) -> void:
 func on_my_weapon() -> void:
 	sight_on = false
 	if view and me:
-		view.show_weapon(str(me.gun()["id"]))
+		var s: Dictionary = me.gun()
+		if view.get_method_argument_count("show_weapon") > 1:
+			view.show_weapon(str(s["id"]), s.get("fit", {}))
+		else:
+			view.show_weapon(str({"p45": "pistol", "p50": "pistol", "wheel": "pistol", "gl40": "rifle"}.get(s["id"], s["id"])))
 	if hud and me:
 		hud.on_weapon()
 
@@ -884,6 +891,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		_want_slot = 0
 	elif e.is_action_pressed("weapon2"):
 		_want_slot = mini(1, me.guns.size() - 1)
+	elif e.is_action_pressed("weapon3") and me.guns.size() > 2 and not orders.on:
+		_want_slot = 2                   # the launcher under the rifle
 	elif e.is_action_pressed("night") and night.have:
 		night.next()
 	elif e.is_action_pressed("line_drone") and pixel:
@@ -1157,6 +1166,7 @@ func _use(dt: float, held: bool) -> void:
 		if best["id"] == "help":
 			best["who"].get_up()
 			stats["revives"] += 1
+			hud.coin(25, "teammate back up")
 			calls.on_revived(me, best["who"])
 		else:
 			mission.on_use(best)

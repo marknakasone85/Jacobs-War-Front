@@ -8,6 +8,7 @@ extends Node
 ##   _used(u), _blast(p, r, who), _animal_key(), _b_key() -> bool, _auto() -> where the test player goes
 ## Nobody loses: if you go down and nobody reaches you, you start again from the last checkpoint.
 
+const Arms := preload("res://scripts/line/arms.gd")
 const Gear := preload("res://scripts/line/gear.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Animals := preload("res://scripts/battle/models_animal.gd")
@@ -39,6 +40,7 @@ var _in_the_way: Array = []            # whoever you had walked past and has to 
 var _hunt := Vector3.INF           # the last one who keeps you from taking a place
 var _tries := 0                   # how often you had to start again in this mission
 var new_medals := 0                # earned with this level just now
+var coins: Array = []              # what this level paid: [text, coins]...
 var auto_runs := false             # the test player runs for it and doesn't stop to shoot
 var animal_name := ""
 var animal_kind := ""
@@ -430,6 +432,7 @@ func _make_us() -> void:
 	var p := _check
 	var m: Node = game.add_fighter(1, game.kit, you, p, 0.0)
 	game.take_over(m)
+	Arms.put_on(m)
 	Gear.put_on(m)
 	var kits := ["sniper", "medic", "engineer", "heavy"]
 	for i in 4:
@@ -1248,7 +1251,9 @@ func _finish() -> void:
 	print("MISSION DONE t=%.0f %s" % [game.clock, str(game.stats)])
 	Sfx.music_sting("victory")
 	new_medals = Gear.award(int(info.get("n", 1)), game.stats, game.difficulty)
+	var first := int(Profile.data.get("line_done", 0)) < int(info.get("n", 1))
 	Profile.data["line_done"] = maxi(int(Profile.data.get("line_done", 0)), int(info.get("n", 1)))
+	coins = Gear.reward(int(info.get("n", 1)), game.stats, game.difficulty, new_medals, first)
 	if Profile.has_method("save"):
 		Profile.save()
 	if goodbye() != "" and (not game.auto or Settings.has_arg("farewell")):          # first: goodbye to whoever helped you

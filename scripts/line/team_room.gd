@@ -1,11 +1,13 @@
 extends Control
 ## The team room between missions: an old boat house at Home Plate. Your fire team at ease, every animal you've made friends with
-## (one more after each level), the wall map in the corner, and on the right what your medals buy (gear.gd).
+## (one more after each level), the wall map in the corner, and on the right what your coins buy: things for the team
+## (gear.gd) and the armoury: pistols and parts for your guns (arms.gd), with the gun turning in front of you.
 ##   setup()   signal closed
 
 signal closed
 
 const Gear := preload("res://scripts/line/gear.gd")
+const Arms := preload("res://scripts/line/arms.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Soldiers := preload("res://scripts/line/soldier_model.gd")
 const Animals := preload("res://scripts/battle/models_animal.gd")
@@ -25,6 +27,11 @@ var _t := 0.0
 var _cam: Camera3D
 var _list: VBoxContainer
 var _head: Label
+var _page := "gear"
+var _gun := "rifle"                # the one on the table in the armoury
+var _tabs: HBoxContainer
+var _show: Node3D                  # the gun that turns in front of you
+var _shown := ""
 
 
 func setup() -> void:
@@ -256,6 +263,8 @@ func _people() -> void:
 
 
 func _process(dt: float) -> void:
+	if is_instance_valid(_show):
+		_show.rotation = Vector3(0.10, _t * 0.55 + 1.2, 0)
 	_t += dt
 	for m in _men:
 		if m[1].has("wave") and _t > 3.5:
@@ -308,6 +317,22 @@ func _shop() -> void:
 	v.add_theme_constant_override("separation", 8)
 	card.add_child(v)
 	_head = _label(v, "", 26, GOLD)
+	_tabs = HBoxContainer.new()
+	_tabs.add_theme_constant_override("separation", 8)
+	v.add_child(_tabs)
+	for q in [["gear", "THE TEAM"], ["arms", "WEAPONS"]]:
+		var tab := Button.new()
+		tab.name = "Tab_" + str(q[0])
+		tab.text = q[1]
+		tab.toggle_mode = true
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.custom_minimum_size = Vector2(0, 44)
+		tab.add_theme_font_size_override("font_size", 20)
+		var id: String = q[0]
+		tab.pressed.connect(func() -> void:
+			_page = id
+			_fill())
+		_tabs.add_child(tab)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -330,7 +355,13 @@ func _shop() -> void:
 func _fill() -> void:
 	for c in _list.get_children():
 		c.queue_free()
-	_head.text = "Medals to spend: %d   ★" % Gear.free_()
+	_head.text = "%d coins" % Gear.cash()
+	for t in _tabs.get_children():
+		(t as Button).set_pressed_no_signal(t.name == "Tab_" + _page)
+	_turn_out()
+	if _page == "arms":
+		_armoury()
+		return
 	for it in Gear.ITEMS:
 		var t: int = Gear.tier(it["id"])
 		var steps: int = (it["cost"] as Array).size()
@@ -345,8 +376,8 @@ func _fill() -> void:
 		var b := Button.new()
 		var p: int = Gear.price(it["id"])
 		b.name = "Buy_" + str(it["id"])
-		b.text = "YOURS" if p < 0 else "%d ★" % p
-		b.disabled = p < 0 or p > Gear.free_()
+		b.text = "YOURS" if p < 0 else "%d" % p
+		b.disabled = p < 0 or p > Gear.cash()
 		b.custom_minimum_size = Vector2(96, 48)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.add_theme_font_size_override("font_size", 20)
@@ -357,7 +388,105 @@ func _fill() -> void:
 					Sfx.play_ui("click")
 				_fill())
 		row.add_child(b)
-	_label(_list, "Every level gives up to four medals: finish it, go down three times at most, shoot well, and play on Hard. The best you've done counts.", 15, Color(0.7, 0.7, 0.68))
+	_label(_list, "Every level pays coins: for finishing it, for what you did, more on Normal and Hard, and 150 for every new medal. Medals: finish it, go down three times at most, shoot well, play on Hard.", 15, Color(0.7, 0.7, 0.68))
+
+
+# ---------------------------------------------------------------- the armoury
+const TABLE := [["rifle", "Rifle"], ["smg", "SMG"], ["shotgun", "Shotgun"], ["mg", "Machine gun"], ["sniper", "Sniper"], ["side", "Pistols"]]
+
+
+func _armoury() -> void:
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	_list.add_child(flow)
+	for q in TABLE:
+		var b := Button.new()
+		b.name = "Gun_" + str(q[0])
+		b.text = q[1]
+		b.toggle_mode = true
+		b.set_pressed_no_signal(q[0] == _gun or q[0] == "side" and Arms.SIDES.has(_gun))
+		b.add_theme_font_size_override("font_size", 17)
+		b.custom_minimum_size = Vector2(0, 40)
+		var id: String = q[0]
+		b.pressed.connect(func() -> void:
+			_gun = Arms.side() if id == "side" else id
+			_fill())
+		flow.add_child(b)
+	if Arms.SIDES.has(_gun):
+		_label(_list, "Everybody goes out with a pistol. Choose yours.", 15, Color(0.7, 0.7, 0.68))
+		for id in Arms.SIDES:
+			var g: Dictionary = G.GUNS[id]
+			var mine: bool = Arms.owns_side(id)
+			var here: String = id
+			_row(str(g["name"]), str(g["how"]) + "  %d shots." % int(g["mag"]), "Side_" + id, "WITH YOU" if Arms.side() == id else ("TAKE IT" if mine else str(Arms.SIDES[id])), Arms.side() == id, mine or int(Arms.SIDES[id]) <= Gear.cash(), func() -> void:
+				_gun = here
+				if Arms.owns_side(here):
+					Arms.set_side(here)
+				else:
+					Arms.buy_side(here), id == _gun)
+	var gun: Dictionary = G.GUNS[_gun]
+	_label(_list, "Parts for: %s" % gun["name"], 20, GOLD)
+	var on: Dictionary = Arms.fitted(_gun)
+	for place in Arms.PLACES:
+		for p in Arms.parts_for(_gun):
+			var it: Dictionary = Arms.PARTS[p]
+			if it["place"] != place:
+				continue
+			var mine: bool = Arms.owns(_gun, p)
+			var fits: bool = on.get(place, "") == p
+			var part: String = p
+			_row(str(it["name"]) + "   (%s)" % str(Arms.PLACE_NAMES[place]).to_lower(), str(it["text"]), "Part_" + p, "ON" if fits else ("PUT ON" if mine else str(it["cost"])), fits, mine or int(it["cost"]) <= Gear.cash(), func() -> void:
+				if Arms.owns(_gun, part):
+					Arms.fit(_gun, part)
+				else:
+					Arms.buy(_gun, part))
+	if Arms.parts_for(_gun).is_empty():
+		_label(_list, "Nothing to change on this one. It's perfect.", 16, INK)
+	_label(_list, "A part is yours for good. Click it to take it off or put it on again. Only one at each place.", 15, Color(0.7, 0.7, 0.68))
+
+
+func _row(title: String, text: String, nm: String, word: String, lit: bool, can: bool, does: Callable, chosen := false) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_list.add_child(row)
+	var w := VBoxContainer.new()
+	w.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(w)
+	_label(w, title, 19, GOLD if lit or chosen else INK)
+	_label(w, text, 15, Color(0.82, 0.82, 0.8))
+	var b := Button.new()
+	b.name = nm
+	b.text = word
+	b.disabled = not can
+	b.custom_minimum_size = Vector2(104, 46)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 18)
+	if lit:
+		b.add_theme_color_override("font_color", GOLD)
+	b.pressed.connect(func() -> void:
+		does.call()
+		if Sfx.has_method("play_ui"):
+			Sfx.play_ui("click")
+		_fill())
+	row.add_child(b)
+
+
+## The gun with everything that's on it, turning slowly in front of the camera.
+func _turn_out() -> void:
+	var want := "" if _page != "arms" else _gun + str(Arms.fitted(_gun))
+	if want == _shown:
+		return
+	_shown = want
+	if is_instance_valid(_show):
+		_show.queue_free()
+	_show = null
+	var guns: GDScript = load("res://scripts/line/view_guns.gd")
+	if want == "" or not guns.get_script_method_list().any(func(m): return m["name"] == "display"):
+		return
+	_show = guns.call("display", _gun, Arms.fitted(_gun))
+	_cam.add_child(_show)
+	_show.position = Vector3(-0.32, 0.02, -1.05)
 
 
 func _unhandled_input(e: InputEvent) -> void:

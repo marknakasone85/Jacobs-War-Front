@@ -9,7 +9,7 @@ const RANGE := 300.0
 const TRACERS := 56
 const POOLS := 48                 # blood on the ground
 const GIB_LIFE := 26.0
-const THUMP := {"rifle": "rifle", "smg": "smg", "mg": "mg", "sniper": "sniper", "shotgun": "hmg", "pistol": "smg"}
+const THUMP := {"rifle": "rifle", "smg": "smg", "mg": "mg", "sniper": "sniper", "shotgun": "hmg", "pistol": "smg", "p45": "smg", "p50": "sniper", "wheel": "sniper", "gl40": "hmg"}
 
 var game: Node
 var _q := PhysicsRayQueryParameters3D.new()
@@ -62,13 +62,23 @@ func fire_from(who: Node, s: Dictionary, spread_deg: float, from: Vector3, dir: 
 	var tip := mz.global_position if mz else from + dir * 0.6
 	if game.fx and not (who == game.me and mz and mz == game.my_muzzle() and game.view.get("fx") != null):       # your own flash, smoke and cases: view_fx.gd
 		game.fx.muzzle_flash(mz if mz else who, 0.5 if str(s["id"]) == "pistol" else 0.8)
-	if str(g["snd"]) != "":
+	var quiet := bool(g.get("quiet", false))
+	var snd := "quiet" if quiet else str(g["snd"])
+	var less := 0.0
+	if snd != "" and not game.bank.has("guns/%s_near" % snd):          # (not recorded yet: the nearest thing we have)
+		less = -13.0 if quiet else 0.0
+		snd = str(g["snd"]) if quiet and game.bank.has("guns/%s_near" % g["snd"]) else "pistol"
+	if snd != "":
 		if who == game.me:
-			game.bank.play_flat("guns/%s_near" % g["snd"])
-			Sfx.play2d(str(THUMP.get(str(s["id"]), "rifle")), -11.0)      # the low thump you feel in your shoulder
+			game.bank.play_flat("guns/%s_near" % snd, less)
+			if not quiet:
+				Sfx.play2d(str(THUMP.get(str(s["id"]), "rifle")), -11.0)      # the low thump you feel in your shoulder
 		else:
-			game.bank.gun(str(g["snd"]), tip)
+			game.bank.gun(snd, tip)
 	game.noise(from, float(g["loud"]), who)
+	if str(g.get("projectile", "")) == "shell40":
+		_lob40(who, _bend(dir, spread_deg), tip, g)
+		return
 	if g.has("projectile"):
 		if who == game.me:
 			game.bank.play_flat("big/rocket_close", -10.0, 1.25)
@@ -180,6 +190,16 @@ func _launch(who: Node, dir: Vector3, tip: Vector3, g: Dictionary) -> void:
 		"dmg": float(g["dmg"]), "blast": float(g["blast"]), "trail": trail, "from": tip})
 
 
+## The 40 mm shell: slower than a bullet, in an arc, and it goes off on whatever it hits.
+func _lob40(who: Node, dir: Vector3, tip: Vector3, g: Dictionary) -> void:
+	var n := _stick(0.022, 0.09, Color(0.55, 0.47, 0.20))
+	add_child(n)
+	n.global_position = tip
+	n.look_at(tip + dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT)
+	_flying.append({"node": n, "vel": dir * float(g.get("speed", 62.0)), "kind": "shell40", "who": who, "team": int(who.team), "t": 7.0, "drop": 9.8,
+		"dmg": float(g["dmg"]), "blast": float(g["blast"]), "trail": null, "from": tip})
+
+
 func throw_grenade(who: Node) -> void:
 	var dir: Vector3 = who.look()
 	var from: Vector3 = who.eye() + dir * 0.5 + Vector3(0, 0.05, 0)
@@ -249,7 +269,7 @@ func _fly(dt: float) -> void:
 		var b := a + v * dt
 		_q.from = a
 		_q.to = b + v.normalized() * 0.06
-		_q.collision_mask = 1 | 64 | 512 | (4 if str(f["kind"]) == "rocket" else 0)
+		_q.collision_mask = 1 | 64 | 512 | (4 if str(f["kind"]) in ["rocket", "shell40"] else 0)
 		var who = f["who"]
 		_q.exclude = [who.get_rid()] as Array[RID] if is_instance_valid(who) else [] as Array[RID]
 		var hit := space.intersect_ray(_q)
@@ -259,7 +279,7 @@ func _fly(dt: float) -> void:
 			if ((body as CollisionObject3D).collision_layer & 64) != 0:
 				game.level.break_glass(body, hit["position"])
 				game.bank.play("break/glass", hit["position"])
-			elif str(f["kind"]) == "rocket":
+			elif str(f["kind"]) in ["rocket", "shell40"]:
 				if body.has_method("take_hit") and int(body.team) == int(f["team"]):
 					pass
 				else:
