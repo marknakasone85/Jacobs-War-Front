@@ -316,6 +316,15 @@ func foes(alive_only := true) -> Array:
 	return fighters.filter(func(o): return o.team == 0 and (o.alive or not alive_only))
 
 
+## Nothing of the world between these two points?
+func clear_line(a: Vector3, b: Vector3) -> bool:
+	_ray.from = a
+	_ray.to = b
+	_ray.collision_mask = 1
+	_ray.exclude = [] as Array[RID]
+	return get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
+
+
 func can_see(a: Node, b: Node) -> bool:
 	_ray.from = a.eye()
 	_ray.collision_mask = 1

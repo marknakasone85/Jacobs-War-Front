@@ -707,6 +707,8 @@ func _aim(dt: float) -> void:
 	if sees and target and target.alive:
 		_on_target += dt
 		at = target.chest() + Vector3(target.velocity.x, 0, target.velocity.z) * 0.06
+		if target.kit_id in ["e_car", "e_truck"] and not game.clear_line(eye, at):          # sandbags in between: over them, at the turret
+			at = target.eye() if target.has_method("eye") else target.global_position + Vector3(0, 2.6, 0)
 	elif awake and known != Vector3.INF and game.clock - seen_t < 7.0 and me.team == 0:
 		at = known + Vector3(0, 1.2, 0)
 	elif me.team == 1 and known != Vector3.INF and game.clock - seen_t < 3.0:
