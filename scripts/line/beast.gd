@@ -126,6 +126,7 @@ var _team_hits := 0.0             # for the test's line: what everybody did
 var damage := {"me": 0.0, "team": 0.0, "bang": 0.0, "trick": 0.0}
 var seen_acts := {}
 var felled := {}
+var shove_r := 30.0               # nobody further away than this can be touched by it
 
 
 func setup(g: Node, r: Dictionary) -> void:
@@ -248,6 +249,63 @@ func weak_point() -> Vector3:
 			if p.distance_to(me) < bd:
 				bd = p.distance_to(me)
 				best = p
+	return best
+
+
+## The nearest place where somebody can stand and walk away from (what a hunt has put up later isn't on the walking map: beast_crane.gd
+## found that out).
+func room_by(p: Vector3) -> Vector3:
+	var home: Vector3 = game.level.near(game.mission.checkpoint())
+	for r: float in [0.0, 1.0, 2.0, 3.0, 4.5, 6.0, 8.0, 11.0, 15.0]:
+		for k in (1 if r == 0.0 else 10):
+			var a := TAU * k / 10.0
+			var g: Vector3 = game.mission._by(p + Vector3(cos(a), 0, sin(a)) * r)
+			if not in_the_way(g, 0.36) and not (game.level.path(g, home) as PackedVector3Array).is_empty():
+				return g
+	return home
+
+
+func in_the_way(p: Vector3, wide: float) -> bool:
+	var c := CapsuleShape3D.new()
+	c.radius = wide
+	c.height = 1.5
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = c
+	q.collision_mask = 1 | 256
+	q.transform = Transform3D(Basis(), p + Vector3(0, 1.08, 0))
+	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+var _jam := {}
+var _jam_t := 0.0
+
+## For whatever throws people about: whoever is really inside something for a second is put beside it. (Ask every step.)
+func free_people(dt: float) -> void:
+	_jam_t -= dt
+	if _jam_t > 0.0:
+		return
+	_jam_t = 0.4
+	for u in game.people() + game.squad():
+		if not u.active() or u.riding != null or not in_the_way(u.global_position, 0.20):
+			_jam.erase(u.uid)
+			continue
+		_jam[u.uid] = int(_jam.get(u.uid, 0)) + 1
+		if int(_jam[u.uid]) >= 3:
+			_jam.erase(u.uid)
+			u.global_position = room_by(u.global_position) + Vector3(0, 0.1, 0)
+			u.velocity = Vector3.ZERO
+
+
+## The person nearest to `p` (alone: always you).
+func somebody(p := Vector3.INF) -> Node:
+	var best: Node = game.me
+	var bd := 1e9
+	var from := p if p != Vector3.INF else global_position
+	for u in game.people():
+		var d: float = u.global_position.distance_to(from) + (0.0 if u.active() else 60.0)
+		if d < bd:
+			bd = d
+			best = u
 	return best
 
 
@@ -521,7 +579,8 @@ func _physics_process(dt: float) -> void:
 				stun_t -= dt
 				if bool(row.get("faces", false)):          # the trick worked, so what you want to shoot is on your side
 					var me: Vector3 = game.me.global_position - global_position
-					_turn_to(atan2(-me.x, -me.z), dt, 1.5)
+					if Vector2(me.x, me.z).length() > 5.0:          # (you're under it: it doesn't turn its head onto you)
+						_turn_to(atan2(-me.x, -me.z), dt, 1.5)
 				if stun_t <= 0.0:
 					ask("stun", 0.0, 0.9)
 					ask("lid", 0.1)
@@ -1194,7 +1253,7 @@ func _shove(dt: float) -> void:
 		if u == self or not u.alive or u.riding != null or not (u is CharacterBody3D):
 			continue
 		var p: Vector3 = u.global_position
-		if p.distance_squared_to(global_position) > 900.0:
+		if p.distance_squared_to(global_position) > shove_r * shove_r:
 			continue
 		var a := p + Vector3(0, 0.35, 0)
 		var b := p + Vector3(0, TALL if u.active() else 0.5, 0)
@@ -1222,9 +1281,9 @@ func _shove(dt: float) -> void:
 		var into: KinematicCollision3D = u.move_and_collide(out.limit_length(maxf(0.12, 9.0 * dt)))
 		if into:                           # the edge of a stone, a slope, a wall: along it
 			u.move_and_collide(into.get_remainder().slide(into.get_normal()))
-		if hard_hit > 3.0 and u.team == 1 and mood in ["fight", "own"] and game.clock > float(_kicked.get(u.uid, -9.0)):      # a leg on the move: that hurts a bit
+		if hard_hit > 3.0 and float(row.get("kick", 45.0)) > 0.0 and u.team == 1 and mood in ["fight", "own"] and game.clock > float(_kicked.get(u.uid, -9.0)):      # a leg on the move: that hurts a bit
 			_kicked[u.uid] = game.clock + 1.6
-			hurt(u, 45.0, global_position, 0.0, "kick")
+			hurt(u, float(row.get("kick", 45.0)), global_position, 0.0, "kick")
 			u.velocity += out.normalized() * 6.0 + Vector3(0, 2.0, 0)
 
 

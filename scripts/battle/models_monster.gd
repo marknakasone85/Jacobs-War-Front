@@ -38,7 +38,7 @@ extends RefCounted
 
 const K := preload("res://scripts/battle/models_mats.gd")
 
-const IDS := ["ape", "lizard", "worm", "moth", "golem", "crane", "dragon"]          # (crane, dragon: only in Hold the Line's hunts)
+const IDS := ["ape", "lizard", "worm", "moth", "golem", "crane", "dragon", "snake"]          # (crane, dragon, snake: only in Hold the Line's hunts)
 const HIT_ACTS := {"ape": ["swat", "pound"], "lizard": ["tail", "stomp"], "worm": ["slam", "burst"], "moth": ["gust"],
 	"golem": ["slam", "quake"]}
 const RELEASE_ACTS := {"ape": ["throw"], "worm": ["spit"], "golem": ["throw"]}
@@ -366,6 +366,46 @@ const STYLES := {
 	}
 	EMISSION = lin(COLOR.rgb) * cm.a * 4.0;
 """,
+	# snake skin, scale by scale (cm.g: the pattern: blotches down the back, ochre eyes along the sides, a pale belly). At rest it lies along z.
+	"snake": """
+	float fine = 1.0 - smoothstep(0.03, 0.11, px);
+	vec2 c2 = rp.xy - vec2(0.0, 2.3);
+	float ang = atan(c2.x, c2.y);
+	float side = abs(ang) / 3.14159;
+	float wob = vnoise(rp * 0.8) - 0.5;
+	float grain = vnoise(rp * 7.0);
+	float per = 6.6;
+	vec2 b1 = vec2((ang - 0.40) * 2.3, (fract(rp.z / per) - 0.5) * per * 0.62);
+	vec2 b2 = vec2((ang + 0.40) * 2.3, (fract(rp.z / per + 0.5) - 0.5) * per * 0.62);
+	float d1 = min(length(b1), length(b2)) + wob * 0.55;
+	float blot = 1.0 - smoothstep(1.12, 1.28, d1);
+	float blotrim = smoothstep(1.12, 1.28, d1) * (1.0 - smoothstep(1.45, 1.75, d1));
+	vec2 b3 = vec2((abs(ang) - 1.72) * 2.3, (fract(rp.z / 3.3 + 0.25) - 0.5) * 3.3 * 0.8);
+	float d3 = length(b3) + wob * 0.35;
+	float eye = 1.0 - smoothstep(0.34, 0.46, d3);
+	float eyering = (1.0 - smoothstep(0.78, 0.92, d3)) * (1.0 - eye);
+	float belly = smoothstep(0.66, 0.79, side + wob * 0.10);
+	float check = step(0.52, fract(rp.z * 0.42 + floor(ang * 2.2) * 0.5)) * smoothstep(0.35, 0.6, vnoise(rp * 0.6 + 7.0));
+	vec3 pc = base * (0.82 + 0.36 * vnoise(rp * 0.5 + 3.0));
+	pc = mix(pc, pc * 1.35, blotrim);
+	pc = mix(pc, lin(vec3(0.075, 0.068, 0.040)), blot);
+	pc = mix(pc, lin(vec3(0.07, 0.06, 0.035)), eye * (1.0 - blot));
+	pc = mix(pc, lin(vec3(0.70, 0.52, 0.17)), eyering * (1.0 - blot));
+	pc = mix(pc, mix(lin(vec3(0.80, 0.74, 0.50)), lin(vec3(0.16, 0.14, 0.09)), check * 0.8), belly);
+	base = mix(base, pc, cm.g);
+	vec2 sc = vec2(ang * 2.3, rp.z) * mix(4.4, 2.6, belly);
+	vec2 lat = vec2(sc.x + sc.y, sc.x - sc.y) * 0.7071;
+	vec2 cell2 = abs(fract(lat) - 0.5);
+	float sedge = 0.5 - max(cell2.x, cell2.y);
+	float dome = smoothstep(0.0, 0.40, sedge);
+	float stint = hash13(vec3(floor(lat), 1.0));
+	base *= mix(1.0, (0.50 + 0.52 * dome) * (0.86 + 0.28 * stint) * (0.9 + 0.2 * grain), fine);
+	h = mix(vnoise(rp * 1.5) * 0.3, dome * 0.8 + grain * 0.12, fine);
+	bk = mix(0.02, 0.034, fine);
+	rough = mix(0.46, 0.30 + 0.35 * (1.0 - dome) + 0.10 * grain, fine);
+	SPECULAR = 0.55;
+	EMISSION = lin(COLOR.rgb) * cm.a * 4.0;
+""",
 	# granite blocks: speckles, cracks, snow (m1) and moss (m2)
 	"rock": """
 	float fine = 1.0 - smoothstep(0.04, 0.25, px);
@@ -555,7 +595,7 @@ const STYLES := {
 """,
 }
 ## Glow energy and mouth-heat colour per monster.
-const ENERGY := {"ape": 3.8, "lizard": 3.6, "worm": 3.6, "moth": 3.4, "golem": 4.0, "crane": 3.0, "dragon": 3.4}
+const ENERGY := {"snake": 1.7, "ape": 3.8, "lizard": 3.6, "worm": 3.6, "moth": 3.4, "golem": 4.0, "crane": 3.0, "dragon": 3.4}
 const HEAT_COL := {"golem": Color(0.35, 0.75, 1.0)}
 
 

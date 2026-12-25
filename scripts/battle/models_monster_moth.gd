@@ -15,6 +15,7 @@ extends RefCounted
 ## _ground(): standing, tripod walk; wings slowly open and close. _air(): big slow beats, legs tucked; the two are
 ## mixed by the model's air weight. _action(): gust (wings up, then one huge downstroke at "wind", a second beat),
 ## dust (wings spread wide and shuddering until the end), dive (wings swept back), roar (wings spread, head up).
+## st "daze" 0..1 (the hunt): out of the wires, flat on its belly, trembling.
 ## _dead(): wings go limp and flutter while it falls, crash, lies with the wings spread on the ground.
 
 const M := preload("res://scripts/battle/models_monster.gd")
@@ -616,6 +617,23 @@ static func _dead(a: Dictionary, c: Dictionary, P0: Dictionary, ev: Array) -> Di
 	return P
 
 
+## Knocked out of the air (Hold the Line's hunt, st "daze" 0..1): flat on its belly, the wings spread and trembling, its bright head up.
+static func _dazed(c: Dictionary, P0: Dictionary) -> Dictionary:
+	var ck: float = c["clock"]
+	var q := 0.5 + 0.5 * sin(ck * 1.7)
+	var D := {"body": Vector3(0.0, 2.7, BODY0.z), "bodyr": Vector3(0.06, 0.05 * sin(ck * 1.1), 0.03 * sin(ck * 1.4)), "abd": Vector3(0.06, 0, 0), "head": Vector3(0.12 + 0.10 * sin(ck * 2.3), 0.22 * sin(ck * 1.3), 0.0), "antx": 0.25,
+		"fa": -0.06 + 0.05 * q + 0.03 * sin(ck * 21.0), "fm": -0.02 + 0.03 * sin(ck * 19.0), "ft": -0.02 + 0.04 * sin(ck * 23.0), "fs": 0.12, "ftw": 0.0,
+		"ha": -0.10 + 0.04 * sin(ck * 17.0), "hm": -0.01, "hs": 0.12, "htw": 0.0, "flare": 0.8}
+	for sd: Array in SIDES:
+		var n: String = sd[0]
+		var sx: float = sd[1]
+		for lg: Array in LEGS:
+			var ln: String = lg[0]
+			D["t" + ln + n] = Vector3(sx * 7.8, 0.9, BODY0.z + float(lg[1]) + float(lg[2]) * 1.3)
+			D["p" + ln + n] = Vector3(sx * 0.5, 1.0, float(lg[3]) * 0.6)
+	return M.over(P0, D)
+
+
 static func pose(a: Dictionary, c: Dictionary, dt: float, ev: Array) -> void:
 	var aw: float = a["air_w"]
 	var Pg := _ground(a, c, dt, ev)
@@ -636,6 +654,9 @@ static func pose(a: Dictionary, c: Dictionary, dt: float, ev: Array) -> void:
 	else:
 		a["fell"] = false
 		a["dead_seen"] = false
+		var daze := float((c["st"] as Dictionary).get("daze", 0.0))
+		if daze > 0.0:
+			P = M.mix(P, _dazed(c, P), daze)
 	a["flare"] = float(P.get("flare", 0.0))
 	a["heat"] = 0.0
 	_bones(a, c, P)

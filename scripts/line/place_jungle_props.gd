@@ -25,6 +25,7 @@ const DOZER := Color(0.93, 0.66, 0.08, 6 / 255.0)
 const HANG := 2.3
 const RAIL := 1.0
 
+var _named := false                # the trees that the plan names, one by one
 var plants := {}                           # kind -> Array[Transform3D]
 var keep_soft: Array = []                  # [x, y, r]: no ferns here
 var leaf_at: Array = []                    # where the twigs with leaves hang
@@ -585,7 +586,18 @@ func _trap_signs() -> void:
 
 
 # ================================================================ trees
+## plan "cut": [[x, y, r], ...]: the same forest, but nothing stands there any more (a hunt's monster was there). The walking map still
+## goes round the trees that were: that does no harm. The kapoks beside the paths stay.
+func _is_cut(x: float, y: float) -> bool:
+	for e: Array in plan.get("cut", []):
+		if Vector2(x - float(e[0]), y - float(e[1])).length() < float(e[2]):
+			return true
+	return false
+
+
 func _put(kind: String, x: float, y: float, s: float, turn: float, sink: float = 0.0, h: float = -99.0) -> void:
+	if not _named and _is_cut(x, y):
+		return
 	if not plants.has(kind):
 		plants[kind] = []
 	plants[kind].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(s, s, s)), W(x, y, (g.nature(x, y) if h < -90.0 else h) - sink)))
@@ -649,6 +661,7 @@ func _trees() -> void:
 	var want: Dictionary = plan["wood"]
 	var W_ := float(plan["size"][0])
 	var H_ := float(plan["size"][1])
+	_named = true
 	for e: Array in plan.get("kapoks", []):                         # the ones beside the paths
 		if not clear_of(e[0], e[1], 0.8):
 			push_warning("no room for the kapok at %s" % str(e))
@@ -659,6 +672,7 @@ func _trees() -> void:
 			_tree_at(e[0], e[1], e[2], rng.randf_range(0.85, 1.05))
 		else:
 			push_warning("no room for the %s at %s" % [e[0], str(e.slice(1))])
+	_named = false
 	var n := 0
 	for q in 4200:
 		if n >= int(want["kapoks"]):
@@ -710,6 +724,8 @@ func _trees() -> void:
 
 func _tree_at(kind: String, x: float, y: float, s: float) -> void:
 	_put(kind, x, y, s, rng.randf() * TAU)
+	if not _named and _is_cut(x, y):
+		return
 	var r: float = float(Plants.TRUNK[kind]) * s
 	var h: float = g.nature(x, y)
 	solid(x - r, y - r, h - 0.4, x + r, y + r, h + (1.6 if kind == "low_palm" else 7.0), "wood")
@@ -720,6 +736,8 @@ func _tree_at(kind: String, x: float, y: float, s: float) -> void:
 func _kapok(v: int, x: float, y: float, s: float, turn: float) -> void:
 	_put("kapok%d" % v, x, y, s, turn)
 	_space(x, y, 7.8)
+	if not _named and _is_cut(x, y):
+		return
 	var d: Dictionary = Plants.KAPOKS[v]
 	var r := float(d["r"]) * s
 	var o := W(x, y, g.nature(x, y))

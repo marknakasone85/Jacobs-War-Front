@@ -722,7 +722,7 @@ func _spot(v: Variant) -> Variant:
 
 # ================================================================ finding the way
 ## Parts of a plan that don't change its shape: new words or pictures need no new walking map.
-const WORDS := ["about", "spoken", "views", "map", "missions"]
+const WORDS := ["about", "spoken", "views", "map", "missions", "cut"]          # (cut: trees a hunt took away; the walking map still goes round them)
 
 func _nav_key() -> String:
 	var p := plan.duplicate()

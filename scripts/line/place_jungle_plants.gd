@@ -739,7 +739,15 @@ func _one(by: Dictionary, x: float, y: float, r: RandomNumberGenerator, keep: Di
 	var g: float = ground.green(x, y)
 	var kind := ""
 	var patch: float = ground.noise.get_noise_2d(x * 1.7 + 200.0, y * 1.7)
-	if c.a > 0.42 and c.r < 0.42 and c.g < 0.5 and c.b < 0.25:       # open ground: grass, herbs, flowers
+	var cut := false                                                 # flattened: only what's low
+	for e: Array in ground.plan.get("cut", []):
+		cut = cut or Vector2(x - float(e[0]), y - float(e[1])).length() < float(e[2]) + 1.0
+	if cut:
+		if pick > 0.24:
+			return
+		kind = "grass" if pick < 0.17 else "flowers"
+		s = 0.22 + 0.20 * s
+	elif c.a > 0.42 and c.r < 0.42 and c.g < 0.5 and c.b < 0.25:     # open ground: grass, herbs, flowers
 		kind = "grass" if pick < 0.60 + patch * 0.4 else ("flowers" if pick < 0.88 else ("herb" if pick < 0.95 else ("fern" if pick < 0.985 else "heliconia")))
 		if kind == "fern" or kind == "heliconia":                   # nothing tall in the middle of a clearing
 			for e: Array in ground.plan["clear"]:

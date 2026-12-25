@@ -450,6 +450,8 @@ func map_shapes() -> Array:
 	out.append({"kind": "poly", "pts": box.call(74, 92, 44, 70), "color": MAP_OPEN.darkened(0.12)})
 	for e: Array in plan["clear"]:
 		out.append({"kind": "circle", "at": [e[1], e[2]], "r": e[3], "color": MAP_OPEN})
+	for e: Array in plan.get("cut", []):
+		out.append({"kind": "circle", "at": [e[0], e[1]], "r": e[2], "color": MAP_OPEN})
 	out.append(line.call(g.creek, 2.8, MAP_RIVER))
 	out.append(line.call(g.river, 19.4, MAP_RIVER))
 	for t: Dictionary in g.trails:

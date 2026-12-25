@@ -831,3 +831,173 @@ func _dragon() -> void:
 		await pic(q[0])
 	await film(6.0)
 	await pic("z_end")
+
+
+
+# ---------------------------------------------------------------- 5 Riverlong
+func _snake() -> void:
+	await film(2.6)
+	await pic("a_village")
+	m._film_all = 9.0
+	m.skip_film()
+	me_at(54.0, 79.0, m.at(58, 90))
+	man(0, 56.5, 84.0, m.at(58, 90))
+	await film(1.0)
+	face(m.at(57.0, 89.5))
+	await film(0.3)
+	await pic("b_trunk")
+	m._meet_him()
+	for q in [["c_nice", 2.4], ["d_tongue1", 2.3], ["e_tongue2", 0.75], ["f_up", 1.6], ["g_name", 1.9]]:
+		await film(q[1])
+		await pic(q[0])
+	m._film_all = 9.0
+	m.skip_film()
+	await film(0.4)
+	still()
+	b.put(b.ways.near(m.at(58, 97)), 0.0)
+	me_at(57.0, 81.4, b.eye())
+	man(0, 62.0, 83.0, b.eye())
+	await film(1.2)
+	b.yaw = atan2(-(g.me.global_position - b.global_position).x, -(g.me.global_position - b.global_position).z)
+	b.target = g.me
+	b.begin("strike")
+	await film(1.7)
+	face(b.eye())
+	await pic("h_lane")
+	me_at(63.0, 83.0, b.eye())
+	await film(1.4)
+	face(b._hit_at("Head"))
+	await film(0.2)
+	await pic("i_stuck")
+	me_at(62.0, 86.0, b.weak_point())
+	await film(0.6)
+	face(b.weak_point())
+	await film(0.3)
+	await pic("j_throat")
+	still()
+	b.stuck_in = {}
+	b.stun_t = 0.0
+	b._lunge = {}
+	b.put(b.ways.near(m.at(82, 137)), 0.0)
+	me_at(82.0, 128.5, b.eye())
+	b.mood = "fight"
+	b.target = g.me
+	b._coil_round()
+	await film(1.6)
+	face(b._hit_at("Head"))
+	await film(0.3)
+	await pic("k_ring")
+	still()
+	b._coil = {}
+	b.wet = true
+	b.phase = 3
+	b.lay([m.at(125, 70), m.at(126, 78), m.at(126.5, 86), m.at(127, 95), m.at(127, 106), m.at(127, 117)])
+	me_at(108.5, 73.0, b.eye())
+	man(0, 110.5, 70.5, b.eye())
+	b.mood = "own"
+	b._lift_to = 5.4
+	b.yaw = atan2(-(g.me.global_position - b.global_position).x, -(g.me.global_position - b.global_position).z)
+	await film(1.4)
+	b._lift_to = 5.4
+	face(b.eye())
+	await film(0.4)
+	await pic("l_river")
+	b.mood = "own"
+	m._begin(5)
+	for q in [["r_flash1", 2.4], ["r_flash2", 2.6], ["r_slap", 0.75], ["r_stars", 0.5], ["r_log1", 2.6], ["r_log2", 2.6]]:
+		await film(q[1])
+		await pic(q[0])
+	await film(5.0)
+	await pic("s_end")
+
+
+# ---------------------------------------------------------------- 6 Duskwing
+func _moth() -> void:
+	await film(2.8)
+	await pic("a_ice")
+	m._film_all = 9.0
+	m.skip_film()
+	var l: Node3D = m.lamps[0]
+	var lp: Vector2 = g.plan_of(l.global_position)
+	me_at(lp.x - 7.0, lp.y + 5.0, l.global_position + Vector3(0, 4, 0))
+	await film(0.8)
+	face(l.global_position + Vector3(0, 3.6, 0))
+	await film(0.3)
+	await pic("b_lamp_off")
+	l.switch_on()
+	await film(0.9)
+	face(l.global_position + Vector3(0, 3.6, 0))
+	await film(0.2)
+	await pic("c_lamp_on")
+	m._meet_it(l)
+	for q in [["d_sky1", 1.8], ["d_sky2", 1.3], ["e_comes1", 1.2], ["e_comes2", 0.9], ["e_comes3", 0.7], ["f_name1", 1.8], ["f_name2", 1.7]]:
+		await film(q[1])
+		await pic(q[0])
+	m._film_all = 9.0
+	m.skip_film()
+	await film(0.5)
+	still()
+	b.mood = "fight"
+	b.target = g.me
+	b.up = true
+	b.air_goal = Vector3.INF
+	b._swoop = {}
+	me_at(128, 199, m.at(128, 222))
+	man(0, 132, 197, m.at(128, 222))
+	b.global_position = m.at(128, 224) + Vector3(0, 11, 0)
+	b.air_vel = Vector3.ZERO
+	b.yaw = atan2(-(g.me.global_position - b.global_position).x, -(g.me.global_position - b.global_position).z)
+	b.begin("dive")
+	await film(1.3)
+	face(b.eye())
+	await pic("g_lane")
+	await film(1.05)
+	face(b.eye())
+	await film(0.05)
+	await pic("h_dive")
+	await film(1.6)
+	still()
+	b._swoop = {}
+	b._stop_act()
+	b.up = true
+	b.global_position = m.at(128, 209) + Vector3(0, 10.5, 0)
+	b.air_vel = Vector3.ZERO
+	b.target = g.me
+	b.begin("dust")
+	await film(2.4)
+	face(b.eye())
+	await film(0.2)
+	await pic("i_dust")
+	b._stop_act()
+	m.dusts.clear()
+	m.dangers.clear()
+	var l2: Node3D = m.lamps[1]
+	var q2: Vector2 = g.plan_of(l2.global_position)
+	l2.state = "on"
+	b.global_position = l2.global_position + Vector3(-10, 6, 8)
+	b.lure = l2
+	b.mood = "fight"
+	b.wary_t = 0.0
+	b.calm_t = 0.0
+	me_at(q2.x - 10.0, q2.y - 9.0, l2.global_position + Vector3(0, 4, 0))
+	b._in_the_wires()
+	await film(0.35)
+	face(l2.global_position + Vector3(0, 4.5, 0))
+	await film(0.1)
+	await pic("j_zap")
+	await film(1.7)
+	face(b.weak_point())
+	await film(0.3)
+	await pic("k_down")
+	me_at(g.plan_of(b.global_position + b.look() * 8.0).x, g.plan_of(b.global_position + b.look() * 8.0).y, b.weak_point())
+	await film(0.8)
+	face(b.weak_point())
+	await film(0.2)
+	await pic("l_head")
+	b.mood = "own"
+	m._begin(5)
+	for q in [["r_sad", 2.4], ["r_flare1", 2.7], ["r_flare2", 1.4], ["r_flare3", 1.2], ["r_moon1", 2.6], ["r_moon2", 2.4]]:
+		await film(q[1])
+		await pic(q[0])
+	await film(5.0)
+	await pic("s_end")

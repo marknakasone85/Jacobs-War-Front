@@ -18,7 +18,8 @@ var _y := PackedFloat32Array()
 
 
 ## `only`: what else a square has to be (a worm wants sand): called with its middle on the ground, false = shut.
-func make(game: Node, wide: float, only := Callable()) -> void:
+## `over`: how high its middle is over the ground (-1: over whatever it can step over); `houses` = false: a house on stilts is no wall.
+func make(game: Node, wide: float, only := Callable(), over := -1.0, houses := true) -> void:
 	level = game.level
 	var s: Array = game.level_plan.get("size", [260, 232])
 	_half = Vector2(float(s[0]), float(s[1])) * 0.5
@@ -29,7 +30,7 @@ func make(game: Node, wide: float, only := Callable()) -> void:
 	_grid.update()
 	var boxes: Array = []
 	for p in level.places:
-		if str(p["kind"]) == "building":
+		if houses and str(p["kind"]) == "building":
 			var b: AABB = p["box"]
 			boxes.append(Rect2(b.position.x, b.position.z, b.size.x, b.size.z).grow(wide))
 	var ball := SphereShape3D.new()
@@ -52,7 +53,7 @@ func make(game: Node, wide: float, only := Callable()) -> void:
 						shut = true
 						break
 			if not shut:
-				q.transform = Transform3D(Basis(), Vector3(p.x, y + STEP + wide, p.z))
+				q.transform = Transform3D(Basis(), Vector3(p.x, y + (STEP + wide if over < 0.0 else over), p.z))
 				shut = not space.intersect_shape(q, 1).is_empty()
 			if not shut and only.is_valid():
 				shut = not bool(only.call(Vector3(p.x, y, p.z)))

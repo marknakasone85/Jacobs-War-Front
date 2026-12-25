@@ -199,6 +199,8 @@ func _ready() -> void:
 	if (str(Net.battle_cfg.get("fight", "story")) if wire else Settings.arg("line-mode", str(Profile.data.get("line_mode", "story")))) in ["force", "flags"]:          # a quick battle on this map
 		level_info["mission"] = "res://scripts/line/mission_quick.gd"
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(level_info["plan"]))
+	if hunt > 0:
+		plan.merge(Beasts.row(hunt).get("plan", {}), true)          # what a hunt wants different on its map ("cut": trees that went down)
 	level_plan = plan
 	var path := STUB if Settings.has_arg("stub") else str(level_info["place"])
 	level = (load(path) as GDScript).new()

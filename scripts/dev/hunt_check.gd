@@ -240,7 +240,12 @@ func _lizard() -> void:
 ## Out in the open, on the ground.
 func _here() -> void:
 	b._stop_act()
-	if m.row["id"] == "worm":
+	if m.row["id"] == "moth":
+		m.dangers.clear()
+		b._swoop = {}
+		b.plan_ = ""
+		b.come_down()
+	elif m.row["id"] == "worm":
 		m.dangers.clear()
 		b._switch(true)
 		b.rise = 1.0
@@ -379,7 +384,7 @@ func _phases() -> void:
 			await wait(0.5)
 			t += 0.5
 			g.me.hp = g.me.max_hp
-		var there: Array = {"ape": [[156, 108], [108, 33]], "golem": [[137, 47], [137, 47]], "worm": [[216, 104], [168, 52]], "lizard": [[0, 0], [0, 0]], "crane": [[112, 116], [122, 38]]}[m.row["id"]][n]
+		var there: Array = {"ape": [[156, 108], [108, 33]], "golem": [[137, 47], [137, 47]], "worm": [[216, 104], [168, 52]], "snake": [[82, 146], [118, 70]], "moth": [[105, 168], [36, 96]], "lizard": [[0, 0], [0, 0]], "crane": [[112, 116], [122, 38]]}[m.row["id"]][n]
 		ok("it went where it should", b.ways.near(m.at(there[0], there[1])).distance_to(b.global_position) < 26.0, "%s" % str(g.plan_of(b.global_position).snappedf(1.0)))
 		ok("and it's ready for you", b.mood == "fight", "%s after %.0f s at %s" % [b.mood, t, str(g.plan_of(b.global_position))])
 		var c: Vector3 = m.checkpoint()
@@ -720,6 +725,270 @@ func _worm() -> void:
 		t += 0.25
 		g.me.hp = g.me.max_hp
 	ok("and it goes under again", b.under, "after %.0f s" % t)
+	await _phases()
+	await _the_end()
+
+
+func _snake() -> void:
+	ok("he's a trunk", b.mood == "sleep" and b.sunk > 0.8 and float(b._pose.get("lid", 0.0)) > 0.9)
+	await _walk_in([[52, 74], [57.0, 86.0]])
+	ok("he has got up", b.sunk == 0.0 and not b.downed)
+	ok("45 metres of him", b._track.size() > 80, "%d points" % b._track.size())
+	for n in m.TREES:
+		var l := ""
+		for q in m.TREES[n]:
+			var p: Vector3 = m.level.near(m.at(q[0], q[1]) + Vector3(2.6, 0, 0))
+			var way: PackedVector3Array = m.level.path(m.level.near(m.at(m.CHECKS[n - 1][0], m.CHECKS[n - 1][1])), p)
+			if way.is_empty() or way[-1].distance_to(p) > 1.5 or p.distance_to(m.at(q[0], q[1])) > 6.5:
+				l += "%s; " % str(q)
+		ok("you can get to all the trees of phase %d" % n, l == "", l)
+	await _solid([[55, 92], [46, 94]], [[58, 97], [66, 87], [81, 132], [85, 122], [83, 149], [100, 70], [106, 66]])
+	# a tree behind you
+	b._stop_act()
+	m.dangers.clear()
+	var tree: Dictionary = b.trees[1]
+	b.put(b.ways.near(m.at(57.0, 86.0)), PI)
+	b.target = g.me
+	b.mood = "own"
+	stand((tree["pos"] as Vector3) + Vector3(0, 0, 2.6), b.global_position)
+	g.me.hp = 1e6
+	await wait(0.6)
+	b.yaw = atan2(-(g.me.global_position - b.global_position).x, -(g.me.global_position - b.global_position).z)
+	b.mood = "fight"
+	b.calm_t = 0.0
+	b.shy_t = 0.0
+	b._wait = 0.0
+	b._acts = 0
+	b._cds["sweep"] = 99.0
+	b._cds["coil"] = 99.0
+	var left := int(tree["left"])
+	var t := 0.0
+	while b.mood != "stun" and t < 9.0:
+		await wait(0.05)
+		t += 0.05
+		b.target = g.me
+		if b.action == "strike" and b.act_t > b.act_wind * 0.8 and b._lunge.is_empty():          # at the last moment: aside
+			stand((tree["pos"] as Vector3) + Vector3(5.5, 0, 3.0), b.global_position)
+			b.target = null
+	ok("stand in front of a tree, jump aside: his teeth are stuck", b.mood == "stun" and int(tree["left"]) == left - 1, "after %.1f s, %s, bites left %d" % [t, b.mood, int(tree["left"])])
+	await wait(0.8)
+	var hp0: float = b.hp
+	await fire(1.0, func() -> Vector3: return b.weak_point())
+	ok("then his throat counts", hp0 - b.hp > 150.0, "%.0f less in a second" % (hp0 - b.hp))
+	t = 0.0
+	while b.mood == "stun" and t < 12.0:
+		await wait(0.25)
+		t += 0.25
+	ok("he pulls them out again", b.mood == "fight", "after %.0f s" % t)
+	# the ring
+	b._stop_act()
+	b.put(b.ways.near(m.at(55.0, 95.0)), 0.0)
+	stand(m.at(57.0, 87.0), b.global_position)
+	b.target = g.me
+	b._coil_round()
+	await wait(1.2)
+	var c: Vector3 = b._coil.get("c", Vector3.ZERO)
+	face(c + Vector3(0, 1.5, -40.0))
+	press("forward", true)
+	press("sprint", true)
+	await wait(3.4)
+	press("forward", false)
+	press("sprint", false)
+	ok("you can climb out of the ring", Vector2(g.me.global_position.x - c.x, g.me.global_position.z - c.z).length() > 7.0, "%.1f m out" % Vector2(g.me.global_position.x - c.x, g.me.global_position.z - c.z).length())
+	# a phase that ends while he closes the ring: it doesn't go on closing (it did, and there was an error every step)
+	b._coil_round()
+	await wait(0.4)
+	b._stop_act()
+	await wait(0.2)
+	ok("when he's stopped, his ring stops too", b._coil.is_empty() and m.dangers.filter(func(d): return str(d.get("what", "")) == "coil").is_empty())
+	# nobody is shut in: his body lies in a ring round you, closed, and he doesn't move
+	var held := ""
+	for k in 6:
+		b._coil = {}
+		b._stop_act()
+		b._glide = []
+		b.goal = Vector3.INF
+		b.mood = "own"
+		var mid: Vector3 = m.at(56.0, 90.0)
+		var ring := []
+		for i in 30:
+			var a := -TAU * i / 13.0
+			ring.append(mid + Vector3(cos(a), 0, sin(a)) * (4.6 + (1.9 if i > 13 else 0.0) + (1.9 if i > 26 else 0.0)))
+		b.lay(ring)
+		b._lift_to = 0.4
+		stand(mid, mid + Vector3(cos(k * 1.05), 0, sin(k * 1.05)) * 20.0)
+		await wait(0.4)
+		var secs := 0.0
+		press("forward", true)
+		while Vector2(g.me.global_position.x - mid.x, g.me.global_position.z - mid.z).length() < 8.4 and secs < 7.0:
+			await wait(0.1)
+			secs += 0.1
+		press("forward", false)
+		if secs > 4.5:
+			held += "%.0f degrees: %.1f s; " % [rad_to_deg(k * 1.05), secs]
+		await wait(0.5)
+		if lost(g.me) != "":
+			held += lost(g.me) + "; "
+	ok("his body never shuts anybody in", held == "", held)
+	b.put(b.ways.near(m.at(55.0, 95.0)), 0.0)
+	b.mood = "fight"
+	b._coil = {}
+	b._stop_act()
+	g.me.hp = g.me.max_hp
+	await _phases()
+	ok("he's in the river, where you can shoot him", b.wet)
+	stand(m.at(108.0, 73.0), b.eye())
+	var seen := 0
+	for i in 60:
+		await wait(0.25)
+		g.me.hp = g.me.max_hp
+		seen += 1 if g.can_see(g.me, b) else 0
+		face(b.eye())
+	ok("from the bank you mostly see him", seen > 40, "%d of 60" % seen)
+	await _the_end()
+
+
+func _moth() -> void:
+	ok("nothing to see, and dark", b.mood == "sleep" and not b.visible and m.lamps.all(func(l): return l.state == "off"))
+	var home: Vector3 = m.level.near(m.checkpoint())
+	for n in m.LAMPS:
+		var l := ""
+		var from: Vector3 = m.level.near(m.at(m.CHECKS[n - 1][0], m.CHECKS[n - 1][1]))
+		for lamp in m.lamps:
+			if lamp.get_meta("zone") != n:
+				continue
+			var p: Vector3 = m.level.near(lamp.global_position + Vector3(1.6, 0, 0))
+			var way: PackedVector3Array = m.level.path(from, p)
+			if way.is_empty() or way[-1].distance_to(p) > 1.5 or p.distance_to(lamp.global_position) > 2.5:
+				l += "%s; " % lamp.id
+		ok("you can get to all the lamps of phase %d" % n, l == "", l)
+	var lamp: Node = m.lamps[0]
+	stand(lamp.global_position + Vector3(1.7, 0, 0), lamp.global_position + Vector3(0, 1, 0))
+	await wait(0.4)
+	press("use", true)
+	await wait(1.1)
+	press("use", false)
+	ok("hold E: the lamp is on", lamp.state == "on" and home != Vector3.INF, lamp.state)
+	var t := 0.0
+	while not m.filming() and t < 6.0:
+		await wait(0.25)
+		t += 0.25
+	ok("and somebody comes", m.filming() and b.mood == "film")
+	await wait(0.9)
+	await tap("up")
+	await wait(0.3)
+	ok("Space: the fight begins", m.step == 2 and b.mood == "fight" and b.up and b.visible)
+	ok("and you're somewhere you can walk", lost(g.me) == "", lost(g.me))
+	# the dark and the light
+	b.calm_t = 99.0
+	stand(m.at(108.0, 214.0), b.global_position)
+	await wait(1.0)
+	ok("in the dark it can't see you", not b.sees(g.me))
+	face(Vector3(0, 60, 0))
+	press("fire", true)
+	await wait(0.3)
+	press("fire", false)
+	ok("your gun gives you away", b.sees(g.me))
+	# what it does
+	g.me.hp = 1e6
+	b.calm_t = 0.0
+	b.wary_t = 60.0
+	t = 0.0
+	var lowest := 99.0
+	var highest := 0.0
+	var out := ""
+	while t < 70.0 and (not b.seen_acts.has("dive") or not b.seen_acts.has("gust") or not b.seen_acts.has("dust") or t < 45.0):
+		await wait(0.1)
+		t += 0.1
+		g.me.hp = 1e6
+		g.me.fired_t = 0.3
+		b.target = g.me
+		var h: float = b.global_position.y - m.level.ground_at(b.global_position.x, b.global_position.z)
+		if b.up:
+			lowest = minf(lowest, h)
+		highest = maxf(highest, h)
+		var q: Vector2 = g.plan_of(b.global_position)
+		if q.x < -25.0 or q.y < -25.0 or q.x > 265.0 or q.y > 265.0:
+			out = str(q)
+	ok("it dives, blows and lets dust fall", b.seen_acts.has("dive") and b.seen_acts.has("gust") and b.seen_acts.has("dust"), str(b.seen_acts))
+	ok("never into the ground, never out of reach", lowest > 0.4 and highest < 45.0 and out == "", "%.1f to %.1f m up %s" % [lowest, highest, out])
+	b._stop_act()
+	b._swoop = {}
+	b.plan_ = ""
+	b.mood = "own"
+	g.me.hp = 1e6
+	stand(m.at(128.0, 200.0), m.at(128.0, 222.0))
+	b.global_position = m.at(128.0, 224.0) + Vector3(0, 11, 0)
+	b.air_goal = Vector3.INF
+	b.air_vel = Vector3.ZERO
+	b.yaw = atan2(-(g.me.global_position - b.global_position).x, -(g.me.global_position - b.global_position).z)
+	b.target = g.me
+	await wait(0.1)
+	var h0: float = g.me.hp
+	b.begin("dive")
+	var close := 99.0
+	for i in 260:
+		await physics_frame
+		close = minf(close, b.global_position.distance_to(g.me.global_position))
+	ok("a dive hits you if you just stand there", h0 - g.me.hp > 30.0, "%.0f, it came as near as %.1f m" % [h0 - g.me.hp, close])
+	b.mood = "fight"
+	b._stop_act()
+	b._swoop = {}
+	m.dusts.clear()
+	m.dangers.clear()
+	await wait(0.2)
+	var was := float(g.me.kit["speed"])
+	m.add_dust(g.me.global_position, 6.0, 1.5)
+	await wait(0.5)
+	var slow := float(g.me.kit["speed"])
+	await wait(2.0)
+	ok("the dust makes you slow, and then not any more", slow < was * 0.7 and is_equal_approx(float(g.me.kit["speed"]), was), "%.2f, %.2f, %.2f" % [was, slow, float(g.me.kit["speed"])])
+	# the lamp
+	b.wary_t = 0.0
+	b.plan_ = ""
+	b._wait = 3.0
+	var l2: Node = m.lamps[1]
+	stand(l2.global_position + Vector3(1.7, 0, 0), l2.global_position + Vector3(0, 1, 0))
+	await wait(0.4)
+	press("use", true)
+	await wait(1.1)
+	press("use", false)
+	stand(l2.global_position + Vector3(8.0, 0, 6.0), l2.wires())
+	t = 0.0
+	while b.mood != "stun" and t < 25.0:
+		await wait(0.1)
+		t += 0.1
+		g.me.hp = 1e6
+	ok("it flies into the wires", b.mood == "stun" and l2.state == "dead", "after %.1f s, %s, the lamp is %s" % [t, b.mood, l2.state])
+	await wait(2.0)
+	ok("it's on the ground", not b.up and b.global_position.y - m.level.ground_at(b.global_position.x, b.global_position.z) < 0.3)
+	face(b.weak_point())
+	var hp0: float = b.hp
+	await fire(1.0, func() -> Vector3: return b.weak_point())
+	ok("then its head counts", hp0 - b.hp > 150.0, "%.0f less in a second" % (hp0 - b.hp))
+	t = 0.0
+	while not b.up and t < 14.0:
+		await wait(0.25)
+		t += 0.25
+	ok("and up it goes again", b.up and b.mood == "fight", "after %.0f s" % t)
+	t = 0.0
+	while l2.state != "off" and t < 40.0:
+		await wait(0.5)
+		t += 0.5
+		g.me.hp = 1e6
+	await wait(0.3)
+	ok("the lamp gets a new fuse, and you can switch it on again", l2.state == "off" and m.has_job(l2.id), "after %.0f s" % t)
+	# it comes down on top of you
+	b._stop_act()
+	b.mood = "fight"
+	b.calm_t = 0.0
+	stand(m.at(126.0, 199.0), b.global_position)
+	b.up = true
+	b.global_position = g.me.global_position + Vector3(0.5, 8.0, 0.5)
+	b.trick(0.01, 8.0)
+	await wait(2.6)
+	ok("it falls on you: you're not inside it", _depth() > -0.35 and lost(g.me) == "", "%.2f m, %s" % [_depth(), lost(g.me)])
+	await _solid([[128, 199], [124, 212]], [[100, 200], [120, 186], [104, 172], [96, 160]])
 	await _phases()
 	await _the_end()
 
