@@ -717,6 +717,8 @@ func _paint_marks(sz: Vector2, me: Node) -> void:
 			if game.cam.is_position_behind(head):
 				continue
 			var m2: Vector2 = game.cam.unproject_position(head)
+			if not Rect2(-40, -40, sz.x + 80, sz.y + 80).has_point(m2):          # beside the picture (far to the side the numbers get huge)
+				continue
 			var fade := clampf(float(game.marked[u.uid]) - game.clock, 0.0, 1.0)
 			draw.draw_colored_polygon(PackedVector2Array([m2 + Vector2(-7, -11), m2 + Vector2(7, -11), m2]), Color(RED, 0.9 * fade))
 			draw.draw_polyline(PackedVector2Array([m2 + Vector2(-7, -11), m2 + Vector2(7, -11), m2, m2 + Vector2(-7, -11)]), Color(0, 0, 0, 0.7 * fade), 1.5)

@@ -70,7 +70,7 @@ const HELPERS := {
 		["roar_face", {"roar": true}, 2.5, 30, 0, "face"], ["back", {}, 1.5, 215, 12, "body"]]},
 	"gorilla": {"l": 1.9, "h": 1.75, "head": Vector3(0, 1.45, -0.95), "r": 0.36, "cards": [
 		["stand", {}, 1.5, 45, 6, "body"], ["side", {}, 1.5, 90, 2, "body"], ["front", {}, 1.5, 4, 3, "body"], ["back", {}, 1.5, 215, 14, "body"],
-		["face", {}, 1.0, 28, 0, "face"], ["face_front", {}, 1.0, 0, -2, "face"], ["face_side", {}, 1.0, 82, 2, "face"], ["hoot", {"hoot": true}, 1.55, 40, 0, "face"],
+		["face", {}, 1.0, 28, 0, "face"], ["face_front", {}, 1.0, 0, -2, "face"], ["face_side", {}, 1.0, 82, 2, "face"], ["hoot", {"hoot": true}, 1.55, 40, 0, "face"], ["hoot_side", {"hoot": true}, 1.58, 80, 0, "face"],
 		["walk", {"speed": 1.3}, 1.5, 90, 3, "strip"], ["walk34", {"speed": 1.3}, 1.5, 40, 5, "strip"],
 		["gallop", {"speed": 6.0}, 1.5, 90, 3, "strip"], ["charge", {"speed": 7.5, "charge": true}, 1.5, 40, 5, "strip"],
 		["up", {"up": 1.0}, 2.5, 35, 3, "body"], ["beat", {"beat": true}, 2.03, 14, 3, "body"], ["upwalk", {"up": 1.0, "speed": 0.9}, 2.0, 60, 3, "strip"],
@@ -81,12 +81,13 @@ const HELPERS := {
 		["eats", {"sit": true, "eat": true}, [0.5, 1.05, 1.65, 2.4, 2.75, 3.6], 25, 4, "times"],
 		["slam", {"slam": 1}, [0.10, 0.20, 0.28, 0.35, 0.45, 0.60], 90, 4, "times"], ["slam34", {"slam": 1}, [0.10, 0.20, 0.28, 0.35, 0.45, 0.60], 35, 6, "times"],
 		["swing", {"swing": 1}, [0.08, 0.16, 0.24, 0.30, 0.38, 0.50], 25, 12, "times"], ["throw", {"throw": 1}, [0.12, 0.24, 0.36, 0.50, 0.62, 0.75], 70, 5, "times"],
-		["push", {"push": true}, [0.3, 1.0, 1.3, 1.6, 1.9, 2.2], 75, 4, "times"], ["hands", {}, 1.0, 40, 6, "hands"],
-		["mama", {}, 1.5, 45, 6, "body", 1], ["mama_side", {}, 1.5, 90, 3, "body", 1], ["mama_face", {}, 1.0, 25, 0, "face", 1], ["rider", {"speed": 1.0}, 1.5, 60, 12, "body", 1],
+		["push", {"push": true}, [0.3, 1.0, 1.3, 1.6, 1.9, 2.2], 75, 4, "times"], ["hands", {}, 1.0, 40, 6, "hands"], ["hands_side", {}, 1.0, 95, 4, "hands"], ["held", {"sit": true, "reach": 1.0}, 2.5, 30, 18, "held"], ["held_peel", {"sit": true, "eat": true}, 1.1, 15, 5, "held"], ["held_bite", {"sit": true, "eat": true}, 2.75, 40, 2, "held"], ["held_beat", {"beat": true}, 2.03, 10, 2, "held"],
+		["mama", {}, 1.5, 45, 6, "body", 1], ["mama_side", {}, 1.5, 90, 3, "body", 1], ["mama_face", {}, 1.0, 25, 0, "face", 1], ["rider", {"speed": 1.0}, 1.5, 60, 12, "body", 1], ["rider_face", {}, 1.5, 55, 12, "rider", 1],
 		["knuckles", {}, 1.5, 45, 6, "body", 2], ["knuckles_face", {}, 1.0, 25, 0, "face", 2],
 		["pepper", {}, 1.5, 45, 6, "body", 3], ["pepper_face", {}, 1.0, 25, 0, "face", 3], ["moto", {"sit": true}, 2.5, 30, 6, "body", 4], ["moto_face", {}, 1.0, 25, 0, "face", 4],
 		["biscuit", {}, 1.5, 45, 6, "body", 5], ["biscuit_side", {}, 1.5, 90, 3, "body", 5], ["biscuit_face", {}, 1.0, 20, 0, "face", 5], ["biscuit_sit", {"sit": true, "reach": 1.0, "hat": true}, 2.5, 25, 6, "body", 5],
-		["biscuit_run", {"speed": 2.5}, 1.5, 60, 5, "strip", 5], ["troop", {}, 2.0, 0, 0, "troop"]]},
+		["biscuit_run", {"speed": 2.5}, 1.5, 60, 5, "strip", 5], ["mama_eat", {"sit": true, "eat": true}, 1.1, 20, 4, "body", 1], ["knuckles_beat", {"beat": true}, 2.03, 20, 3, "body", 2], ["pepper_beat", {"beat": true}, 2.0, 25, 3, "body", 3], ["biscuit_eat", {"sit": true, "eat": true}, 2.75, 30, 5, "body", 5],
+		["far", {}, 1.5, 60, 4, "far"], ["troop", {}, 2.0, 0, 0, "troop"]]},
 }
 
 var cam: Camera3D
@@ -369,6 +370,9 @@ func _sized(d: Dictionary, m: Node3D) -> Dictionary:
 	for n: String in ["l", "h", "r"]:
 		o[n] = float(d[n]) * k
 	o["head"] = (d["head"] as Vector3) * k
+	if m.get_meta("who") == "biscuit":           # short arms and legs, a big head
+		o["head"] = Vector3(0, 1.22, -1.0) * k
+		o["r"] = 0.46 * k
 	return o
 
 
@@ -439,6 +443,12 @@ func _check_gorillas() -> bool:
 							worst = j
 							at = step[0] + " %.2f s" % (f / 60.0)
 				was = p
+			if step[0] == "beat" and v == 0:
+				var tall := (m.get_node("Hat") as Node3D).position.y
+				print("  upright he is %.2f m" % tall)
+				if absf(tall - 2.1) > 0.15:
+					ok = false
+					print("FAIL he should be 2.1 m upright")
 			if step[0] == "reach":
 				var h := (m.get_node("Hold") as Node3D).global_position
 				if v == 0 and absf(h.y - 1.1) > 0.12:
@@ -718,8 +728,8 @@ func _troop(dir: String) -> Image:
 		var m := Animals.build("gorilla", q[0])
 		add_child(m)
 		gone.append(m)
-		m.position = Vector3(q[1], 0, q[2])
-		m.rotation.y = q[3]
+		m.position = Vector3(-float(q[1]), 0, -float(q[2]))
+		m.rotation.y = float(q[3]) - PI
 		for k in 80:
 			Animals.animate(m, q[4], 1.0 / 30.0)
 		if q[0] == 1:
@@ -728,7 +738,7 @@ func _troop(dir: String) -> Image:
 			for k in 60:
 				Animals.animate(b, {"ride": true}, 1.0 / 30.0)
 	cam.fov = 36.0
-	cam.global_position = Vector3(0.0, 1.62, 7.2)
+	cam.global_position = Vector3(0.0, 1.62, -7.2)
 	cam.look_at(Vector3(0, 0.85, 0), Vector3.UP)
 	(get_node("Ground") as Node3D).visible = true
 	var img := _snap()
@@ -778,7 +788,7 @@ func _family(dir: String) -> void:
 		print("SHEET ", dir, "/all_", v[0], ".jpg")
 
 
-const U_UP := ["up", "beat"]
+const U_UP := ["up", "beat", "knuckles_beat", "pepper_beat"]
 var _probes := {}
 
 
@@ -840,7 +850,7 @@ func _helpers() -> void:
 				for k in steps:
 					Animals.animate(m, st, 1.0 / 30.0)
 				_props(m, st, c[2])
-				if c[0] == "rider":
+				if c[0] == "rider" or what == "rider":
 					var b := Animals.build("gorilla", 5)
 					m.get_node("Rider").add_child(b)
 					for k in 60:
@@ -864,6 +874,14 @@ func _helpers() -> void:
 					if hb >= 0:
 						head += (sk.get_bone_global_pose(hb).origin - sk.get_bone_global_rest(hb).origin) * sk.scale.x
 				_aim(head, float(d["r"]) * 2.0, 0.0, c[3], c[4])
+			elif what == "rider":
+				_aim((gone[0] as Node).get_node("Rider").global_position + Vector3(0, 0.12, 0), 0.75, 0.0, c[3], c[4])
+			elif what == "far":                 # 40 m away through a long lens: the simple skin
+				cam.fov = 3.4
+				_aim(Vector3(0, h * 0.5, 0), h * 1.2, 0.0, c[3], c[4])
+				cam.fov = 24.0 if cam.global_position.length() < 35.0 else 3.4
+			elif what == "held":
+				_aim((gone[0] as Node).get_node("Hold").global_position, 0.85, 0.0, c[3], c[4])
 			elif what == "hands":
 				_aim(Vector3(0, 0.16, -0.65), 0.62, 0.0, c[3], c[4])
 			elif kind == "gorilla":
@@ -872,6 +890,7 @@ func _helpers() -> void:
 			else:
 				_aim(Vector3(0, up + h * (0.47 if not hang else -0.55), 0), h * 1.25, l * 1.5 + (0.6 if up == 0.0 else 0.0), c[3], c[4])
 			var img := _snap()
+			cam.fov = 24.0
 			img.save_jpg("%s/%s_%s.jpg" % [dir, kind, c[0]], 0.93)
 			img.resize(800, 450, Image.INTERPOLATE_LANCZOS)
 			pics.append(img)

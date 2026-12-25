@@ -5,6 +5,7 @@ extends SceneTree
 ## seconds, and then have to be able to get back to the start.
 ##   godot --headless --fixed-fps 60 --path . -s res://scripts/dev/wall_check.gd -- --line-hands --profile=test --no-fx
 ##       --line-level=N [--part=1/4] [--starts=240] [--secs=9]
+## Part 1 also drops people into deep water all over the map (DROWNED = they don't get out).
 ## Prints THROUGH (a wall between two moments), BELOW (under the ground), INSIDE (stuck in something solid) and TRAPPED (no
 ## way back) with the plan's coordinates. WALLS n problems. Run the parts side by side.
 
@@ -144,6 +145,8 @@ func _run() -> void:
 		g.fighters.erase(f)
 		f.model.visible = false
 		runners.append(f)
+	if int(part[0]) == 1:
+		await _swim(runners, home)
 	var tried := 0
 	var walked := 0.0
 	while tried < mine.size():
@@ -227,6 +230,42 @@ func _run() -> void:
 			note("TRAPPED", r["at"], "now %s, from %s" % [str(g.plan_of(r["f"].global_position).snappedf(0.1)), str(g.plan_of(r["from"]).snappedf(0.1))])
 	print("WALLS %d problems, part %s, %d starts, %.0f m run" % [bad.size(), arg("part", "1/1"), tried, walked])
 	quit(mini(bad.size(), 100))
+
+
+## Whoever falls into deep water, anywhere on the map, is back on dry land a moment later, and can walk home.
+func _swim(runners: Array, home: Vector3) -> void:
+	if not g.level._has_water():
+		return
+	var w := float(g.level_plan.get("water", 0.0))
+	var size: Array = g.level_plan.get("size", [260, 232])
+	var deep := []
+	for x in range(3, int(size[0]) - 2, 5):
+		for y in range(3, int(size[1]) - 2, 5):
+			var q: Vector3 = m.at(x, y)
+			if g.level.ground_at(q.x, q.z) < w - 2.0 and ray(Vector3(q.x, w + 30.0, q.z), Vector3(q.x, w - 1.0, q.z), 1).is_empty():
+				deep.append(Vector3(q.x, w + 0.5, q.z))
+	deep.shuffle()
+	deep = deep.slice(0, 144)
+	var i := 0
+	while i < deep.size():
+		var now := []
+		for f in runners:
+			if i < deep.size():
+				f.global_position = deep[i]
+				f.velocity = Vector3.ZERO
+				f._fall = 0.0
+				now.append([f, deep[i]])
+				i += 1
+		for k in 130:
+			for r in now:
+				r[0].hp = 1e9
+				r[0].ctl["move"] = Vector2.ZERO
+				r[0].ctl["jump"] = false
+			await physics_frame
+		for r in now:
+			if r[0].global_position.y < w - 1.75 or not way(r[0].global_position, home):
+				note("DROWNED", r[1], "now %s at height %.1f" % [str(g.plan_of(r[0].global_position).snappedf(0.1)), r[0].global_position.y])
+	print("SWIM %d places in deep water tried" % deep.size())
 
 
 ## Everybody here walks along the way home, jumping when something stops them. Returns those who didn't get anywhere.

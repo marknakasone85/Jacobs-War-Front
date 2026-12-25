@@ -527,13 +527,27 @@ func _truck(road: String, n: int, to: Vector3, kits := ["e_rifle", "e_storm", "e
 	c.cargo = _some(n)
 	c.goal = to
 	c.kits = kits
-	c.unloaded.connect(func(p: Vector3, kit: String) -> void: _one(kit, p, c.goal, 0.3))
+	c.unloaded.connect(func(p: Vector3, kit: String) -> void: _one(kit, _reachable(p, c.goal, -c.global_basis.z), c.goal, 0.3))
 	c.start()
 	game.fighters.append(c)
 	game.hulls.append(c)
 	_mine.append(c)
 	game.hud.tip("truck", "A truck full of soldiers! Stop it before they jump out: rockets, grenades (G), or lots of bullets.", 8.0)
 	return c
+
+
+## `p`, or the first place further along `ahead` from where somebody can walk to `to`: a truck held up by a wreck lets people
+## off behind the edge of the map, and there they'd stand for ever.
+func _reachable(p: Vector3, to: Vector3, ahead: Vector3) -> Vector3:
+	if not level.has_method("near"):
+		return p
+	var goal: Vector3 = level.near(to)
+	for d: float in [0.0, 5.0, 9.0, 13.0, 18.0, 24.0, 31.0, 40.0]:
+		var q: Vector3 = level.near(p + ahead * d)
+		var way: PackedVector3Array = level.path(q, goal)
+		if not way.is_empty() and way[-1].distance_to(goal) < 2.5 and way[0].distance_to(q) < 1.5:
+			return q
+	return p
 
 
 ## An armoured car along `road` (plan points). One is enough: a second one would drive into the first one's wreck.

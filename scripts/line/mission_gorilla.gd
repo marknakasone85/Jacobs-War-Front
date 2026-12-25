@@ -274,7 +274,7 @@ func _give(a: Dictionary, state: int) -> void:
 	if _in_hand:
 		_in_hand.queue_free()
 	_in_hand = Banana.build(state)
-	_in_hand.scale = Vector3.ONE * 1.25
+	_in_hand.scale = Vector3.ONE * 1.15
 	var h := (a["node"] as Node3D).find_child("Hold", true, false)
 	(h if h else a["node"]).add_child(_in_hand)
 	if h == null:
@@ -286,6 +286,8 @@ func _others_come(_me: Vector3) -> void:
 	var squad: Array = game.squad()
 	for i in range(1, 6):
 		var o: Dictionary = troop.ape(i)
+		if o["job"] == "ride":
+			continue
 		var by: Vector3 = squad[(i - 1) % squad.size()].global_position if not squad.is_empty() else troop.boss()
 		o["job"] = "go"
 		o["goal"] = _by(by + ((o["pos"] as Vector3) - by).normalized() * 1.7)
@@ -320,6 +322,8 @@ func _hat_trick() -> void:
 func _friends(loud: bool) -> void:
 	troop.friends = true
 	for a in troop.apes:
+		if a["job"] == "ride":
+			continue
 		a["job"] = "follow"
 		a["st"].merge({"sit": false, "reach": 0.0, "eat": false, "beat": false, "up": 0.0}, true)
 	_calm(false)

@@ -44,16 +44,18 @@ func setup(g: Node, homes: Array) -> void:
 	game = g
 	game.bank.add_apes()
 	for i in NAMES.size():
-		var n: Node3D = Animals.build("gorilla", i) if Animals.kinds().has("gorilla") else null
-		if n == null:                          # (until the gorillas are finished)
-			n = Animals.build("snow_monkey", 0)
-			n.scale = Vector3.ONE * [2.6, 2.1, 2.3, 1.6, 1.6, 0.8][i]
-		add_child(n)
+		var n: Node3D = Animals.build("gorilla", i)
+		var back: Node3D = apes[1]["node"].find_child("Rider", true, false) if i == 5 else null          # Biscuit rides on Mama Safi
+		(back if back else self).add_child(n)
 		var home: Vector3 = homes[i % homes.size()] + (Vector3.ZERO if i < homes.size() else Vector3(1.4, 0, 0.8))
 		var a := {"i": i, "name": NAMES[i], "node": n, "st": {"speed": 0.0, "sit": true, "slam": 0, "swing": 0, "throw": 0}, "pos": home, "yaw": randf() * TAU, "v": 0.0, "job": "home",
 			"ref": null, "goal": home, "path": PackedVector3Array(), "pi": 0, "path_t": -9.0, "act": -1.0, "hit": false, "wait": 0.0, "home": home, "n": 0}
-		n.global_position = home
-		n.rotation.y = a["yaw"]
+		if back:
+			a["job"] = "ride"
+			a["st"].merge({"ride": true, "sit": false}, true)
+		else:
+			n.global_position = home
+			n.rotation.y = a["yaw"]
 		apes.append(a)
 
 
@@ -160,7 +162,7 @@ func go_wild(what: Dictionary) -> void:
 	rest_t = 0.0
 	game.bank.play("ape/hoot", boss(), 3.0)
 	for a in apes:
-		if a["i"] == 5:
+		if a["job"] == "ride":
 			continue
 		a["job"] = "wild"
 		a["ref"] = null
@@ -274,6 +276,10 @@ func _frighten() -> void:
 
 func _live(a: Dictionary, dt: float, me: Vector3) -> void:
 	var st: Dictionary = a["st"]
+	if a["job"] == "ride":
+		a["pos"] = (a["node"] as Node3D).global_position
+		Animals.animate(a["node"], st, dt)
+		return
 	var want := 0.0
 	st["charge"] = false
 	st["push"] = false
@@ -359,7 +365,7 @@ func _rage(a: Dictionary, dt: float) -> float:
 		return 0.0
 	if float(a["act"]) >= 0.0:                 # in the middle of a throw
 		a["act"] = float(a["act"]) + dt
-		if not a["hit"] and float(a["act"]) > 0.26:
+		if not a["hit"] and float(a["act"]) > 0.29:
 			a["hit"] = true
 			if r is Object and is_instance_valid(r) and r.alive and r.global_position.distance_to(a["pos"]) < REACH[a["i"]] + 1.6:
 				_throw(a, r)
@@ -405,7 +411,7 @@ func _throw(a: Dictionary, u: Node) -> void:
 func _on_wall(a: Dictionary, w: Dictionary, dt: float) -> float:
 	var st: Dictionary = a["st"]
 	var side: Vector3 = Vector3(w["look"].z, 0, -w["look"].x) * (0.0 if a["i"] == 0 else 1.7)
-	var spot: Vector3 = (w["pos"] as Vector3) + side - (w["look"] as Vector3) * (0.3 if a["i"] == 0 else 0.8)
+	var spot: Vector3 = (w["pos"] as Vector3) + side - (w["look"] as Vector3) * (1.1 if a["i"] == 0 else 1.4)          # his fists land 1.1 m in front of him
 	if bool(w["broken"]):
 		a["ref"] = null
 		return 0.0
@@ -465,7 +471,7 @@ func _on_truck(a: Dictionary, h, dt: float) -> float:
 	var x: Vector3 = h.global_basis.x
 	var side := signf(x.dot(boss() - h.global_position))
 	side = side if side != 0.0 else 1.0
-	var spot: Vector3 = h.global_position + x * side * 2.0 + h.global_basis.z * [0.0, 2.1, -1.8][a["i"]]
+	var spot: Vector3 = h.global_position + x * side * [2.85, 2.5, 2.7][a["i"]] + h.global_basis.z * [0.0, 2.1, -1.8][a["i"]]
 	if float(a["act"]) < 0.0:
 		st["charge"] = true
 		if _walk(a, spot, FAST[a["i"]] * 1.1, dt, 0.8) or (a["pos"] as Vector3).distance_to(spot) < 1.2:
@@ -494,7 +500,7 @@ func _on_tree(a: Dictionary, t: Dictionary, dt: float) -> float:
 	var foot: Vector3 = t["foot"]
 	if float(a["act"]) < 0.0:
 		a["st"]["charge"] = true
-		if _walk(a, foot, FAST[0], dt, 1.7):
+		if _walk(a, foot, FAST[0], dt, 2.0):
 			a["act"] = 0.0
 		return FAST[0]
 	a["act"] = float(a["act"]) + dt

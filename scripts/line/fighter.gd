@@ -241,7 +241,7 @@ func _move(dt: float) -> void:
 		_climb_step(want, dt)
 	move_and_slide()
 	speed = Vector2(velocity.x, velocity.z).length()
-	if global_position.y < -6.0:
+	if global_position.y < game.too_deep:
 		game.out_of_world(self)
 	_footsteps(dt, on)
 

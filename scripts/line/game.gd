@@ -150,6 +150,7 @@ func _ready() -> void:
 	if level.has_method("light"):
 		level.light(Settings.quality)
 	level.build(plan, Settings.quality)
+	_find_too_deep()
 	if level.has_signal("wall_broke"):
 		level.connect("wall_broke", func(p: Vector3, _n: Vector3) -> void: on_wall_broken(p, _blaster))
 	print("LINE town built in %d ms: %d places, %d posts, %d covers" % [Time.get_ticks_msec() - t0, level.places.size(), level.posts.size(), level.covers.size()])
@@ -362,7 +363,52 @@ func is_protected(u: Node) -> bool:
 	return u.team == 1 and not playing
 
 
+## Deeper than this nobody can stand: under water over their heads, or off the map. Worked out once the place is built.
+var too_deep := -6.0
+
+
+func _find_too_deep() -> void:
+	if level._has_water():
+		too_deep = float(level_plan.get("water", 0.0)) - 1.7
+		return
+	var low := 1e9
+	for p in level.posts + level.covers:
+		low = minf(low, (p["pos"] as Vector3).y)
+	too_deep = low - 8.0
+
+
+## The nearest dry place you can walk on from: not a moored boat, not a bit of quay behind the edge of the map.
+func _ashore(p: Vector3, w: float) -> Vector3:
+	var home: Vector3 = level.near(mission.checkpoint())
+	var tried := []
+	for r: float in [0.0, 4.0, 8.0, 13.0, 19.0, 26.0, 34.0, 44.0, 56.0]:
+		for k in (1 if r == 0.0 else 12):
+			var a := TAU * k / 12.0 + r
+			var q: Vector3 = level.near(p + Vector3(cos(a) * r, 0, sin(a) * r))
+			if q.y < w - 1.0 or tried.any(func(o): return q.distance_to(o) < 1.5):
+				continue
+			tried.append(q)
+			var way: PackedVector3Array = level.path(q, home)
+			if not way.is_empty() and way[-1].distance_to(home) < 2.0:
+				return q
+	return Vector3.INF
+
+
 func out_of_world(u: Node) -> void:
+	# into the water: they climb out where they fell in
+	if level._has_water() and level.has_method("near"):
+		var w := float(level_plan.get("water", 0.0))
+		var out := _ashore(Vector3(u.global_position.x, w + 1.5, u.global_position.z), w)
+		if out != Vector3.INF:
+			u.global_position = out + Vector3(0, 0.2, 0)
+			u.velocity = Vector3.ZERO
+			u._fall = 0.0
+			if u.brain:
+				u.brain._path_t = -9.0
+			if u.is_player:
+				hud.note("Splash! Back on dry land")
+				bank.play_flat("step/mud", 6.0, 0.8)
+			return
 	if u.is_player or u.team == 1:
 		u.global_position = mission.checkpoint() + Vector3(0, 0.2, 0)
 		u.velocity = Vector3.ZERO

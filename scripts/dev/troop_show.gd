@@ -63,7 +63,8 @@ func _run() -> void:
 	await wait(1.4)
 	t.friends = true
 	for a in t.apes:
-		a["job"] = "follow"
+		if a["job"] != "ride":
+			a["job"] = "follow"
 	var from: Vector3 = me.global_position
 	me.global_position = m.at(131, 100) + Vector3(0, 0.3, 0)
 	await wait(6.0)
