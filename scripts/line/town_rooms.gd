@@ -1,6 +1,7 @@
 extends RefCounted
-## What every house of the harbour town is: its colours, doors, rooms, and the furniture in them.
+## What every house is: its colours, doors, rooms, and the furniture in them.
 ## Furniture is a few boxes each; the bigger pieces stop bullets and people, and make cover.
+## HOUSES has the harbour's houses by name. Any other place says it in its plan: see config().
 
 const Kit := preload("res://scripts/line/town_kit.gd")
 
@@ -36,13 +37,13 @@ const LINEN := Color(0.74, 0.71, 0.64, 16 / 255.0)
 const HOUSES := {
 	"Boat Shed": {"wall": SKY, "trim": BLUE_P, "fh": 4.2, "room": 999.0, "roles": [["boatshed"]], "floor0": BARE, "sign": "BOAT SHED", "shutters": false, "pots": false,
 		"open": [[0, "S", 1, "gate"], [0, "S", 3, "gate"], [0, "S", 5, "gate"], [0, "E", 0, "door"], [0, "W", 0, "door"]]},
-	"Fish Market": {"wall": WHITE, "trim": BLUE_P, "band": B_BLUE, "room": 999.0, "roles": [["fishmarket"]], "floor0": TILE_BLUE, "sign": "FISH MARKET", "awning": Color(0.10, 0.28, 0.48), "lit": 1.0, "beams": false,
+	"Fish Market": {"big_lamp": true, "wall": WHITE, "trim": BLUE_P, "band": B_BLUE, "room": 999.0, "roles": [["fishmarket"]], "floor0": TILE_BLUE, "sign": "FISH MARKET", "awning": Color(0.10, 0.28, 0.48), "lit": 1.0, "beams": false,
 		"open": [[0, "S", 0, "shop"], [0, "S", 1, "wide"], [0, "S", 2, "shop"], [0, "S", 3, "wide"], [0, "S", 4, "shop"], [0, "E", 0, "door"], [0, "W", 0, "door"]]},
 	"Ice House": {"wall": SKY, "trim": GREY_P, "room": 999.0, "roles": [["icehouse"]], "floor0": BARE, "sign": "ICE", "sealed": true, "lit": 1.0, "beams": false, "open": [[0, "S", 1, "wide"], [0, "W", 0, "door"], [0, "E", 0, "door"]]},
 	"Net Loft": {"wall": CREAM, "trim": TEAL_P, "hall": -1, "roles": [["nets", "store"], ["nets", "bed"]], "sign": "NETS & ROPES", "sign_at": 0.3, "floor0": BARE, "open": [[0, "S", 3, "door"], [0, "S", 1, "wide"], [0, "W", 0, "door"]]},
-	"Taverna": {"wall": WHITE, "trim": BLUE_P, "band": B_BLUE, "hall": 0, "room0": 60.0, "roles": [["taverna", "kitchen"], ["living", "bed", "bed"]], "sign": "TAVERNA", "awning": Color(0.45, 0.10, 0.08), "lit": 0.9, "balcony": 2,
+	"Taverna": {"big_lamp": true, "wall": WHITE, "trim": BLUE_P, "band": B_BLUE, "hall": 0, "room0": 60.0, "roles": [["taverna", "kitchen"], ["living", "bed", "bed"]], "sign": "TAVERNA", "awning": Color(0.45, 0.10, 0.08), "lit": 0.9, "balcony": 2,
 		"open": [[0, "S", 0, "door"], [0, "S", 1, "wide"], [0, "S", 2, "shop"], [0, "S", 3, "wide"], [0, "E", 0, "door"]]},
-	"Hotel Aegean": {"wall": ROSE, "trim": GREEN_P, "band": B_GREY, "hall": 2, "room": 34.0, "room0": 70.0, "roles": [["lobby", "bar", "dining", "office"], ["hotel"], ["hotel"], ["hotel"]], "sign": "HOTEL AEGEAN", "lit": 0.55, "balcony": 4, "blank": 0.0, "floor0": TILE_GREY,
+	"Hotel Aegean": {"big_lamp": true, "wall": ROSE, "trim": GREEN_P, "band": B_GREY, "hall": 2, "room": 34.0, "room0": 70.0, "roles": [["lobby", "bar", "dining", "office"], ["hotel"], ["hotel"], ["hotel"]], "sign": "HOTEL AEGEAN", "lit": 0.55, "balcony": 4, "blank": 0.0, "floor0": TILE_GREY,
 		"open": [[0, "S", 2, "wide"], [0, "S", 0, "door"], [0, "E", 0, "door"], [0, "W", 0, "door"], [3, "S", 0, "window"], [3, "W", 0, "window"]]},
 	"Harbour Office": {"wall": CREAM, "trim": BLUE_P, "hall": 0, "roles": [["office", "store"], ["radio", "office"]], "sign": "HARBOUR OFFICE", "open": [[0, "S", 0, "door"], [0, "E", 0, "door"]]},
 	"Warehouse": {"wall": CREAM, "trim": RED_P, "fh": 4.2, "room": 999.0, "roles": [["warehouse"]], "floor0": BARE, "sign": "WAREHOUSE 2", "shutters": false, "pots": false,
@@ -50,7 +51,7 @@ const HOUSES := {
 	"Customs House": {"wall": OCHRE, "trim": GREEN_P, "hall": 2, "roles": [["counter", "office", "store"], ["office", "office", "bunk"]], "sign": "CUSTOMS", "open": [[0, "S", 2, "wide"], [0, "W", 0, "door"], [0, "S", 4, "door"]]},
 	"Fisher's House": {"wall": WHITE, "trim": BLUE_P, "hall": 0, "roles": [["living", "kitchen"], ["bed", "bed"]], "open": [[0, "S", 0, "door"], [0, "E", 0, "door"]]},
 	"Blue House": {"wall": SKY, "trim": BLUE_P, "hall": -1, "roles": [["kitchen", "living"], ["bed", "living"]], "open": [[0, "S", 2, "door"], [0, "W", 0, "door"]]},
-	"Bakery": {"wall": WHITE, "trim": OCHRE_P, "band": B_OCHRE, "hall": 0, "room0": 72.0, "roles": [["bakery", "bakehouse"], ["living", "bed", "kitchen"]], "sign": "BAKERY", "sign_col": Color(0.42, 0.22, 0.08), "awning": Color(0.60, 0.36, 0.10), "lit": 1.0,
+	"Bakery": {"big_lamp": true, "wall": WHITE, "trim": OCHRE_P, "band": B_OCHRE, "hall": 0, "room0": 72.0, "roles": [["bakery", "bakehouse"], ["living", "bed", "kitchen"]], "sign": "BAKERY", "sign_col": Color(0.42, 0.22, 0.08), "awning": Color(0.60, 0.36, 0.10), "lit": 1.0,
 		"open": [[0, "S", 0, "door"], [0, "S", 1, "shop"], [0, "S", 2, "wide"], [0, "S", 3, "shop"], [0, "E", 0, "door"]]},
 	"Grocer": {"wall": CREAM, "trim": GREEN_P, "hall": -1, "room0": 60.0, "roles": [["grocer", "store"], ["living", "bed"]], "sign": "GROCER", "sign_at": 0.38, "awning": Color(0.12, 0.34, 0.17), "open": [[0, "S", 0, "shop"], [0, "S", 1, "wide"], [0, "S", 2, "shop"], [0, "S", 3, "door"], [0, "W", 0, "door"]]},
 	"Barber": {"wall": WHITE, "trim": RED_P, "hall": 0, "roles": [["barber", "store"], ["living", "bed"]], "sign": "BARBER", "sign_at": 0.66, "open": [[0, "S", 0, "door"], [0, "S", 1, "door"], [0, "S", 2, "shop"], [0, "E", 0, "door"]]},
@@ -62,12 +63,12 @@ const HOUSES := {
 	"Garage": {"wall": WHITE, "trim": RED_P, "band": B_GREY, "room": 999.0, "roles": [["garage"]], "floor0": BARE, "sign": "GARAGE", "shutters": false, "beams": false, "open": [[0, "S", 1, "gate"], [0, "S", 2, "gate"], [0, "E", 0, "door"], [0, "W", 0, "door"]]},
 	"Yellow House": {"wall": OCHRE, "trim": GREEN_P, "hall": -1, "roles": [["living", "kitchen"], ["bed", "bed"]], "balcony": 1, "open": [[0, "S", 3, "door"], [0, "S", 1, "door"], [0, "W", 0, "door"]]},
 	"Olive Press": {"wall": STONE, "trim": GREEN_P, "stone": true, "room": 999.0, "roles": [["press"]], "floor0": BARE, "sign": "OLIVE PRESS", "open": [[0, "S", 1, "gate"], [0, "E", 0, "door"]]},
-	"Pottery": {"wall": WHITE, "trim": TEAL_P, "band": B_OCHRE, "room": 999.0, "roles": [["pottery"]], "floor0": BARE, "sign": "POTTERY", "lit": 1.0, "open": [[0, "S", 1, "wide"], [0, "E", 0, "door"]]},
+	"Pottery": {"roof_way": 0, "wall": WHITE, "trim": TEAL_P, "band": B_OCHRE, "room": 999.0, "roles": [["pottery"]], "floor0": BARE, "sign": "POTTERY", "lit": 1.0, "open": [[0, "S", 1, "wide"], [0, "E", 0, "door"]]},
 	"Doctor": {"wall": WHITE, "trim": GREY_P, "band": B_GREY, "hall": 0, "roles": [["clinic", "clinic"], ["living", "bed"]], "sign": "DOCTOR", "sign_at": 0.4, "floor0": TILE_GREY, "lit": 0.8, "open": [[0, "S", 0, "door"], [0, "S", 2, "door"], [0, "E", 0, "door"]]},
 	"Red House": {"wall": ROSE, "wall2": Color(0.68, 0.46, 0.40, 0.0), "trim": GREEN_P, "hall": -1, "roles": [["living", "kitchen"], ["bed", "books"], ["living", "bed"]], "balcony": 1, "open": [[0, "S", 3, "door"], [0, "W", 0, "door"], [1, "E", 3, "window"]]},
-	"Clock Tower": {"wall": BLOCK, "trim": BLUE_P, "hall": 0, "open_hall": true, "roles": [["store"], ["bunk"], ["store"], ["clockwork"], ["clockwork"]], "shutters": false, "pots": false, "stone": true, "stone_stairs": true, "blank": 0.0, "inside": [Color(0.55, 0.49, 0.40, 1 / 255.0)],
+	"Clock Tower": {"belfry": true, "wall": BLOCK, "trim": BLUE_P, "hall": 0, "open_hall": true, "roles": [["store"], ["bunk"], ["store"], ["clockwork"], ["clockwork"]], "shutters": false, "pots": false, "stone": true, "stone_stairs": true, "blank": 0.0, "inside": [Color(0.55, 0.49, 0.40, 1 / 255.0)],
 		"open": [[0, "E", 0, "door"], [0, "S", 1, "door"]]},
-	"Town Hall": {"wall": WHITE, "wall2": CREAM, "trim": BLUE_P, "band": B_GREY, "hall": 3, "face": "W", "sign": "TOWN HALL", "room": 70.0, "roles": [["counter", "dining", "office"], ["council", "office", "books"], ["office", "radio", "books"]], "floor0": TILE_GREY, "blank": 0.0, "lit": 0.7,
+	"Town Hall": {"big_lamp": true, "back_door": false, "wall": WHITE, "wall2": CREAM, "trim": BLUE_P, "band": B_GREY, "hall": 3, "face": "W", "sign": "TOWN HALL", "room": 70.0, "roles": [["counter", "dining", "office"], ["council", "office", "books"], ["office", "radio", "books"]], "floor0": TILE_GREY, "blank": 0.0, "lit": 0.7,
 		"open": [[0, "W", 1, "wide"], [0, "W", 3, "wide"], [0, "S", 1, "door"], [1, "W", 5, "door"], [1, "N", 3, "window"]]},
 	"Pharmacy": {"wall": WHITE, "trim": GREEN_P, "band": Color(0.30, 0.44, 0.34, 0.0), "hall": -1, "room0": 60.0, "roles": [["pharmacy", "store"], ["living", "bed"]], "sign": "PHARMACY", "sign_at": 0.38, "sign_col": Color(0.08, 0.30, 0.16), "awning": Color(0.10, 0.36, 0.20), "open": [[0, "S", 0, "shop"], [0, "S", 1, "wide"], [0, "S", 3, "door"], [0, "W", 0, "door"]]},
 	"Library": {"wall": CREAM, "trim": BLUE_P, "hall": 0, "room": 80.0, "roles": [["books", "books"], ["books", "office"]], "sign": "LIBRARY", "blank": 0.0, "open": [[0, "S", 0, "door"], [0, "S", 2, "wide"], [0, "E", 0, "door"]]},
@@ -76,21 +77,83 @@ const HOUSES := {
 	"Carpenter": {"wall": WHITE, "trim": OCHRE_P, "hall": -1, "room0": 70.0, "roles": [["workshop", "store"], ["living", "bed"]], "sign": "CARPENTER", "sign_at": 0.4, "floor0": BARE, "open": [[0, "S", 1, "gate"], [0, "S", 3, "door"], [0, "W", 0, "door"]]},
 	"Tall House": {"wall": WHITE, "wall2": SKY, "trim": BLUE_P, "hall": 0, "roles": [["living", "kitchen"], ["bed", "bed"], ["living", "books"]], "balcony": 2, "open": [[0, "S", 0, "door"], [0, "E", 0, "door"]]},
 	"Bank": {"wall": BLOCK, "wall2": CREAM, "trim": GREY_P, "hall": -1, "room0": 60.0, "roles": [["bank", "vault"], ["office", "office"]], "sign": "BANK", "sign_at": 0.38, "shutters": false, "pots": false, "floor0": TILE_GREY, "open": [[0, "S", 1, "wide"], [0, "S", 3, "door"], [0, "W", 0, "door"]]},
-	"Café": {"wall": WHITE, "trim": TEAL_P, "band": Color(0.24, 0.42, 0.44, 0.0), "room": 999.0, "roles": [["cafe"]], "sign": "CAFE", "sign_col": Color(0.10, 0.28, 0.30), "awning": Color(0.10, 0.34, 0.36), "lit": 1.0, "open": [[0, "S", 0, "shop"], [0, "S", 1, "wide"], [0, "S", 2, "wide"], [0, "S", 3, "shop"], [0, "E", 0, "door"], [0, "W", 0, "door"]]},
-	"Police Station": {"wall": SKY, "trim": BLUE_P, "band": B_BLUE, "hall": 2, "roles": [["counter", "cells", "office"], ["office", "radio", "bunk"]], "sign": "POLICE", "sign_col": Color(0.06, 0.14, 0.34), "pots": false, "open": [[0, "S", 2, "wide"], [0, "S", 4, "door"], [0, "E", 0, "door"], [0, "W", 0, "door"]]},
+	"Café": {"big_lamp": true, "wall": WHITE, "trim": TEAL_P, "band": Color(0.24, 0.42, 0.44, 0.0), "room": 999.0, "roles": [["cafe"]], "sign": "CAFE", "sign_col": Color(0.10, 0.28, 0.30), "awning": Color(0.10, 0.34, 0.36), "lit": 1.0, "open": [[0, "S", 0, "shop"], [0, "S", 1, "wide"], [0, "S", 2, "wide"], [0, "S", 3, "shop"], [0, "E", 0, "door"], [0, "W", 0, "door"]]},
+	"Police Station": {"big_lamp": true, "wall": SKY, "trim": BLUE_P, "band": B_BLUE, "hall": 2, "roles": [["counter", "cells", "office"], ["office", "radio", "bunk"]], "sign": "POLICE", "sign_col": Color(0.06, 0.14, 0.34), "pots": false, "open": [[0, "S", 2, "wide"], [0, "S", 4, "door"], [0, "E", 0, "door"], [0, "W", 0, "door"]]},
 	"Music Shop": {"wall": ROSE, "trim": TEAL_P, "hall": 0, "roles": [["music", "store"], ["living", "bed"]], "sign": "MUSIC", "sign_at": 0.66, "open": [[0, "S", 0, "door"], [0, "S", 1, "door"], [0, "S", 2, "shop"], [0, "E", 0, "door"]]},
 	"Corner House": {"wall": WHITE, "trim": BLUE_P, "hall": -1, "roles": [["living", "kitchen"], ["bed", "books"]], "balcony": 0, "open": [[0, "S", 3, "door"], [0, "W", 0, "door"]]},
 	"Water Tower": {"wall": BLOCK, "trim": GREY_P, "hall": 0, "open_hall": true, "roles": [["pump"], ["store"], ["tank"]], "shutters": false, "pots": false, "stone": true, "stone_stairs": true, "blank": 0.0, "inside": [Color(0.55, 0.49, 0.40, 1 / 255.0)], "open": [[0, "S", 1, "door"], [0, "E", 0, "door"]]},
 	"Top House": {"wall": CREAM, "trim": RED_P, "hall": 0, "roles": [["living", "kitchen"], ["bed", "bed"]], "balcony": 1, "open": [[0, "S", 0, "door"], [0, "S", 2, "door"], [0, "E", 0, "door"]]},
-	"Headquarters": {"wall": BLOCK, "trim": GREY_P, "hall": 3, "room": 58.0, "roles": [["bunk", "radio", "office", "ammo"], ["safe", "map", "office", "radio"], ["office", "bunk", "map", "ammo"]], "floor0": TILE_GREY, "shutters": false, "pots": false, "blank": 0.0, "lit": 0.95, "sign": "HEADQUARTERS", "sign_col": Color(0.10, 0.10, 0.10),
+	"Headquarters": {"big_lamp": true, "safe": true, "wall": BLOCK, "trim": GREY_P, "hall": 3, "room": 58.0, "roles": [["bunk", "radio", "office", "ammo"], ["safe", "map", "office", "radio"], ["office", "bunk", "map", "ammo"]], "floor0": TILE_GREY, "shutters": false, "pots": false, "blank": 0.0, "lit": 0.95, "sign": "HEADQUARTERS", "sign_col": Color(0.10, 0.10, 0.10),
 		"open": [[0, "S", 3, "wide"], [0, "N", 3, "door"], [0, "W", 0, "door"], [0, "E", 0, "door"]]},
 	"Ammo Store": {"wall": BLOCK, "trim": RED_P, "sealed": true, "room": 999.0, "roles": [["ammo"]], "floor0": BARE, "sign": "DANGER", "sign_col": Color(0.55, 0.08, 0.05), "lit": 1.0, "pots": false, "open": [[0, "S", 1, "wide"], [0, "N", 1, "door"]]},
 	"Barracks": {"wall": BLOCK, "trim": GREY_P, "hall": 0, "room": 80.0, "roles": [["bunk", "dining"], ["bunk", "bunk"]], "shutters": false, "pots": false, "floor0": BARE, "sign": "BARRACKS", "sign_col": Color(0.10, 0.10, 0.10), "open": [[0, "S", 0, "door"], [0, "S", 3, "wide"], [0, "N", 2, "door"], [0, "E", 1, "door"]]},
 }
 
 
-static func config(nm: String) -> Dictionary:
-	return HOUSES.get(nm, {"wall": WHITE, "trim": BLUE_P, "roles": [["living"]]})
+## How the house in a plan row looks. The row is [name, x, y, width, depth, floors, roof (1 = you can walk on it)] and, if
+## you like, an eighth field: the name of a style, or {"style": name, ...} with anything this one house has of its own.
+## Styles: the plan's "styles" table {name: {...}} (a style can build on another one: "like": name); without an eighth field
+## a house of the harbour's table (by its name), or a plain one. Colours are [r, g, b, kind] with a kind of town_kit.gd
+## ("tile", "azulejo" ...), or the name of a colour here ("WHITE", "BLUE_P").
+##   how big     "fh": height of a floor (3.1); "run": metres the stairs take (4.2; 5.6 for floors of 4.2); "z0": the ground
+##               floor's height (default: the ground in front of the south side); "hall": the bay the stairs are in, -1 = the last
+##   doors       "face": "S" or "N", the street side; "front_floor", "back_floor": on which floors the street door and the back
+##               door are (a house on a slope: 0 and 1, or 2 and 0; back_floor -1 = none); "shop": true = shop windows there
+##               "open": [[floor, side, bay, kind], ...] anything else: door wide gate window shop balcony slit, "" = blank wall
+##   outside     "wall", "wall2" (upper floors), "front" (the "fronts", default S and N), "trim" (wood), "band" (a strip at the
+##               foot), "surround" (stone frames, a moulding under the roof), "grand": true (corner stones, bands), "tall": 1.4
+##               (higher windows), "balconies": [floors], "shutters", "pots", "vine", "awning", "sign", "sign_at" (0..1), "sign_col"
+##   roof        "terrace": its floor; "roof_things": [crates tank lowwall laundry pergola chimneys chimney skylight garden chairs
+##               loft sandbagnest]; "roof_clear": [[u, v, w, d]] nothing there; "roof_gaps": [[side, at, width]] in the parapet
+##   inside      "roles": [[rooms of the ground floor], [first floor], ...] (names in SETS below); "room", "room0": the biggest a
+##               room gets (m2; 999 = one big room); "open_floors": [0, 1] = the stairs stand in the room; "well": [u, v, w, d, k] =
+##               an open middle up to floor k (role "customs" below, "gallery" round it); "floor0", "floor1", "inside": colours;
+##               "beams"; "lit": how many lamps are on (0..1), "big_lamp"; "daylight": 0.44 = how bright it is away from the
+##               windows; "safe": true = the mission's safe is here (give a room the role "safe")
+static func config(row: Array, plan: Dictionary) -> Dictionary:
+	if row.size() < 8:
+		return HOUSES.get(row[0], {"wall": WHITE, "trim": BLUE_P, "roles": [["living"]]})
+	var own: Dictionary = row[7] if row[7] is Dictionary else {"style": row[7]}
+	var out := {"wall": WHITE, "trim": BLUE_P, "roles": [["living"]]}
+	_style_onto(out, str(own.get("style", "")), plan.get("styles", {}), 0)
+	for k: String in own:
+		out[k] = own[k]
+	for k: String in out:
+		out[k] = _colour(k, out[k])
+	return out
+
+
+static func _style_onto(out: Dictionary, nm: String, styles: Dictionary, deep: int) -> void:
+	if not styles.has(nm):
+		if nm != "":
+			push_warning("no style called '%s' in the plan" % nm)
+		return
+	var st: Dictionary = styles[nm]
+	if st.has("like") and deep < 6:
+		_style_onto(out, str(st["like"]), styles, deep + 1)
+	for k: String in st:
+		if k != "like":
+			out[k] = st[k]
+
+
+const COLOURS := ["wall", "wall2", "front", "trim", "band", "awning", "sign_col", "roof_col", "floor0", "floor1", "terrace", "surround"]
+static var _named := {}
+
+static func _colour(key: String, v: Variant) -> Variant:
+	if key == "inside" and v is Array:
+		return (v as Array).map(func(e: Variant) -> Variant: return colour(e))
+	return colour(v) if key in COLOURS else v
+
+
+## [r, g, b], [r, g, b, "kind"] or a name -> a colour (JSON has no colours).
+static func colour(v: Variant) -> Variant:
+	if v is String:
+		if _named.is_empty():
+			_named = (load("res://scripts/line/town_rooms.gd") as GDScript).get_script_constant_map()
+		return _named.get(v, WHITE)
+	if v is Array and (v as Array).size() >= 3:
+		return Color(v[0], v[1], v[2], (Kit.KINDS[v[3]] if v.size() > 3 else 0) / 255.0)
+	return v
 
 
 # ================================================================ furnishing
@@ -141,6 +204,14 @@ const SETS := {
 	"stables": [["hay", 2], ["barrels", 1], ["chest", 1]],
 	"class": [["blackboard", 1]],
 	"cinema": [],
+	"customs": [["files", 3], ["bench", 2], ["crates", 4], ["barrels", 2], ["sacks", 2], ["rack", 2]],
+	"gallery": [["files", 3], ["desk", 3], ["bench", 3], ["bookcase", 3], ["crates", 2]],
+	"stage": [["crates", 1]],
+	"hats": [["counter", 1], ["shelf", 4], ["bench", 1], ["table", 1]],
+	"toys": [["counter", 1], ["shelf", 5], ["table", 1], ["chest", 2], ["crates", 1]],
+	"sails": [["netrack", 2], ["worktable", 1], ["sacks", 1], ["barrels", 1]],
+	"clocks": [["worktable", 1], ["shelf", 2], ["counter", 1], ["files", 1]],
+	"school": [["blackboard", 1]],
 }
 
 ## piece -> [width, depth, where]
@@ -162,15 +233,15 @@ static func furnish(h, k: int, r: Dictionary) -> void:
 	var list: Array = by_floor[mini(k, by_floor.size() - 1)]
 	var role := ""
 	if r["hall"]:
-		if not h.cfg.get("open_hall", false):
+		if not h.open_floor(k):
 			_hall_things(h, k, r)
 			return
 		role = list[0]
 	else:
-		var first := 1 if h.hall >= 0 and not h.cfg.get("open_hall", false) else 0
+		var first := 1 if h.hall >= 0 and not h.open_floor(k) else 0
 		var q := maxi(0, int(r["i"]) - first)
 		role = list[q % list.size()]
-		if h.cfg.get("open_hall", false):
+		if h.open_floor(k) and h.hall >= 0:
 			role = list[0]
 	r["role"] = role
 	match role:
@@ -180,7 +251,10 @@ static func furnish(h, k: int, r: Dictionary) -> void:
 		"fishmarket": _fishmarket(h, k, r)
 		"stables": _stables(h, k, r)
 		"press": _press(h, k, r)
-		"class": _class(h, k, r)
+		"class", "school": _class(h, k, r)
+		"customs": _customs(h, k, r)
+		"gallery": _gallery(h, k, r)
+		"stage": _stage(h, k, r)
 		"cinema": _cinema(h, k, r)
 		"clockwork": _clockwork(h, k, r)
 		"tank": _tank(h, k, r)
@@ -424,7 +498,7 @@ static func _draw(h, nm: String, r: Dictionary) -> void:
 			h.inn.tube(c0, c1, 0.13, 0.13, 14, Kit.C(Kit.METAL, 0.62, 0.52, 0.26), false, true)
 			h.ib(0.22, 0.84, 0.66, 0.30, 0.90, 0.86, Kit.C(Kit.METAL, 0.62, 0.52, 0.26))
 			h.isol(0, 0, 0.95, 0.85, 1.35, "metal", true)
-			if h.nm == "Headquarters" and not h.cfg_safe_set:
+			if h.cfg.get("safe", false) and not h.cfg_safe_set:
 				h.cfg_safe_set = true
 				h.safe_at = _at(h, 0.48, 1.45, 0.0)
 				h.safe_look = (_at(h, 0.48, 0.4, 0.0) - h.safe_at).normalized()
@@ -802,6 +876,136 @@ static func _tank(h, k: int, r: Dictionary) -> void:
 		h.isol(0.2, 0.2, 2.2, 2.2, 2.35, "metal", true)
 
 
+## A puppet theatre: a striped booth at the far (south) end, benches in rows in front of it.
+static func _stage(h, k: int, r: Dictionary) -> void:
+	var u0 := float(r["u0"])
+	var u1 := float(r["u1"])
+	var c := (u0 + u1) * 0.5
+	if h.place_at(k, c - 1.7, 1.15, 3.4, 1.2, 0):
+		var red := Kit.C(Kit.STRIPES, 0.52, 0.07, 0.06)
+		h.ib(0, 0, 0, 3.4, 1.2, 1.25, red)
+		h.ib(0, 0, 1.25, 0.55, 1.2, 2.5, red)
+		h.ib(2.85, 0, 1.25, 3.4, 1.2, 2.5, red)
+		h.ib(0.55, 0, 2.15, 2.85, 1.2, 2.5, red)
+		h.ib(0.55, 0.05, 1.25, 2.85, 0.1, 2.15, Kit.C(Kit.GLOW, 0.24, 0.34, 0.46))
+		h.ib(0.45, 1.05, 1.22, 2.95, 1.32, 1.30, OAK, 0)
+		for q in 3:                                          # the actors, waiting
+			var a := 0.95 + q * 0.75
+			h.ib(a - 0.09, 0.95, 1.30, a + 0.09, 1.07, 1.60, Kit.CK(Kit.PLAIN, [Color(0.10, 0.30, 0.44), Color(0.60, 0.42, 0.08), Color(0.42, 0.10, 0.24)][q]))
+			h.inn.dome(_at(h, a, 1.01, 1.68), Vector3(0.09, 0.10, 0.09), 8, 5, Kit.C(Kit.PLAIN, 0.66, 0.48, 0.36), -PI * 0.5)
+		h.isol(0, 0, 3.4, 1.2, 2.5, "wood", true)
+	for row in 4:
+		for side in 2:
+			if h.place_at(k, c - 4.0 + side * 4.6, 4.1 + row * 1.35, 3.4, 0.5, 0):
+				h.ib(0, 0.05, 0.42, 3.4, 0.42, 0.48, LYING, 0)
+				h.ib(0, 0.0, 0.62, 3.4, 0.05, 0.90, LYING, 0)
+				for q in 3:
+					h.ib(0.1 + q * 1.55, 0.02, 0, 0.2 + q * 1.55, 0.40, 0.90 if q % 2 else 0.42, OAK)
+				h.isol(0, 0, 3.4, 0.45, 0.88, "wood", true)
+	h.lamps_real.append([h.P(c, 3.4, k * h.fh + 2.2), 0.7, 7.0, Color(1.0, 0.70, 0.40)])
+
+
+## The customs hall: a long room two floors high, columns along the gallery, a wide staircase up to it.
+static func _customs(h, k: int, _r: Dictionary) -> void:
+	var well: Rect2 = h._well(k + 1)
+	var up: float = h.fh
+	var white := Kit.C(Kit.PLASTER, 0.78, 0.75, 0.68)
+	var stone := Kit.C(Kit.CONCRETE, 0.62, 0.58, 0.51)
+	# the staircase climbs north and ends at the gallery's edge
+	var sw := 2.6
+	var su: float = well.get_center().x - sw * 0.5
+	var ln := up / 0.66
+	var v0: float = well.end.y - ln
+	if h.place_at(k, su - 0.35, v0 - 0.1, sw + 0.7, ln + 0.1, 0):
+		var n := roundi(up / 0.18)
+		for q in n:
+			var a := v0 + ln * q / n
+			h._ibox(su, a, k * h.fh, su + sw, a + ln / n, k * h.fh + up * (q + 0.5) / n, stone, 1)
+			h._ibox(su + 0.35, a - 0.012, k * h.fh + up * maxf(0.0, q - 0.5) / n + 0.02, su + sw - 0.35, a + ln / n - 0.02, k * h.fh + up * (q + 0.5) / n + 0.012, Kit.C(Kit.PLAIN, 0.34, 0.07, 0.06), 1)
+		var pts := PackedVector3Array()
+		for u: float in [su, su + sw]:
+			pts.append(h.P(u, v0, k * h.fh))
+			pts.append(h.P(u, well.end.y, (k + 1) * h.fh))
+			pts.append(h.P(u, well.end.y, k * h.fh - 0.05))
+			pts.append(h.P(u, v0, k * h.fh - 0.05))
+		h.sol.hull(pts, "stone")
+		for u: float in [su - 0.12, su + sw + 0.12]:
+			var hp := PackedVector3Array()
+			for uu: float in [u - 0.12, u + 0.12]:
+				hp.append(h.P(uu, v0, k * h.fh))
+				hp.append(h.P(uu, v0, k * h.fh + 0.95))
+				hp.append(h.P(uu, well.end.y, k * h.fh))
+				hp.append(h.P(uu, well.end.y, k * h.fh + up + 0.95))
+			h.sol.hull(hp, "stone")
+			h.inn.face(hp[0], hp[1], hp[3], hp[2], white, Vector3(-1, 0, 0))
+			h.inn.face(hp[4], hp[5], hp[7], hp[6], white, Vector3(1, 0, 0))
+			h.inn.face(hp[1], hp[5], hp[7], hp[3], stone, Vector3.UP)
+			h.inn.face(hp[0], hp[4], hp[5], hp[1], white, Vector3(0, 0, 1))
+			h.inn.face(hp[2], hp[6], hp[7], hp[3], white, Vector3(0, 0, -1))
+	# columns that carry the gallery and the floor above
+	var n_ := maxi(3, roundi(well.size.x / 5.4))
+	for side in 2:
+		var v: float = well.position.y - 0.32 if side == 0 else well.end.y + 0.32
+		for q in n_ + 1:
+			var u := lerpf(well.position.x, well.end.x, float(q) / n_)
+			if absf(u - well.get_center().x) < sw * 0.5 + 0.5:
+				continue
+			if h.place_at(k, u - 0.27, v - 0.27, 0.54, 0.54, 0):
+				var c: Vector3 = h.P(u, v, k * h.fh)
+				h.inn.box(c.x - 0.33, c.y, c.z - 0.33, c.x + 0.33, c.y + 0.5, c.z + 0.33, stone, 1)
+				h.inn.tube(c + Vector3(0, 0.5, 0), c + Vector3(0, up * 2.0 - 0.6, 0), 0.23, 0.20, 14, white, false, false)
+				h.inn.box(c.x - 0.33, c.y + up * 2.0 - 0.6, c.z - 0.33, c.x + 0.33, c.y + up * 2.0 - h.SLAB, c.z + 0.33, stone)
+				h.sol.box(c.x - 0.24, c.y, c.z - 0.24, c.x + 0.24, c.y + up * 2.0 - 0.3, c.z + 0.24, "stone")
+				h.cover_boxes.append([c, Vector3(0.75, 1.9, 0.75), 0.0, h.nm])
+	# counters with brass rails, the scales, goods waiting for a stamp
+	for q in 4:
+		var u: float = well.position.x + 1.6 + q * (well.size.x - 3.2 - 4.0) / 3.0
+		if h.place_at(k, u, well.position.y + 1.7, 4.0, 0.7, 0, 0.9):
+			h.ib(0, 0, 0, 4.0, 0.66, 1.02, OAK)
+			h.ib(-0.05, -0.04, 1.02, 4.05, 0.72, 1.09, DARKOAK, 0)
+			for e in 9:
+				h.ic(0.1 + e * 0.475, 0.06, 1.09, 1.62, 0.012, 0.012, 5, Kit.C(Kit.METAL, 0.62, 0.48, 0.20))
+			h.ib(0.05, 0.05, 1.60, 3.95, 0.075, 1.63, Kit.C(Kit.METAL, 0.62, 0.48, 0.20), 0)
+			h.ib(0.5, 0.25, 1.09, 0.9, 0.55, 1.13, LINEN)
+			h.ib(2.4, 0.2, 1.09, 2.75, 0.5, 1.36, Kit.C(Kit.METAL, 0.16, 0.16, 0.15))
+			h.isol(0, 0, 4.0, 0.7, 1.09, "wood", true)
+	for e: Array in [[well.position.x + 3.0, well.end.y - 3.2], [well.end.x - 5.0, well.end.y - 3.4], [well.position.x + 7.4, well.end.y - 4.4], [well.end.x - 9.4, well.end.y - 4.2]]:
+		if h.place_at(k, e[0], e[1], 2.5, 1.35, 0, 0.9):
+			_crate(h, 0.03, 0.03, 0.0, 1.2, PINE)
+			_crate(h, 1.27, 0.08, 0.0, 1.15, OAK)
+			_crate(h, 0.5, 0.1, 1.2, 0.95, OAK)
+			h.isol(0, 0, 2.45, 1.28, 1.2, "wood", true)
+			h.isol(0.5, 0.1, 1.45, 1.05, 2.15)
+
+
+## The gallery round the hall's open middle: an iron railing with a broad wooden rest (people can shoot over it).
+static func _gallery(h, k: int, _r: Dictionary) -> void:
+	var well: Rect2 = h._well(k)
+	var hh: float = k * h.fh
+	var gap := [well.get_center().x - 1.3, well.get_center().x + 1.3]
+	var iron := Kit.C(Kit.METAL, 0.10, 0.12, 0.11)
+	var t := 0.12
+	for e: Array in [[well.position.x - t, well.position.y - t, well.end.x + t, well.position.y], [well.position.x - t, well.end.y, gap[0], well.end.y + t], [gap[1], well.end.y, well.end.x + t, well.end.y + t],
+			[well.position.x - t, well.position.y, well.position.x, well.end.y], [well.end.x, well.position.y, well.end.x + t, well.end.y]]:
+		var along_u: bool = float(e[2]) - float(e[0]) > float(e[3]) - float(e[1])
+		h._ibox(float(e[0]) - 0.03, float(e[1]) - 0.03, hh + 0.90, float(e[2]) + 0.03, float(e[3]) + 0.03, hh + 0.98, DARKOAK, 0)
+		h._ibox(e[0], e[1], hh, e[2], e[3], hh + 0.10, Kit.C(Kit.CONCRETE, 0.62, 0.58, 0.51), 1)
+		var ln: float = float(e[2]) - float(e[0]) if along_u else float(e[3]) - float(e[1])
+		var n := roundi(ln / 0.24)
+		for q in n:
+			var a := (q + 0.5) * ln / n
+			var u: float = float(e[0]) + a if along_u else (float(e[0]) + float(e[2])) * 0.5
+			var v: float = (float(e[1]) + float(e[3])) * 0.5 if along_u else float(e[1]) + a
+			h._ibox(u - 0.012, v - 0.012, hh + 0.10, u + 0.012, v + 0.012, hh + 0.90, iron, 3)
+		var c := Vector2((float(e[0]) + float(e[2])) * 0.5, (float(e[1]) + float(e[3])) * 0.5)
+		var sz := Vector2(float(e[2]) - float(e[0]), float(e[3]) - float(e[1]))
+		h.sol.box(h.o.x + float(e[0]), h.z0 + hh, h.o.z - float(e[3]), h.o.x + float(e[2]), h.z0 + hh + 0.96, h.o.z - float(e[1]), "metal")
+		h.cover_boxes.append([h.P(c.x, c.y, hh), Vector3(sz.x, 0.96, sz.y), 0.0, h.nm])
+	h.keep[k].append(Rect2(gap[0] - 0.4, well.end.y, gap[1] - gap[0] + 0.8, 3.0))
+	h.keep[k].append(well.grow(1.3))
+	h.items[k].append([well.grow(0.2), 0, false])
+
+
 # ================================================================ up on the roof
 static func rooftop(h) -> void:
 	var k: int = h.floors
@@ -809,13 +1013,25 @@ static func rooftop(h) -> void:
 	h.it_h = k * h.fh
 	var r := {"floor": k, "u0": 1.75, "v0": 1.75, "u1": h.w - 1.75, "v1": h.d - 1.75, "i": 0, "hall": false}
 	for gp: Array in h.gaps:
-		h.keep[k].append(Rect2(float(gp[1]) - 1.2, h.d - 3.2, 2.4, 3.2))
+		match gp[0]:
+			"N": h.keep[k].append(Rect2(float(gp[1]) - 1.2, h.d - 3.2, 2.4, 3.2))
+			"S": h.keep[k].append(Rect2(float(gp[1]) - 1.2, 0.0, 2.4, 3.2))
+			"W": h.keep[k].append(Rect2(0.0, float(gp[1]) - 1.2, 3.2, 2.4))
+			_: h.keep[k].append(Rect2(h.w - 3.2, float(gp[1]) - 1.2, 3.2, 2.4))
+	for e: Array in h.cfg.get("roof_clear", []):            # [u, v, width, depth]: nothing stands there
+		h.keep[k].append(Rect2(e[0], e[1], e[2], e[3]))
 	h.inn.day = Vector2(1, 0)
-	if h.nm == "Clock Tower":
+	if h.cfg.get("belfry", false):
 		_belfry(h)
 		return
 	var stuff := []
-	if h.fort:
+	var keep_inn: Kit.Geo = h.inn
+	if h.cfg.has("roof_things"):
+		stuff = h.cfg["roof_things"]
+	elif h.own:                                              # an old city: every roof is somebody's garden
+		stuff = [["chimneys", "laundry", "garden", "skylight", "crates", "laundry"], ["skylight", "chimneys", "lowwall", "laundry", "chairs", "garden"], ["loft", "chimneys", "garden", "laundry", "lowwall"],
+			["garden", "chairs", "chimneys", "skylight", "tank", "laundry"]][g.randi() % 4]
+	elif h.fort:
 		stuff = ["crates", "sandbagnest", "crates"]
 	elif h.w * h.d < 100.0:
 		stuff = ["crates", "tank"]
@@ -862,6 +1078,69 @@ static func rooftop(h) -> void:
 					h.shell.box(minf(a.x, b.x), a.y, minf(a.z, b.z), maxf(a.x, b.x), b.y, maxf(a.z, b.z), h.cfg["wall"], 1)
 					h.shell.box(minf(a.x, b.x) - 0.06, b.y, minf(a.z, b.z) - 0.06, maxf(a.x, b.x) + 0.06, b.y + 0.08, maxf(a.z, b.z) + 0.06, WHITE, 0)
 					h.isol(0.1, 0.1, 0.6, 0.6, 1.55, "concrete")
+			"chimneys":                                      # a stack with clay pots: stops anything
+				if h.place(r, 1.7, 0.6, "mid"):
+					var a := _at(h, 0.0, 0.0, 0)
+					var b := _at(h, 1.7, 0.6, 1.75)
+					h.shell.box(minf(a.x, b.x), a.y, minf(a.z, b.z), maxf(a.x, b.x), b.y, maxf(a.z, b.z), WHITE, 1)
+					h.shell.box(minf(a.x, b.x) - 0.06, b.y, minf(a.z, b.z) - 0.06, maxf(a.x, b.x) + 0.06, b.y + 0.09, maxf(a.z, b.z) + 0.06, Kit.C(Kit.RUBBLE, 0.50, 0.27, 0.18), 0)
+					for q in 3:
+						var c := _at(h, 0.32 + q * 0.53, 0.3, 1.84)
+						h.det.tube(c, c + Vector3(0, 0.42, 0), 0.13, 0.10, 9, Kit.C(Kit.PLAIN, 0.52, 0.26, 0.16), false, false)
+						h.det.tube(c + Vector3(0, 0.46, 0), c + Vector3(0, 0.60, 0), 0.19, 0.03, 9, Kit.C(Kit.PLAIN, 0.52, 0.26, 0.16), true, false)
+					h.isol(0, 0, 1.7, 0.6, 1.84, "stone", true)
+			"skylight":
+				if h.place(r, 1.9, 1.2, "mid"):
+					var a := _at(h, 0.0, 0.0, 0)
+					var b := _at(h, 1.9, 1.2, 0)
+					var lo := Vector3(minf(a.x, b.x), a.y, minf(a.z, b.z))
+					var hi := Vector3(maxf(a.x, b.x), a.y + 0.62, maxf(a.z, b.z))
+					h.shell.box(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, WHITE, 1 | 2)
+					var ridge := (hi.z - lo.z) * 0.28
+					var pane := Kit.C(Kit.METAL, 0.20, 0.27, 0.31)
+					h.det.face(Vector3(lo.x, hi.y, lo.z), Vector3(hi.x, hi.y, lo.z), Vector3(hi.x, hi.y + ridge, (lo.z + hi.z) * 0.5), Vector3(lo.x, hi.y + ridge, (lo.z + hi.z) * 0.5), pane, Vector3(0, 1, -1))
+					h.det.face(Vector3(lo.x, hi.y, hi.z), Vector3(hi.x, hi.y, hi.z), Vector3(hi.x, hi.y + ridge, (lo.z + hi.z) * 0.5), Vector3(lo.x, hi.y + ridge, (lo.z + hi.z) * 0.5), pane, Vector3(0, 1, 1))
+					for x: float in [lo.x, hi.x]:
+						h.det.tri(Vector3(x, hi.y, lo.z), Vector3(x, hi.y, hi.z), Vector3(x, hi.y + ridge, (lo.z + hi.z) * 0.5), Vector3(signf(x - lo.x - 0.1), 0, 0), WHITE)
+					for q in 5:
+						var x := lerpf(lo.x, hi.x, q / 4.0)
+						for sd: float in [-1.0, 1.0]:
+							h.det.tube(Vector3(x, hi.y + 0.01, (lo.z + hi.z) * 0.5 + sd * (hi.z - lo.z) * 0.5), Vector3(x, hi.y + ridge + 0.01, (lo.z + hi.z) * 0.5), 0.022, 0.022, 4, WHITE, false, false)
+					h.isol(0, 0, 1.9, 1.2, 0.92, "metal", true)
+			"garden":                                        # boxes of earth with vegetables, and a lemon tree in a tub
+				if h.place(r, 2.6, 0.9, "mid"):
+					h.inn = h.det
+					h.ib(0, 0, 0, 1.75, 0.9, 0.62, OAK)
+					h.ib(0.06, 0.06, 0.6, 1.69, 0.84, 0.64, Kit.C(Kit.DIRT, 0.27, 0.20, 0.14))
+					h.ic(2.18, 0.45, 0.0, 0.62, 0.27, 0.36, 12, Kit.C(Kit.PLAIN, 0.50, 0.25, 0.15))
+					h.ic(2.18, 0.45, 0.6, 1.35, 0.045, 0.03, 6, DARKOAK)
+					for q in 70:
+						var at := _at(h, h.vis.randf_range(0.12, 1.63), h.vis.randf_range(0.12, 0.78), 0.66 + h.vis.randf() * 0.22)
+						h.leaf(h.det, h.vis, at, h.vis.randf_range(0.06, 0.12), Color(0.18, 0.30, 0.08) if q % 5 else Color(0.62, 0.10, 0.06))
+					for q in 90:
+						var d := Vector3(h.vis.randf() - 0.5, h.vis.randf() - 0.5, h.vis.randf() - 0.5).normalized()
+						h.leaf(h.det, h.vis, _at(h, 2.18, 0.45, 1.75) + d * h.vis.randf_range(0.25, 0.52), h.vis.randf_range(0.08, 0.14), Color(0.10, 0.22, 0.07) if q % 8 else Color(0.80, 0.62, 0.08))
+					h.inn = keep_inn
+					h.isol(0, 0, 1.75, 0.9, 0.66, "wood", false)
+					h.isol(1.82, 0.1, 2.54, 0.8, 0.9, "stone")
+			"chairs":
+				if h.place(r, 1.3, 1.3, "mid"):
+					h.inn = h.det
+					_table(h, 0.65, 0.65, true)
+					h.inn = keep_inn
+			"loft":                                          # a pigeon loft: slats, a little pitched roof, a landing board
+				if h.place(r, 1.7, 1.2, "mid"):
+					h.inn = h.det
+					h.ib(0.05, 0.05, 0.25, 1.65, 1.15, 1.55, Kit.C(Kit.PAINT, 0.62, 0.66, 0.62))
+					for q in 4:
+						h.ib(0.08 + (q % 2) * 1.44, 0.08 + (q / 2) * 0.94, 0, 0.18 + (q % 2) * 1.44, 0.18 + (q / 2) * 0.94, 0.25, OAK)
+					h.ib(-0.08, -0.08, 1.55, 1.78, 1.28, 1.63, Kit.C(Kit.TILE, 0.55, 0.32, 0.23), 0)
+					h.ib(0.2, -0.05, 1.63, 1.5, 1.25, 1.75, Kit.C(Kit.TILE, 0.55, 0.32, 0.23), 1)
+					for q in 5:
+						h.ib(0.22 + q * 0.27, 1.15, 0.95, 0.36 + q * 0.27, 1.16, 1.18, Kit.C(Kit.PLAIN, 0.03, 0.03, 0.03))
+					h.ib(0.1, 1.15, 0.86, 1.6, 1.36, 0.90, OAK, 0)
+					h.inn = keep_inn
+					h.isol(0, 0, 1.7, 1.2, 1.7, "wood", true)
 			"sandbagnest":
 				if h.place(r, 2.4, 0.6, "mid"):
 					var a := _at(h, 1.2, 0.3, 0)

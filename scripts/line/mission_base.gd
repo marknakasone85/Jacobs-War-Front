@@ -1,0 +1,1061 @@
+extends Node
+## What every mission shares (design/LEVELS.md): it puts enemies down, sends waves and trucks, keeps the list of what to do
+## and the checkpoints, drops supplies, and ends the level. Each level's own file extends this and fills in:
+##   _set_up()            drums, boxes, where you start (before anybody is there)
+##   _ride()              the way in; ends with _begin(1). Leave it out and you start at once
+##   _step(n)             step n begins: title, hint, aim, tasks, enemies, radio
+##   _run(dt, me)         every physics step
+##   _used(u), _blast(p, r, who), _animal_key(), _b_key() -> bool, _auto() -> where the test player goes
+## Nobody loses: if you go down and nobody reaches you, you start again from the last checkpoint.
+
+const G := preload("res://scripts/line/guns.gd")
+const Animals := preload("res://scripts/battle/models_animal.gd")
+const Car := preload("res://scripts/line/car.gd")
+const Truck := preload("res://scripts/line/truck.gd")
+const HQ := "Home Plate"
+const ALIVE := 30                 # never more of them at once than this: the rest wait their turn just out of town
+
+var game: Node
+var level: Node3D
+var plan: Dictionary
+var info: Dictionary = {}         # this level's row in levels.gd
+var step := 0
+var title := ""                   # what to do, for the panel
+var hint := ""                    # how
+var aim := Vector3.INF            # where the marker points
+var aim_name := ""                # and what's there ("Headquarters")
+var progress := -1.0              # 0..1 for a bar, -1 = none
+var progress_text := ""
+var counter := ""                 # "4 enemies left"
+var tasks: Array = []             # a list to tick off, on the screen as long as there is one: [text, done, note]
+var done := false
+var strikes: Array = []           # shells on their way: {pos, r, t, all}
+var crates: Array = []            # green ammo boxes
+var gates: Array = []             # shut gates for the map: [[x0, y0], [x1, y1]] in the plan
+var animal: Node3D                # the level's helper
+var animal_name := ""
+var animal_state := "none"        # none waiting going back clear
+var charges := false              # the animal's charges are where they should be, and it's clear: B
+
+var _check := Vector3.ZERO
+var _mine: Array = []             # enemies of this step
+var _t := 0.0
+var _phase := 0
+var _wave := 0
+var _hold := 0.0
+var _lost := false                # the place was taken back once in this wave
+var _flush_t := 0.0
+var _flush_n := 0
+var _rocket_t := 0.0
+var _said := {}
+var _last_n := -1
+var _later: Array = []            # [seconds, place]: bangs still to come
+var _coming: Array = []           # soldiers waiting for room: [kit, from, to]
+var _ghost := {}                  # where a bomb pack goes: a gold one blinks there
+var _animal_path := PackedVector3Array()
+var _animal_i := 0
+var _animal_speed := 3.1
+var animal_does := {}            # more for the animal's model: {"speed": 2.0, "alert": true}...
+var _animal_flies := false
+var _animal_safe := 26.0          # this far from what it delivered to, it's clear
+var _auto_t := 0.0
+var _end_t := 0.0
+var _cars: Array = []             # what everybody rides in on
+var _riders := {}
+var _ride_t := 0.0
+var _ride_secs := 20.0
+var _ride_yaw := 0.0
+var _landing := Callable()
+var _sliders: Array = []          # who's on the wire: {who, a, b, s, v, wait}
+
+
+func setup(g: Node) -> void:
+	game = g
+	level = g.level
+	plan = g.level_plan
+	info = g.level_info
+	_set_up()
+	_make_us()
+	var from := int(Settings.arg("line-step", "0"))
+	if from > 0:
+		_skip_to(from)
+	else:
+		step = 0
+		game.playing = false
+		_ride()
+
+
+# ---------------------------------------------------------------- for each level to fill in
+func _set_up() -> void:
+	pass
+
+
+func _ride() -> void:
+	_begin.call_deferred(1)
+
+
+func _step(_n: int) -> void:
+	pass
+
+
+func _run(_dt: float, _me: Vector3) -> void:
+	pass
+
+
+func _used(_u: Dictionary) -> void:
+	pass
+
+
+func _blast(_p: Vector3, _r: float, _who: Node) -> void:
+	pass
+
+
+func _animal_key() -> void:
+	pass
+
+
+func _b_key() -> bool:
+	return false
+
+
+func _auto() -> Vector3:
+	return aim
+
+
+func _auto_press() -> void:
+	pass
+
+
+# ---------------------------------------------------------------- the ride in
+## Everybody sits in something that moves along a path. `cars`: [{node, way: [points], seats: [offsets], bank (how much it
+## leans)}]; you are in the first one. After `secs` (or a key) `land` is called: put everybody down and _begin(1).
+func ride_in(cars: Array, secs: float, land: Callable) -> void:
+	_cars = cars
+	_ride_secs = secs
+	_ride_t = 0.0
+	_landing = land
+	var all: Array = [game.me] + game.squad()
+	var i := 0
+	for u in all:
+		var k := 0
+		var n := i
+		while k < cars.size() - 1 and n >= (cars[k]["seats"] as Array).size():
+			n -= (cars[k]["seats"] as Array).size()
+			k += 1
+		u.set_physics_process(false)
+		_riders[u] = [k, (cars[k]["seats"] as Array)[n % (cars[k]["seats"] as Array).size()]]
+		i += 1
+
+
+## True while the mission moves the camera.
+func camera(dt: float) -> bool:
+	if step != 0 or done or _cars.is_empty():
+		return false
+	_ride_t += dt
+	var k := clampf(_ride_t / _ride_secs, 0.0, 1.0)
+	var e := k if k < 0.7 else 0.7 + 0.3 * (1.0 - pow(1.0 - (k - 0.7) / 0.3, 2.0)) * (1.0 if k < 1.0 else 1.0)
+	for c in _cars:
+		var way: Array = c["way"]
+		var len_ := 0.0
+		for i in way.size() - 1:
+			len_ += (way[i] as Vector3).distance_to(way[i + 1])
+		var p := _along(way, e * len_)
+		var q := _along(way, minf(len_, e * len_ + 2.0))
+		var n: Node3D = c["node"]
+		var shake := (1.0 - k * 0.6) * float(c.get("shake", 1.0))
+		n.global_position = p + Vector3(sin(_ride_t * 1.7) * 0.06, sin(_ride_t * 2.3) * 0.07, 0) * shake
+		var d := q - p
+		d.y = 0.0
+		if d.length() > 0.05:
+			var yaw := atan2(-d.x, -d.z)
+			var turn := angle_difference(n.rotation.y, yaw)
+			n.rotation.y = lerp_angle(n.rotation.y, yaw, minf(1.0, dt * 2.0)) if _ride_t > 0.1 else yaw
+			n.rotation.z = lerpf(n.rotation.z, clampf(turn * 0.8, -0.35, 0.35) * float(c.get("bank", 1.0)), minf(1.0, dt * 2.0))
+		if c.has("each"):
+			(c["each"] as Callable).call(dt, k)
+	for u in _riders:
+		var s: Array = _riders[u]
+		var nd: Node3D = _cars[int(s[0])]["node"]
+		u.global_position = nd.to_global(s[1])
+		u.rotation.y = nd.rotation.y
+		u.ctl["yaw"] = nd.rotation.y
+		u.crouch = 1.0
+		u._animate(dt)
+	var mine: Array = _riders[game.me]
+	var car: Node3D = _cars[int(mine[0])]["node"]
+	if _ride_t < 0.1:
+		game._yaw = car.rotation.y
+	else:                           # you turn with what you sit in, and look about from there
+		game._yaw = wrapf(game._yaw + angle_difference(_ride_yaw, car.rotation.y), -PI, PI)
+	_ride_yaw = car.rotation.y
+	var cam: Camera3D = game.cam
+	cam.global_position = car.to_global((mine[1] as Vector3) + Vector3(0, 0.95, 0))
+	cam.rotation = Vector3(game._pitch, game._yaw, car.rotation.z * 0.6)
+	cam.fov = Settings.fov
+	if k >= 1.0:
+		for u in _riders:
+			u.set_physics_process(true)
+			u.velocity = Vector3.ZERO
+		_riders.clear()
+		var land := _landing
+		_landing = Callable()
+		land.call()
+		_begin(1)
+	return true
+
+
+static func _along(way: Array, s: float) -> Vector3:
+	for i in way.size() - 1:
+		var l := (way[i] as Vector3).distance_to(way[i + 1])
+		if s <= l:
+			return (way[i] as Vector3).lerp(way[i + 1], s / maxf(l, 0.001))
+		s -= l
+	return way[-1]
+
+
+func skip() -> void:
+	if step == 0 and _ride_t > 1.0:
+		_ride_t = _ride_secs
+
+
+## Everybody gets off here, side by side, on ground you can stand on.
+func put_us(p: Vector3, yaw := 0.0) -> void:
+	var i := 0
+	var right := Vector3(cos(yaw), 0, -sin(yaw))
+	for u in [game.me] + game.squad():
+		var q := p + right * ((i % 3) - 1) * 1.4 + Vector3(sin(yaw), 0, cos(yaw)) * float(i / 3) * 1.5
+		u.global_position = (level.near(q) if level.has_method("near") else q) + Vector3(0, 0.15, 0)
+		u.velocity = Vector3.ZERO
+		i += 1
+	game._yaw = yaw
+	game._pitch = 0.0
+
+
+# ---------------------------------------------------------------- riding and shooting
+## A helicopter, boat or car to ride on (carrier.gd).
+func carrier(kind: String, p: Vector3, yaw := 0.0) -> Node3D:
+	var c: Node3D = (load("res://scripts/line/carrier.gd") as GDScript).new()
+	c.setup(game, kind, p, yaw)
+	return c
+
+
+## Everybody gets on: you first, the others wherever they are.
+func board_all(c: Node3D) -> void:
+	c.board(game.me)
+	game._ride_yaw = c.rotation.y
+	for u in game.squad():
+		if u.downed:
+			u.get_up(0.6)
+		c.board(u)
+	game.hud.tip("carrier", "You ride and shoot: look round with the mouse, the squad shoots too. E gets you off when it says so.", 8.0)
+
+
+## Everybody gets off here.
+func get_off(c: Node3D, p: Vector3, yaw := INF) -> void:
+	var keep: float = game._yaw
+	for u in c.riders.duplicate():
+		c.let_off(u, p + Vector3(0, 0.2, 0))
+	put_us(p, keep if yaw == INF else yaw)
+	c.offer = ""
+
+
+## Somewhere to get on it again: a marker, E, and off you go. `then` is called when everybody sits.
+func offer_ride(c: Node3D, p: Vector3, text: String, mark: String, then: Callable) -> void:
+	game.uses.append({"id": "board", "pos": p + Vector3(0, 0.8, 0), "r": 4.0, "text": "Hold E: " + text, "secs": 0.5, "mark": mark, "job": "hold E there", "carrier": c, "then": then})
+
+
+# ---------------------------------------------------------------- a wire to slide down
+## E at the top, and down you go, hanging from it. Your squad comes after you, one by one.
+func add_wire(a: Vector3, b: Vector3, text := "slide down the wire") -> void:
+	var m := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.02
+	c.bottom_radius = 0.02
+	c.height = a.distance_to(b)
+	c.radial_segments = 6
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12, 0.12, 0.12)
+	mat.metallic = 0.6
+	c.material = mat
+	m.mesh = c
+	game.add_child(m)
+	m.global_position = (a + b) * 0.5
+	m.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
+	game.uses.append({"id": "wire", "pos": Vector3(a.x, a.y - 1.2, a.z), "r": 2.2, "text": "Hold E: " + text, "secs": 0.35, "a": a, "b": b})
+
+
+func _slide(dt: float) -> void:
+	for s in _sliders.duplicate():
+		s["wait"] = float(s["wait"]) - dt
+		if float(s["wait"]) > 0.0:
+			continue
+		var u: Node = s["who"]
+		if not is_instance_valid(u) or not u.alive:
+			_sliders.erase(s)
+			continue
+		var a: Vector3 = s["a"]
+		var b: Vector3 = s["b"]
+		if float(s["s"]) == 0.0:
+			u.set_physics_process(false)
+			if u == game.me:
+				game.bank.play_flat("knife/swish", 2.0, 0.6)
+		s["v"] = minf(13.0, float(s["v"]) + 9.0 * dt)
+		s["s"] = float(s["s"]) + float(s["v"]) * dt
+		var k := float(s["s"]) / a.distance_to(b)
+		if k >= 1.0:
+			_sliders.erase(s)
+			u.set_physics_process(true)
+			u.velocity = (b - a).normalized() * 3.0
+			u._fall = 0.0
+			var end: Vector3 = level.near(b) if level.has_method("near") else b - Vector3(0, 1.9, 0)
+			if end.distance_to(b) < 5.0:
+				u.global_position = end + Vector3(0, 0.1, 0)
+			continue
+		u.global_position = a.lerp(b, k) - Vector3(0, 2.05, 0)
+		u.velocity = (b - a).normalized() * float(s["v"])
+
+
+func _slide_down(u: Dictionary) -> void:
+	var wait := 0.0
+	for w in [game.me] + game.squad():
+		if w == game.me or w.active() and w.brain and w.brain.order == Vector3.INF and w.global_position.distance_to(game.me.global_position) < 60.0:
+			_sliders.append({"who": w, "a": u["a"], "b": u["b"], "s": 0.0, "v": 3.0, "wait": wait})
+			wait += 1.1
+
+
+## On the wire now?
+func sliding(u: Node) -> bool:
+	return _sliders.any(func(s): return s["who"] == u and float(s["wait"]) <= 0.0)
+
+
+# ---------------------------------------------------------------- places and people
+## A point of the plan (metres east and north) on the ground.
+func at(x: float, y: float) -> Vector3:
+	var s: Array = plan.get("size", [260, 232])
+	var gx := x - float(s[0]) * 0.5
+	var gz := float(s[1]) * 0.5 - y
+	return Vector3(gx, level.ground_at(gx, gz), gz)
+
+
+func spots(list: Array, kits: Array, mode := "guard", look := Vector3.ZERO) -> void:
+	for i in list.size():
+		_put(str(kits[i % kits.size()]), mode, at(float(list[i][0]), float(list[i][1])), look)
+
+
+func checkpoint() -> Vector3:
+	return _check
+
+
+func _make_us() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var signs: Array = Profile.data.get("line_squad", [])
+	if signs.size() != 4:
+		signs = G.call_signs(4, rng)
+		Profile.data["line_squad"] = signs
+		if Profile.has_method("save"):
+			Profile.save()
+	var you := str(Profile.data.get("line_sign", ""))
+	if you == "":
+		you = "Player 1"
+	var p := _check
+	var m: Node = game.add_fighter(1, game.kit, you, p, 0.0)
+	game.take_over(m)
+	var kits := ["sniper", "medic", "engineer", "heavy"]
+	for i in 4:
+		var f: Node = game.add_fighter(1, kits[i], str(signs[i]), p + Vector3(-3.0 + i * 1.8, 0.2, 2.0), 0.0)
+		f.role = kits[i]
+		game.add_brain(f, "squad")
+
+
+func _who(role: String) -> String:
+	for s in game.squad():
+		if s.kit_id == role and s.active():
+			return s.call_sign
+	var any: Array = game.squad().filter(func(o): return o.active())
+	return any[0].call_sign if not any.is_empty() else HQ
+
+
+func say(role: String, text: String, key := "", at_pos := Vector3.INF, urge := 0.4) -> void:
+	if key != "":
+		if _said.has(key):
+			return
+		_said[key] = true
+	game.calls.say(HQ if role == "hq" else _who(role), text, 5, "", 0.0, at_pos, Callable(), urge)
+
+
+static func _cap(r: float, l: float) -> CapsuleMesh:
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = l
+	return c
+
+
+static func _part(m: Mesh, mat: Material, p: Vector3, r: Vector3) -> MeshInstance3D:
+	var i := MeshInstance3D.new()
+	i.mesh = m
+	i.material_override = mat
+	i.position = p
+	i.rotation = r
+	return i
+
+
+# ---------------------------------------------------------------- enemies
+func _put(kit: String, mode: String, p: Vector3, look := Vector3.ZERO) -> Node:
+	if mode != "post" and level.has_method("near"):
+		p = level.near(p)
+	var yaw := atan2(-look.x, -look.z) if look.length() > 0.1 else randf() * TAU
+	var f: Node = game.add_fighter(0, kit, "", p, yaw)
+	var b = game.add_brain(f, mode)
+	b.post = p
+	b.post_look = look
+	_mine.append(f)
+	return f
+
+
+## `n` of a building's windows (or roof): the ones that look most towards `face`.
+func _posts(place: String, n: int, face: Vector3, kits: Array, kind := "") -> void:
+	n = _some(n)
+	var list: Array = level.posts.filter(func(q): return str(q["place"]) == place and (kind == "" or str(q["kind"]) == kind) and not _said.has(q["pos"]))
+	var ranked := list.map(func(q): return [_worth(q, face), q])
+	ranked.sort_custom(func(a, b): return float(a[0]) > float(b[0]))
+	for i in mini(n, ranked.size()):
+		var q: Dictionary = ranked[i][1]
+		_said[q["pos"]] = true
+		_put(str(kits[i % kits.size()]), "post", q["pos"], q["look"])
+	if list.size() < n:
+		var c := _centre(place)
+		for i in n - list.size():
+			_put(str(kits[i % kits.size()]), "guard", c + Vector3(randf_range(-2, 2), 0.1, randf_range(-2, 2)))
+
+
+func _worth(q: Dictionary, face: Vector3) -> float:
+	var to := (face - (q["pos"] as Vector3))
+	to.y = 0
+	return to.normalized().dot(q["look"]) + int(q["floor"]) * 0.25 + randf() * 0.15
+
+
+func _centre(place: String) -> Vector3:
+	for pl in level.places:
+		if str(pl["name"]) == place:
+			var b: AABB = pl["box"]
+			var c := b.get_center()
+			return Vector3(c.x, b.position.y, c.z)
+	return _check
+
+
+## Fewer of them on the easier settings.
+func _some(n: int) -> int:
+	return maxi(1, int(round(n * float(game.level_data["many"]))))
+
+
+func _come(n: int, from: Vector3, to: Vector3, kits: Array, spread := 3.5) -> void:
+	n = _some(n)
+	for i in n:
+		if game.foes().size() >= ALIVE:
+			_coming.append([str(kits[i % kits.size()]), from, to])
+			continue
+		_one(str(kits[i % kits.size()]), from, to, spread)
+
+
+func _one(kit: String, from: Vector3, to: Vector3, spread := 3.5) -> void:
+	var p := from + Vector3(randf_range(-spread, spread), 0, randf_range(-spread, spread))
+	p.y = level.ground_at(p.x, p.z) + 0.05
+	var f := _put(kit, "wave", p, to - from)
+	f.brain.goal = to
+	f.brain.alert(to)
+
+
+## A truck full of soldiers comes down one of the plan's truck roads; they jump off the back and go for `to`.
+func _truck(road: String, n: int, to: Vector3, kits := ["e_rifle", "e_storm", "e_rifle"]) -> Node:
+	var way := PackedVector3Array()
+	for p in plan["trucks"][road]:
+		way.append(at(float(p[0]), float(p[1])))
+	var c := Truck.new()
+	game.add_child(c)
+	c.setup(game, game.next_uid(), way)
+	c.cargo = _some(n)
+	c.goal = to
+	c.kits = kits
+	c.unloaded.connect(func(p: Vector3, kit: String) -> void: _one(kit, p, c.goal, 0.3))
+	c.start()
+	game.fighters.append(c)
+	game.hulls.append(c)
+	_mine.append(c)
+	game.hud.tip("truck", "A truck full of soldiers! Stop it before they jump out: rockets, grenades (G), or lots of bullets.", 8.0)
+	return c
+
+
+## An armoured car along `road` (plan points). One is enough: a second one would drive into the first one's wreck.
+func _car(road: Array) -> void:
+	if game.hulls.any(func(h): return is_instance_valid(h) and h.kit_id == "e_car"):
+		return
+	var way := PackedVector3Array()
+	for p in road:
+		way.append(at(float(p[0]), float(p[1])))
+	var c := Car.new()
+	game.add_child(c)
+	c.setup(game, game.next_uid(), way)
+	c.start()
+	game.fighters.append(c)
+	game.hulls.append(c)
+	_mine.append(c)
+
+
+## A fixed gun you can use. `look` in compass degrees, `arc` how far it turns either way.
+func add_mount(kind: String, p: Vector3, look: float, arc := 1.5) -> Node:
+	var m: Node = (load("res://scripts/line/mount.gd") as GDScript).new()
+	m.setup(game, kind, p, -deg_to_rad(look), arc)
+	return m
+
+
+## A helicopter that circles `c` and attacks; it comes from `from`.
+func add_heli(c: Vector3, from: Vector3, radius := 48.0, height := 24.0) -> Node:
+	var h: Node = (load("res://scripts/line/heli.gd") as GDScript).new()
+	game.add_child(h)
+	h.setup(game, game.next_uid(), PackedVector3Array([from, c]))
+	h.fly_in(c, radius, height, from)
+	game.fighters.append(h)
+	_mine.append(h)
+	game.hud.tip("heli", "A helicopter! Rifles only scratch it. Use the anti-air gun, a rocket, or get indoors.", 9.0)
+	return h
+
+
+## Drones: "scout" (tells them where you are), "gun" (shoots), "bomb" (comes at you).
+func add_drone(sort: String, from: Vector3) -> Node:
+	var d: Node = (load("res://scripts/line/drone.gd") as GDScript).new()
+	d.sort = sort
+	game.add_child(d)
+	d.setup(game, game.next_uid(), PackedVector3Array([from, from]))
+	d.begin()
+	game.fighters.append(d)
+	_mine.append(d)
+	return d
+
+
+func _left() -> int:
+	_mine = _mine.filter(func(u): return is_instance_valid(u) and u.alive and not u.is_queued_for_deletion())
+	var n := _coming.size()
+	for u in _mine:
+		n += int(u.cargo) if u.kit_id == "e_truck" else 1
+	return n
+
+
+func on_dead(_u: Node) -> void:
+	pass
+
+
+func _nearest_foe(fallback: Vector3) -> Vector3:
+	var best := fallback
+	var bd := 1e9
+	for u in _mine:
+		if is_instance_valid(u) and u.alive and not (u.kit_id == "e_truck" and u.cargo == 0):
+			var d: float = u.global_position.distance_to(game.me.global_position)
+			if d < bd:
+				bd = d
+				best = u.global_position + Vector3(0, 1.0, 0)
+	return best
+
+
+## The car can't sit there for ever because everybody has run out: the gunner digs up another rocket now and then.
+func _more_rockets(dt: float) -> void:
+	if not game.hulls.any(func(h): return is_instance_valid(h) and h.alive):
+		return
+	for s in game.squad():
+		if s.kit_id == "heavy" and s.active() and int(s.guns[1]["ammo"]) + int(s.guns[1]["spare"]) == 0:
+			_rocket_t += dt
+			if _rocket_t > 13.0:
+				_rocket_t = 0.0
+				s.guns[1]["spare"] = 1
+				game.calls.say(s.call_sign, ["Found another rocket!", "One more rocket! Cover me!", "Last one, I promise!"][randi() % 3], 3, "rocket", 10.0)
+
+
+## The last few of a wave don't sit somewhere for ever: after a while they come at you.
+func _flush(dt: float, n: int) -> void:
+	_more_rockets(dt)
+	if n == 0 or n > 3:
+		_flush_t = 0.0
+		_flush_n = 0
+		return
+	_flush_t += dt
+	if _flush_t < 22.0:
+		return
+	_flush_t = 0.0
+	_flush_n += 1
+	for u in _mine.duplicate():
+		if is_instance_valid(u) and u.alive and u.brain:
+			if _flush_n == 2:          # still hiding: everybody knows where, and he stops hiding
+				game.mark_enemies(u.global_position, 2.0, 40.0)
+				u.brain.rush = true
+			elif _flush_n >= 4 and not (game.near_camera(u.global_position, 60.0) and game.can_see(game.me, u)):
+				_mine.erase(u)         # and if even that doesn't bring him out, he has run away
+				game.fighters.erase(u)
+				u.brain._leave_cover()
+				u.queue_free()
+				game.calls.say(_who("sniper"), "The last one's running for the hills. Let him.", 3, "ranaway", 5.0)
+				continue
+			u.brain.mode = "wave"
+			u.brain.goal = game.me.global_position
+			u.brain._leave_cover()
+			u.brain.alert(game.me.global_position, true)
+
+
+# ---------------------------------------------------------------- the steps
+func _begin(n: int) -> void:
+	step = n
+	_t = 0.0
+	_coming = []
+	_mine = []                       # whoever you slipped past is still there, but doesn't count any more
+	_replace_lost()
+	game.orders.recall("all")
+	for u in [game.me] + game.squad():
+		refill(u, false)
+	_phase = 0
+	_flush_t = 0.0
+	progress = -1.0
+	progress_text = ""
+	counter = ""
+	tasks = []
+	aim_name = ""
+	game.playing = true
+	print("STEP %d t=%.0f" % [n, game.clock])
+	_step(n)
+	_last_n = -1
+	game.hud.banner(title, hint)
+
+
+## Tests start in the middle.
+func _skip_to(n: int) -> void:
+	for u in [game.me] + game.squad():
+		u.set_physics_process(true)
+	_skipped(n)
+	_begin(maxi(n, 1))
+	var i := 0
+	for u in [game.me] + game.squad():
+		u.global_position = _check + Vector3((i % 3) * 1.3 - 1.3, 0.2, (i / 3) * 1.4)
+		i += 1
+
+
+## What would have happened before step `n` (gates open...).
+func _skipped(_n: int) -> void:
+	pass
+
+
+func _physics_process(dt: float) -> void:
+	if step == 0 or done:
+		if done:
+			_end_t += dt
+		return
+	_t += dt
+	_strike(dt)
+	_walk_animal(dt)
+	_slide(dt)
+	_ghosts()
+	if not _coming.is_empty() and game.foes().size() < ALIVE:
+		var w: Array = _coming.pop_front()
+		_one(w[0], w[1], w[2])
+	if game.me.downed and game.me.bleed <= 0.0:
+		give_up()
+	_run(dt, game.me.global_position)
+
+
+## "4 enemies left" in the panel, for steps where that's what counts.
+func _count_left() -> void:
+	var n := _left()
+	if n != _last_n:
+		_last_n = n
+		counter = "%d enem%s left" % [n, "y" if n == 1 else "ies"] if n > 0 else ""
+
+
+## Hold a place against waves. `o`: at, r (yours within), clear (theirs within), waves (how many), wait, pause (seconds),
+## name ("square"), won (what the banner says when it's yours), then (what comes next), check (checkpoint), fall (where to
+## fall back to, said on the radio), drop (where crates land), lines (what's said after a wave). `send` is called with the
+## wave's number, `finished` when the last one is beaten.
+func hold_place(dt: float, me: Vector3, o: Dictionary, send: Callable, finished: Callable) -> void:
+	var c: Vector3 = o["at"]
+	var waves := int(o.get("waves", 3))
+	var near: int = game.foes().filter(func(u): return u.global_position.distance_to(c) < float(o.get("clear", 17.0))).size()
+	var ours: bool = game.fighters.any(func(u): return u.team == 1 and u.active() and u.global_position.distance_to(c) < float(o.get("r", 15.0)))
+	var nm := str(o.get("name", "place"))
+	match _phase:
+		0:
+			if near == 0 and me.distance_to(c) < float(o.get("r", 15.0)):
+				_hold += dt
+			progress = clampf(_hold / 5.0, 0.0, 1.0)
+			progress_text = "Taking the %s" % nm if near == 0 else "%d enem%s still here" % [near, "y" if near == 1 else "ies"]
+			if _hold >= 5.0:
+				_phase = 1
+				_t = 0.0
+				if o.has("check"):
+					_check = o["check"]
+				title = "Hold the %s" % nm
+				hint = str(o.get("then", "Get behind cover and stay close."))
+				game.hud.banner(str(o.get("won", "The %s is yours!" % nm)), hint)
+				if o.has("ready"):
+					(o["ready"] as Callable).call()
+		1:
+			var wait := 14.0 if _lost else float(o.get("wait", 24.0))
+			progress = clampf(_t / wait, 0.0, 1.0)
+			progress_text = "They're coming"
+			if _t > wait:
+				_phase = 2
+				_hold = 5.0
+				_wave = maxi(1, _wave)
+				if not _lost or _left() < 4:
+					send.call(_wave)
+				_lost = false
+		2:
+			var n := _left()
+			counter = "Wave %d of %d: %d left" % [_wave, waves, n]
+			if near > 0 and not ours:
+				_hold = maxf(0.0, _hold - dt * 0.45)
+			else:
+				_hold = minf(5.0, _hold + dt)
+			progress = _hold / 5.0
+			progress_text = "The %s is ours" % nm if ours else "They're taking it!"
+			aim = c if n > 3 else _nearest_foe(c)          # the last few: show where they are
+			_flush(dt, n)
+			if _hold <= 0.0:
+				say("medic", "We've lost the %s! Fall back%s!" % [nm, " to " + str(o["fall"]) if o.has("fall") else ""], "", Vector3.INF, 0.9)
+				_phase = 0
+				_lost = true
+				title = "Take the %s back" % nm
+				hint = "Clear everybody out."
+				game.hud.banner(title, hint)
+				_hold = 0.0
+				return
+			if n <= (1 if _wave < waves else 0):
+				if _wave < waves:
+					_wave += 1
+					_t = 0.0
+					_phase = 3
+					game.hud.banner("Wave %d is beaten!" % (_wave - 1), "Reload. A crate with ammo and armour is coming down by parachute.")
+					supply(o.get("drop", c), "drop%d" % _wave)
+					var lines: Array = o.get("lines", [])
+					if _wave - 2 < lines.size():
+						say("heavy", lines[_wave - 2], "q_w%d" % _wave)
+				else:
+					finished.call()
+		3:
+			var pause := float(o.get("pause", 18.0))
+			progress = clampf(_t / pause, 0.0, 1.0)
+			progress_text = "Next wave"
+			counter = "Reload. Get your people up"
+			if _t > pause:
+				_phase = 2
+				send.call(_wave)
+
+
+func supply(p: Vector3, key := "drop") -> void:
+	if level.has_method("near"):
+		p = level.near(p)
+	game.finds.drop(p)
+	game.calls.say(HQ, "Supply drop on its way down to you. Ammo, grenades, plates.", 3, key, 30.0, p)
+
+
+# ---------------------------------------------------------------- the animal
+## Puts the level's animal somewhere, with bags for charges if it carries any.
+func put_animal(kind: String, nm: String, p: Vector3, yaw := 0.0, bags := false) -> void:
+	if animal:
+		return
+	animal = Animals.build(kind, 1)
+	animal_name = nm
+	game.add_child(animal)
+	animal.global_position = p
+	animal.rotation.y = yaw
+	animal_state = "waiting"
+	if bags:
+		for sx in [-1.0, 1.0]:
+			var bag := BoxMesh.new()
+			bag.size = Vector3(0.2, 0.34, 0.46)
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.3, 0.25, 0.16)
+			animal.add_child(_part(bag, mat, Vector3(sx * 0.33, 0.92, 0.0), Vector3.ZERO))
+
+
+## Off it goes along `way`, and back again. It always gets out: `charges` is only true once it's clear.
+func send_animal(way: PackedVector3Array, speed := 3.1, safe := 26.0) -> void:
+	animal_state = "going"
+	_animal_path = way
+	_animal_i = 0
+	_animal_speed = speed
+	_animal_safe = safe
+
+
+func _walk_animal(dt: float) -> void:
+	if animal == null:
+		return
+	var speed := 0.0
+	if animal_state == "going" or animal_state == "back":
+		var to: Vector3 = _animal_path[_animal_i]
+		var d := to - animal.global_position
+		d.y = 0.0
+		if d.length() < (0.6 if not _animal_flies else 1.5):
+			_animal_i += 1 if animal_state == "going" else -1
+			if _animal_i >= _animal_path.size():
+				animal_state = "back"
+				_animal_i = maxi(0, _animal_path.size() - 2)
+				_animal_there()
+			elif _animal_i < 1 or (animal_state == "back" and animal.global_position.distance_to(_animal_path[-1]) > _animal_safe):
+				animal_state = "clear"
+				charges = true
+				_animal_clear()
+		else:
+			speed = _animal_speed
+			animal.global_position += d.normalized() * speed * dt
+			if _animal_flies:
+				animal.global_position.y = lerpf(animal.global_position.y, to.y, minf(1.0, dt * 1.2))
+			else:
+				var y: float = level.ground_at(animal.global_position.x, animal.global_position.z)
+				animal.global_position.y = lerpf(animal.global_position.y, y, minf(1.0, dt * 10.0))
+			animal.rotation.y = lerp_angle(animal.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 6.0))
+	var st := {"speed": speed, "fly": _animal_flies and speed > 0.0}
+	if animal_state != "going" and animal_state != "back":
+		st.merge(animal_does, true)          # what the level has it do (sit, sniff, hang, spit...)
+	Animals.animate(animal, st, dt)
+
+
+func _animal_there() -> void:
+	pass
+
+
+func _animal_clear() -> void:
+	pass
+
+
+func on_animal_key() -> void:
+	_animal_key()
+
+
+## B: the level's own charges first. Your own packs go off from game.gd.
+func blow_gate() -> bool:
+	return _b_key()
+
+
+# ---------------------------------------------------------------- things to do
+## Something to put a bomb pack on: marked on the screen and the map, a gold pack blinks there.
+func bomb_job(id: String, p: Vector3, mark: String, text: String, job := "blow it up: hold E there", r := 3.6) -> void:
+	game.uses.append({"id": id, "pos": p, "r": r, "text": "Hold E: " + text, "secs": 2.5, "mark": mark, "job": job, "pack": true})
+
+
+func job_gone(id: String) -> void:
+	game.uses = game.uses.filter(func(u): return u["id"] != id)
+
+
+func has_job(id: String) -> bool:
+	return game.uses.any(func(u): return u["id"] == id)
+
+
+## A see-through gold bomb pack blinks where the real one goes, as long as the job is there to do.
+func _ghosts() -> void:
+	for id in _ghost.keys():
+		if not has_job(id):
+			_ghost[id].queue_free()
+			_ghost.erase(id)
+	for u in game.uses:
+		if not u.get("pack", false):
+			continue
+		var id := str(u["id"])
+		if not _ghost.has(id):
+			var m := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.46, 0.2, 0.34)
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			bm.material = mat
+			m.mesh = bm
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			game.add_child(m)
+			m.global_position = u["pos"] + Vector3(0, 0.12, 0)
+			_ghost[id] = m
+		((_ghost[id].mesh as BoxMesh).material as StandardMaterial3D).albedo_color = Color(1.0, 0.82, 0.38, 0.45 + 0.35 * sin(game.clock * 5.0))
+
+
+## A green box on the ground: hold E and your pockets are full again.
+func _ammo_box(p: Vector3) -> void:
+	if level.has_method("near"):
+		p = level.near(p)
+	var n := Node3D.new()
+	var green := StandardMaterial3D.new()
+	green.albedo_color = Color(0.17, 0.27, 0.13)
+	green.roughness = 0.75
+	var band := StandardMaterial3D.new()
+	band.albedo_color = Color(0.93, 0.8, 0.28)
+	band.emission_enabled = true
+	band.emission = Color(0.93, 0.8, 0.28)
+	band.emission_energy_multiplier = 0.35
+	var b := BoxMesh.new()
+	b.size = Vector3(0.85, 0.36, 0.42)
+	var s := BoxMesh.new()
+	s.size = Vector3(0.87, 0.07, 0.44)
+	n.add_child(_part(b, green, Vector3(0, 0.18, 0), Vector3.ZERO))
+	n.add_child(_part(s, band, Vector3(0, 0.2, 0), Vector3.ZERO))
+	game.add_child(n)
+	n.global_position = p
+	n.rotation.y = randf() * TAU
+	crates.append(p)
+	game.uses.append({"id": "ammo", "pos": p + Vector3(0, 0.5, 0), "r": 2.0, "text": "Hold E: ammo, grenades and armour", "secs": 0.8})
+
+
+func refill(u: Node, full := true) -> void:
+	for s in u.guns:
+		var g: Dictionary = s["g"]
+		var most := int(g["mag"]) * int(g["spare"])
+		s["spare"] = most if full else mini(most, int(s["spare"]) + int(g["mag"]) * 2)
+	if full:
+		u.armor = u.max_armor
+		u.grenades = maxi(u.grenades, int(u.kit.get("grenades", 0)))
+		u.satchels = maxi(u.satchels, int(u.kit.get("satchels", 0)))
+
+
+func on_use(u: Dictionary) -> void:
+	if str(u["id"]) == "ammo":
+		refill(game.me)
+		game.bank.play_flat("reload/rifle_b", 2.0)
+		game.hud.note("Pockets full, new armour plates")
+		return
+	if u.get("pack", false):
+		game.uses.erase(u)
+		var pack: Dictionary = game.shots.plant(game.me, u["pos"], Vector3.UP)
+		pack["task"] = u["id"]
+		game.hud.tip("packs", "Get well back, then press B.", 7.0)
+		say("engineer", "Pack's on. Get back and light it up!", "o_%s" % u["id"], u["pos"], 0.7)
+	if str(u["id"]) == "board":
+		game.uses.erase(u)
+		board_all(u["carrier"])
+		(u["then"] as Callable).call()
+		return
+	if str(u["id"]) == "mount":
+		game.take_mount(u["mount"])
+		return
+	if str(u["id"]) == "wire":
+		_slide_down(u)
+		return
+	_used(u)
+
+
+func on_blast(p: Vector3, r: float, who: Node) -> void:
+	_blast(p, r, who)
+
+
+## Their guns drop three shells near you (red circles first). `miss` = how far off they are.
+func shell(me: Vector3, miss: float, from: Vector3) -> void:
+	for i in 3:
+		var q := me + Vector3(randf_range(-miss, miss), 0, randf_range(-miss, miss))
+		q.y = level.ground_at(q.x, q.z)
+		strikes.append({"pos": q, "r": 6.5, "t": 3.2 + i * 0.7, "all": 3.2 + i * 0.7})
+	game.bank.play("big/howitzer", from, 0.0)
+	game.calls.say(_who("sniper"), ["Shells in the air! Get inside!", "Incoming! Get indoors!", "Shells! Move, move!"][randi() % 3], 4, "shells", 24.0, Vector3.INF, Callable(), 1.0)
+	game.hud.tip("shells", "Red circles are where shells will land. Get out of them, or get indoors.", 8.0)
+
+
+func _strike(dt: float) -> void:
+	for l in _later.duplicate():
+		l[0] = float(l[0]) - dt
+		if float(l[0]) <= 0.0:
+			_later.erase(l)
+			game.shots.explode(l[1], 150.0, 6.0, null, 1, true)
+	for s in strikes.duplicate():
+		s["t"] = float(s["t"]) - dt
+		if float(s["t"]) <= 0.0:
+			strikes.erase(s)
+			game.shots.explode(s["pos"] + Vector3(0, 0.2, 0), 170.0, float(s["r"]), null, 0)
+
+
+func _finish() -> void:
+	done = true
+	game.playing = false
+	title = ""
+	hint = ""
+	counter = ""
+	aim = Vector3.INF
+	print("MISSION DONE t=%.0f %s" % [game.clock, str(game.stats)])
+	Sfx.music_sting("victory")
+	Profile.data["line_done"] = maxi(int(Profile.data.get("line_done", 0)), int(info.get("n", 1)))
+	if Profile.has_method("save"):
+		Profile.save()
+	game.hud.show_end()
+	if game.auto and Settings.has_arg("probe"):          # a test: no need to go on
+		await get_tree().create_timer(2.0).timeout
+		Settings.quit_game()
+
+
+# ---------------------------------------------------------------- checkpoints
+func give_up() -> void:
+	if not game.me.downed:
+		return
+	var i := 0
+	for u in [game.me] + game.squad():
+		if u.riding:                       # shot down on the skids: you hang on, and it goes on
+			if u.downed:
+				u.get_up(1.0)
+			u.hp = u.max_hp
+			refill(u)
+			continue
+		if u.downed:
+			u.get_up(1.0)
+		u.hp = u.max_hp
+		refill(u)
+		u.global_position = _check + Vector3((i % 3) * 1.2 - 1.2, 0.25, (i / 3) * 1.3)
+		u.velocity = Vector3.ZERO
+		if u.brain:
+			u.brain.helping = null
+			u.brain.recall()
+			u.brain._leave_cover()
+		i += 1
+	_replace_lost()
+	game.hud.fade()
+	# nobody is waiting where you come back, and whoever was chasing you loses you for a moment
+	for u in game.foes():
+		if u.brain == null:
+			continue
+		if u.global_position.distance_to(_check) < 26.0:
+			game.fighters.erase(u)
+			u.brain._leave_cover()
+			u.queue_free()
+			continue
+		u.brain.sees = false
+		u.brain.target = null
+		u.brain.seen_t = -99.0
+	if _phase == 2 and _hold > 0.0:          # holding a place: it's still yours for a moment
+		_hold = 5.0
+
+
+## A squadmate who was lost is replaced at the next checkpoint: the same job, a new call sign.
+func _replace_lost() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for k in ["sniper", "medic", "engineer", "heavy"]:
+		if not game.squad().any(func(s): return s.kit_id == k):
+			var f: Node = game.add_fighter(1, k, str(G.call_signs(1, rng)[0]), _check + Vector3(1.0, 0.2, 1.5), 0.0)
+			f.role = k
+			game.add_brain(f, "squad")
+			if game.me.riding:
+				game.me.riding.board(f)
+
+
+# ---------------------------------------------------------------- the test player's plans
+func auto_goal() -> Vector3:
+	return _auto()
+
+
+func _ground(p: Vector3) -> Vector3:
+	return p - Vector3(0, 1.0, 0)
+
+
+func auto_keys() -> void:
+	_auto_t += 1.0 / 60.0
+	if _auto_t < 1.0:
+		return
+	_auto_t = 0.0
+	if int(game.me.guns[0]["spare"]) < 20:
+		refill(game.me)
+	_auto_press()
+	if game.me.riding and game.me.riding.offer != "" and _t > 22.0:
+		game.me.riding.choose()
+	var packs: Array = game.shots.packs_of(game.me)
+	if not packs.is_empty() and game.me.global_position.distance_to(packs[0]["pos"]) > 11.0:
+		game.shots.set_off(game.me)
+	if game.me.downed and game.me.bleed < 8.0:
+		give_up()

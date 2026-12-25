@@ -17,12 +17,13 @@ const ROWS := [
 	[["reload"], "R", "X", "reload"],
 	[["weapon1", "weapon2", "weapon_next"], "1  2", "R bumper", "change your gun"],
 	[["grenade"], "G", "B", "throw a grenade"],
-	[["melee"], "V", "L bumper", "knife: quiet from behind"],
+	[["melee"], "V", "L bumper", "quiet, from behind"],
 	[["boom"], "B", "Pad down", "bomb pack, then boom"],
 	[],
 	[["use"], "E", "Y", "hold: help, plant, open"],
 	[["answer"], "T", "Pad right", "talk to your squad"],
 	[["line_order"], "X", "Right twice", "send your fire team"],
+	[["night"], "N", "R bumper", "night vision, thermal"],
 	[["animal"], "F", "Pad left", "send the animal"],
 	[],
 	[["line_map"], "M", "Back", "big map, small map"],
@@ -68,11 +69,13 @@ func _use_of(a: String) -> int:
 	var m: Node = game.mission
 	match a:
 		"boom":
-			if m._charges and m._gate_shut and str(m._donkey_state) == "clear" or not game.shots.packs_of(me).is_empty():
+			if m.charges or not game.shots.packs_of(me).is_empty():
 				return 2
 			return 1 if me.satchels > 0 else 0
+		"night":
+			return 1 if game.night.have else 0
 		"animal":
-			return 2 if m.step == 5 and m._phase == 1 and str(m._donkey_state) == "waiting" else 0
+			return 2 if str(m.animal_state) == "waiting" and m.animal and me.global_position.distance_to(m.animal.global_position) < 40.0 else 0
 		"grenade":
 			return 1 if me.grenades > 0 else 0
 		"use":

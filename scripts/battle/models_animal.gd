@@ -3,7 +3,7 @@ extends RefCounted
 ##   const Animals := preload("res://scripts/battle/models_animal.gd")
 ##   var m: Node3D = Animals.build("goat", 2)                 # kind, variant (wraps around: any int is fine)
 ##   Animals.animate(m, {"speed": 1.2, "graze": false, "alarm": 0.0, "turn": 0.0}, delta)   # every frame
-##   Animals.kinds()  -> ["camel", "donkey", "goat", "chicken", "cow"]
+##   Animals.kinds()  -> ["camel", "donkey", "goat", "chicken", "cow"] and the helpers in MORE
 ##   Animals.variants("cow") -> how many colour variants; Animals.triangle_count(m) -> triangles.
 ## Faces -Z, +Y up, metres, origin on the ground under the middle. Each kind+variant is built once and kept as a
 ## PackedScene (copies share meshes and the one material). The model is plain rigid parts on pivot Nodes (no skeleton):
@@ -15,6 +15,9 @@ extends RefCounted
 ## chickens hop-walk with a bobbing head and flap their wings when scared or fast.
 
 const KINDS := ["camel", "donkey", "goat", "chicken", "cow"]
+## The helpers of Hold the Line: a file each (models_animal_<kind>.gd), made of one smooth skin with bones in it
+## (models_animal_kit.gd). The same build() and animate(); each file's top says which st keys it knows.
+const MORE := ["pigeon", "saint_bernard", "giant_rat", "sloth", "llama", "kangaroo", "elephant", "snow_monkey", "polar_bear"]
 const NVAR := {"camel": 3, "donkey": 3, "goat": 4, "chicken": 4, "cow": 3}
 ## Whole-animal size change per variant (a little, so a herd isn't clones).
 const SIZE := {"camel": [1.0, 0.94, 1.05], "donkey": [1.0, 1.06, 0.94], "goat": [1.0, 0.92, 1.06, 0.97],
@@ -49,6 +52,7 @@ const SP := {
 }
 
 static var _tpl := {}
+static var _more := {}
 static var _mat: StandardMaterial3D
 
 
@@ -198,7 +202,13 @@ class MB:
 
 # ================================================================= API
 static func kinds() -> Array:
-	return KINDS.duplicate()
+	return KINDS + MORE
+
+
+static func _file(kind: String) -> GDScript:
+	if not _more.has(kind):
+		_more[kind] = load("res://scripts/battle/models_animal_%s.gd" % kind)
+	return _more[kind]
 
 
 static func variants(kind: String) -> int:
@@ -206,6 +216,8 @@ static func variants(kind: String) -> int:
 
 
 static func build(kind: String, variant: int) -> Node3D:
+	if MORE.has(kind):
+		return _file(kind).build()
 	if not NVAR.has(kind):
 		push_error("Animals: unknown kind '%s'" % kind)
 		return null
@@ -704,7 +716,9 @@ static func animate(model: Node3D, st: Dictionary, dt: float) -> void:
 		return
 	var a: Dictionary = model.get_meta("an")
 	dt = clampf(dt, 0.0, 0.1)
-	if bool(a["chicken"]):
+	if a.has("pose"):
+		_file(a["kind"]).animate(model, a, st, dt)
+	elif bool(a["chicken"]):
 		_anim_chicken(a, st, dt)
 	else:
 		_anim_quad(a, st, dt)

@@ -15,14 +15,18 @@ at Dawn) is the example: the owner played it and said "level 1 was great".
 4. **Lots of enemies, in waves and in trucks,** armoured ones among them. Head shots count most.
 5. **Things to blow up,** and wrecks that keep burning.
 6. **Ammo, grenades and armour to find,** and supply drops.
-7. **Each level adds one new thing** and has its own weather, light, colours and animal.
+7. **Riding and shooting** wherever it fits: a small helicopter, a river patrol boat, a four-man car (`carrier.gd`; places
+   need room for it: a landing spot of about 12 x 12 m, a river 14 m wide, a road 5 m wide).
+8. **Each level adds one new thing** and has its own weather, light, colours and animal.
 
 ## The rules
 
 - Original only: no other game's places, names or looks; no real brands; no religious buildings or symbols; no real
   leader, army or war. The enemy is always Scorn's masked army. The people who live there help you and are never hurt.
 - Animals always get out alive; the trigger stays locked until they're clear.
-- It's for children too: no torture, no suicide attacks, blood can be switched off (`Settings.blood`).
+- **Every level is made in two versions, FAMILY and REALISTIC** (`Settings.blood` off / on, `scripts/line/version.gd`). FAMILY:
+  no blood, nobody lies about (they sit down and vanish in a puff of dust), no blade, softer words, nothing scary (the thing
+  in level 11's lab is a big, shy, funny animal there). Never in either: torture, suicide attacks, hurt animals.
 - Works on a Mac trackpad: nothing that has to be held except E and running.
 - Smooth: about 60 frames a second in the biggest fight on this Mac at Best. One material for everything solid
   (`town_kit.gd`), meshes joined per house and per square, far things fade out.
@@ -43,7 +47,7 @@ at Dawn) is the example: the owner played it and said "level 1 was great".
 | 9 | bridge | 260 x 200 | a truck in the rain | hold both ends of a bridge, wave after wave | blow it up at the last moment | **holding for long**, the blueprint: you place sandbags and guns; an **elephant** clears wrecks |
 | 10 | train | 320 x 160 | skis or a snow sledge | village and station; then the train itself, wagon by wagon | stop it on the bridge | **fighting inside a moving train**; a **snow monkey** steals the keys |
 | 11 | lightsout | 240 x 240 | a submarine's hatch in the ice | cut the generators, then the lab in the dark | the lab; something gets loose | **night vision and thermal** (N); a **polar bear** |
-| 12 | fortress | 320 x 280 | everybody lands | three gates, each with somebody you helped | Scorn himself, taken alive | everything |
+| 12 | fortress | 320 x 280 | everybody lands | three gates, each with somebody you helped; Scorn taken alive, in zip ties | hold the landing pad: overrun by hundreds, saved by air support, out by helicopter with Scorn | everything, and hundreds of enemies at once |
 
 ## How the code is split
 

@@ -11,6 +11,10 @@ const Hand := preload("res://scripts/line/view_hand.gd")
 const VB = VM.VB
 const O = VM.Outline
 
+## The knife in the left hand: across the palm from its heel to the root of the first finger, so that it points on from
+## the forearm rather than across it (the knife's own space: point to -Z, edge down).
+const KNIFE := Transform3D(Vector3(0.5817, 0.0, 0.8134), Vector3(0.0, 1.0, 0.0), Vector3(-0.8134, 0.0, 0.5817), Vector3(0.0, -0.0350, -0.0700))
+
 const ORDER := ["rifle", "smg", "mg", "sniper", "pistol", "shotgun", "launcher"]
 
 static var _meshes := {}
@@ -337,7 +341,7 @@ static func solve(g: Dictionary) -> Dictionary:
 	hook[19] = 0.3
 	o["hook"] = hook
 	# round a grenade
-	o["knife"] = Hand.grip(Transform3D.IDENTITY, true, [Hand.shape(Vector3(0.0, -0.0360, -0.0700), Vector3(0.060, 0.0125, 0.0155), 0.011)], rest, [0, 1, 2, 3, 4])
+	o["knife"] = Hand.grip(Transform3D.IDENTITY, true, [Hand.shape(KNIFE.origin, Vector3(0.0125, 0.0145, 0.064), 0.011, KNIFE.basis)], rest, [0, 1, 2, 3, 4])
 	o["ball"] = Hand.grip(Transform3D.IDENTITY, true, [Hand.shape(Vector3(0.0, -0.0400, -0.0720), Vector3(0.027, 0.027, 0.034), 0.024)], rest, [0, 1, 2, 3, 4])
 	return o
 
@@ -376,6 +380,26 @@ static func _guard(b: VB, pts: Array, w := 0.0105, th := 0.0032) -> void:
 	b.sweep(path, O.rect(th, w, 0.0008), Vector3.RIGHT, 0.0006)
 
 
+## A pale etched number: what a serial number or a scale looks like on dark metal.
+static func _etch(b: VB, text: String, c: Vector3, nr: Vector3, dir: Vector3, h: float, k := Color(0.46, 0.45, 0.43)) -> void:
+	var keep := [b.col, b.rough, b.metal, b.grain, b.wear]
+	b.mat(k, 0.6, 0.0, 0.0, 0.0)
+	b.digits(text, c, nr, dir, h)
+	b.mat(keep[0], keep[1], keep[2], keep[3], keep[4])
+
+
+static func _dice(n: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = n
+	return r
+
+
+## A flat woven strap through points, seen from out: olive webbing, a little frayed in colour.
+static func _strap(b: VB, pts: Array, out: Vector3, w := 0.017) -> void:
+	b.mat(Color(0.33, 0.30, 0.215), 0.92, 0.0, 1.0, 0.25)
+	b.sweep(PackedVector3Array(pts), O.rect(w, 0.0022, 0.0008), out, 0.0006)
+
+
 ## A curved trigger blade.
 static func _trigger(k: Kit, f: float, y0: float, y1: float) -> void:
 	var b := k.part("Trigger", at(0, y0, f - 0.002))
@@ -390,7 +414,11 @@ static func _trigger(k: Kit, f: float, y0: float, y1: float) -> void:
 ## A loaded round lying along -Z with its base at p.
 static func _round(b: VB, p: Vector3, r: float, l: float, dir := Vector3.FORWARD, bullet := true) -> void:
 	b.brass()
-	b.lathe(p, dir, [Vector2(0, 0.0003), Vector2(r, 0), Vector2(r, 0.0012), Vector2(r * 0.86, 0.0018), Vector2(r * 0.95, 0.003), Vector2(r * 0.93, l * 0.6), Vector2(r * 0.6, l * 0.69), Vector2(r * 0.6, l * 0.78)], 10, 0.0002)
+	b.lathe(p, dir, [Vector2(r * 0.46, 0), Vector2(r, 0), Vector2(r, 0.0012), Vector2(r * 0.86, 0.0018), Vector2(r * 0.95, 0.003), Vector2(r * 0.93, l * 0.6), Vector2(r * 0.6, l * 0.69), Vector2(r * 0.6, l * 0.78)], 10, 0.0002)
+	b.black(0.6)
+	b.lathe(p + dir * 0.0006, -dir, [Vector2(r * 0.48, 0), Vector2(0, 0)], 10, 0.0)
+	b.mat(Color(0.80, 0.62, 0.44), 0.26, 0.95, 0.0, 0.0)
+	b.lathe(p + dir * 0.0006, -dir, [Vector2(r * 0.40, 0), Vector2(r * 0.38, 0.0005), Vector2(0, 0.0004)], 10, 0.0)
 	if bullet:
 		b.copper()
 		b.lathe(p, dir, [Vector2(r * 0.57, l * 0.77), Vector2(r * 0.55, l * 0.85), Vector2(r * 0.33, l * 0.96), Vector2(0, l)], 10, 0.0)
@@ -444,6 +472,7 @@ static func _magazine(b: VB, f: float, y: float, w: float, d: float, h: float, l
 static func _reflex(b: VB, c: Vector3, w: float, h: float, len_: float, rail_y: float, style: int, wall := 0.0026, glow := Color(1.0, 0.12, 0.05)) -> Array:
 	# hood: four walls with rounded corners, open at both ends
 	b.alloy(0.85)
+	b.wear = 0.45                       # (its corners are wide: worn all over they'd look painted)
 	var outer := O.rect(w + wall * 2.0, h + wall * 2.0, 0.006, 4)
 	var inner := O.rect(w, h, 0.0042, 4)
 	var z0 := c.z + len_ * 0.5
@@ -482,7 +511,38 @@ static func _reflex(b: VB, c: Vector3, w: float, h: float, len_: float, rail_y: 
 	b.lathe(Vector3(c.x + 0.0125, rail_y - 0.002, c.z), Vector3.RIGHT, [Vector2(0.0052, 0), Vector2(0.0052, 0.006), Vector2(0.004, 0.0072), Vector2(0, 0.0072)], 16, 0.0006)
 	b.black()
 	b.box(Vector3(c.x + 0.0197, rail_y - 0.002, c.z), Vector3(0.0004, 0.0012, 0.0074), 0.0)
+	if len_ > 0.03:
+		_sight_details(b, c, w, h, len_, rail_y, wall)
 	return [Vector3(c.x, c.y, c.z - len_ * 0.18), w, h, style, glow, false]
+
+
+## What you look at while you aim: the back of the sight's foot with its screws, buttons on its side, the lamp inside.
+static func _sight_details(b: VB, c: Vector3, w: float, h: float, len_: float, rail_y: float, wall: float) -> void:
+	var foot := c.y - h * 0.5 - wall
+	var back := c.z + len_ * 0.525
+	var my := (foot + rail_y) * 0.5
+	b.steel(1.35)
+	for s: float in [-1.0, 1.0]:
+		b.screw(Vector3(c.x + s * w * 0.21, my + 0.0022, back), Vector3.BACK, 0.0024, 0.0009)
+		for q: float in [-1.0, 1.0]:
+			b.screw(Vector3(c.x + s * (w * 0.5 + wall), c.y + q * h * 0.36, c.z + len_ * 0.36), Vector3(s, 0, 0), 0.0015, 0.0005)
+	b.alloy(0.85)
+	b.groove([Vector3(c.x - w * 0.29, my - 0.0036, back), Vector3(c.x + w * 0.29, my - 0.0036, back)], Vector3.BACK, 0.0009)
+	_etch(b, "2071", Vector3(c.x, my + 0.0022, back), Vector3.BACK, Vector3.RIGHT, 0.0024)
+	var side := c.x - w * 0.5 - wall
+	b.groove([Vector3(side, c.y - h * 0.30, c.z - len_ * 0.44), Vector3(side, c.y - h * 0.30, c.z + len_ * 0.44)], Vector3.LEFT, 0.0008)
+	b.rubber(1.4)
+	for q: float in [-1.0, 1.0]:
+		b.lathe(Vector3(side + 0.0004, c.y + 0.0015, c.z + q * 0.0070), Vector3.LEFT, [Vector2(0.0046, 0), Vector2(0.0044, 0.0014), Vector2(0.0030, 0.0021), Vector2(0, 0.0022)], 14, 0.0003)
+	b.mat(Color(0.62, 0.61, 0.58), 0.6, 0.0, 0.0, 0.0)
+	for q: float in [-1.0, 1.0]:
+		var at_ := Vector3(side - 0.0020, c.y + 0.0015, c.z + q * 0.0070)
+		b.box(at_, Vector3(0.0003, 0.0006, 0.0030), 0.0)
+		if q < 0.0:
+			b.box(at_, Vector3(0.0003, 0.0030, 0.0006), 0.0)
+	# the lamp that throws the dot on the glass
+	b.alloy(0.6)
+	b.box(Vector3(c.x, c.y - h * 0.5 + 0.0011, c.z + len_ * 0.34), Vector3(0.0085, 0.0022, 0.0100), 0.0006)
 
 
 ## A slim collapsing butt on a tube whose middle is at height y; top: the cheek line.
@@ -601,6 +661,62 @@ static func _rifle(k: Kit) -> Dictionary:
 	b.steel()
 	b.box(at(0, 0.0945, 0.420), Vector3(0.018, 0.006, 0.026), 0.0015)
 	b.box(at(0, 0.0985, 0.413), Vector3(0.010, 0.004, 0.020), 0.0012)
+	# the story on its surface: numbers, lines cut by the mill, rubbed places, scratches from a thousand magazines
+	const L := Vector3(-1, 0, 0)
+	var dice := _dice(11)
+	b.alloy()
+	_etch(b, "407 1638", at(-0.01875, 0.0160, 0.146), L, Vector3.BACK, 0.0046)
+	b.groove([at(-0.01625, 0.0362, 0.010), at(-0.01625, 0.0362, 0.098)], L)
+	b.groove([at(-0.0195, 0.0505, -0.022), at(-0.0195, 0.0505, 0.186)], L)
+	b.groove([at(0.0195, 0.0480, -0.022), at(0.0195, 0.0480, 0.070)], Vector3.RIGHT)
+	b.groove([at(-0.0195, 0.0505, 0.0700), at(-0.0195, 0.0560, 0.0760), at(-0.0195, 0.0690, 0.0760)], L)
+	b.rub(at(-0.0205, -0.0255, 0.146), L, Vector3.BACK, 0.060, 0.012, 0.95)
+	b.rub(at(-0.01875, 0.0020, 0.124), L, Vector3.UP, 0.040, 0.020, 0.72)
+	b.rub(at(-0.01625, 0.0200, 0.018), L, Vector3.BACK, 0.030, 0.024, 0.70)
+	b.rub(at(-0.0195, 0.0580, 0.150), L, Vector3.BACK, 0.070, 0.010, 0.80)
+	b.rub(at(0.0195, 0.0500, 0.066), Vector3.RIGHT, Vector3.BACK, 0.040, 0.012, 0.80)
+	b.scuffs(at(-0.01875, -0.006, 0.148), L, Vector3(0, 1, 0.5), 0.034, 0.050, 9, dice)
+	b.scuffs(at(-0.0205, -0.0255, 0.146), L, Vector3(0, 0.3, 1), 0.050, 0.008, 6, dice)
+	b.scuffs(at(-0.01625, 0.0180, 0.040), L, Vector3(0, 0.4, 1), 0.026, 0.020, 5, dice, 0.0004)
+	b.scuffs(at(0.01875, -0.004, 0.146), Vector3.RIGHT, Vector3(0, 1, -0.5), 0.034, 0.050, 8, dice)
+	b.scuffs(at(-0.0195, 0.0600, 0.030), L, Vector3(0, 0.2, 1), 0.060, 0.012, 5, dice, 0.0004)
+	# a ring worn by the selector's lever
+	for i in 7:
+		var a0 := -0.9 + i * 0.26
+		b.scratch(at(-0.01625, 0.022 + sin(a0) * 0.0165, 0.030 + cos(a0) * 0.0165), at(-0.01625, 0.022 + sin(a0 + 0.36) * 0.0165, 0.030 + cos(a0 + 0.36) * 0.0165), L, 0.0006, 0.8)
+	b.steel(1.3)
+	b.slotted(at(-0.0188, 0.0205, 0.176), L, 0.0040, 0.0011, 0.5)
+	b.slotted(at(0.0197, 0.0895, 0.086), Vector3.RIGHT, 0.0036, 0.0056, 1.1)
+	# the sling: a loop on the receiver's end plate and its strap along the butt
+	b.steel(1.25)
+	b.along(O.make([v2(-0.0200, 0.0400), v2(0.0170, 0.0400), v2(0.0170, 0.0760), v2(-0.0140, 0.0760), v2(-0.0200, 0.0700)], 0.004, 2), -0.0345, -0.0300, 0.0006, 0.0)
+	b.loop(at(-0.0195, 0.0540, -0.0325), L, Vector3.UP, 0.021, 0.0095)
+	_strap(b, [at(-0.0275, 0.0540, -0.0300), at(-0.0290, 0.0535, -0.0420), at(-0.0245, 0.0520, -0.0620), at(-0.0185, 0.0480, -0.0880), at(-0.0172, 0.0390, -0.1300), at(-0.0170, 0.0240, -0.2050)], Vector3(-1, 0.0, 0.0))
+	b.mat(Color(0.07, 0.07, 0.07), 0.55, 0.0, 0.6, 0.6)
+	b.box(at(-0.0205, 0.0475, -0.0960), Vector3(0.0052, 0.0260, 0.0085), 0.0012)
+	# the butt: grip ribs, a socket, its latch
+	b.poly(1.1)
+	b.ribs(at(-0.0145, 0.0150, -0.1960), L, Vector3.UP, 0.040, 0.030, 9)
+	b.ribs(at(0.0145, 0.0150, -0.1960), Vector3.RIGHT, Vector3.UP, 0.040, 0.030, 9)
+	b.groove([at(-0.0145, 0.0625, -0.0800), at(-0.0145, 0.0625, -0.2150)], L)
+	b.steel(1.1)
+	for s: float in [-1.0, 1.0]:
+		b.lathe(at(s * 0.0144, 0.0440, -0.0800), Vector3(s, 0, 0), [Vector2(0.0064, 0), Vector2(0.0064, 0.0010), Vector2(0.0046, 0.0010), Vector2(0.0040, 0.0002)], 16, 0.0003)
+	# hand-guard: marks from resting on walls
+	b.alloy(1.02)
+	b.rub(at(-0.0170, 0.0365, 0.400), Vector3(-0.737, -0.676, 0), Vector3.BACK, 0.050, 0.012, 0.9)
+	b.rub(at(-0.0175, 0.0760, 0.330), Vector3(-0.841, 0.541, 0), Vector3.BACK, 0.090, 0.011, 0.72)
+	b.scuffs(at(-0.0220, 0.0650, 0.330), L, Vector3(0, 0.12, 1), 0.110, 0.005, 6, dice)
+	b.scuffs(at(-0.0175, 0.0760, 0.330), Vector3(-0.841, 0.541, 0), Vector3(0, 0.05, 1), 0.120, 0.007, 7, dice)
+	# rounds show through holes in the magazine
+	for q in 3:
+		for s: float in [-1.0, 1.0]:
+			var hp := at(s * 0.01178, -0.060 - q * 0.030, 0.1495 + q * 0.0105)
+			m.slot(hp, Vector3(s, 0, 0), Vector3(0, 0.3, -1), 0.0100, 0.0044, 0.0007)
+			m.brass()
+			m.box(hp + Vector3(s * 0.0002, 0, 0), Vector3(0.0004, 0.0024, 0.0066), 0.0001)
+			m.tan_poly(0.62)
+	_etch(m, "30", at(-0.01178, -0.140, 0.180), L, Vector3(0, 0.33, 0.94), 0.0060, Color(0.20, 0.16, 0.11))
 	return {
 		"glass": [pane], "muzzle": at(0, BORE, 0.567), "sight": at(0, 0.1265, 0.063), "front": at(0, 0.1265, 0.109), "eye": 0.175,
 		"eject": at(0.024, 0.060, 0.108), "bolt_travel": 0.056, "handle_travel": 0.070,
@@ -694,6 +810,45 @@ static func _smg(k: Kit) -> Dictionary:
 	var pane := _reflex(b, at(0, 0.1085, 0.066), 0.0250, 0.0205, 0.013, 0.0830, 1, 0.0019)
 	b.alloy(0.85)
 	b.box(at(0, 0.0905, 0.056), Vector3(0.0250, 0.0090, 0.0420), 0.0018)
+	const L := Vector3(-1, 0, 0)
+	var dice := _dice(12)
+	b.alloy()
+	b.groove([at(-0.0185, 0.0450, -0.026), at(-0.0185, 0.0450, 0.160)], L)
+	b.groove([at(-0.0185, 0.0420, 0.1640), at(-0.0185, 0.0610, 0.1640)], L)
+	b.groove([at(0.0185, 0.0420, 0.0600), at(0.0185, 0.0610, 0.0600)], Vector3.RIGHT)
+	_etch(b, "2280 419", at(-0.0185, 0.0525, 0.055), L, Vector3.BACK, 0.0048)
+	b.rub(at(-0.0185, 0.0510, 0.205), L, Vector3.BACK, 0.090, 0.012, 0.85)
+	b.rub(at(-0.0185, 0.0550, -0.010), L, Vector3.BACK, 0.040, 0.020, 0.75)
+	b.rub(at(-0.0148, 0.0690, 0.090), Vector3(-0.882, 0.471, 0), Vector3.BACK, 0.150, 0.012, 0.72)
+	b.scuffs(at(-0.0185, 0.0530, 0.120), L, Vector3(0, 0.2, 1), 0.090, 0.014, 9, dice)
+	b.scuffs(at(-0.0148, 0.0690, 0.060), Vector3(-0.882, 0.471, 0), Vector3(0, 0.1, 1), 0.120, 0.009, 7, dice)
+	# the end cap: what you see when you aim
+	b.steel(1.25)
+	b.slotted(at(0, 0.0640, -0.0340), Vector3.BACK, 0.0040, 0.0012, 0.9)
+	b.alloy(0.95)
+	b.groove([at(-0.0140, 0.0560, -0.0340), at(0.0140, 0.0560, -0.0340)], Vector3.BACK, 0.0010)
+	b.ribs(at(0, 0.0430, -0.0340), Vector3.BACK, Vector3.UP, 0.016, 0.022, 5)
+	b.rub(at(0, 0.0500, -0.0470), Vector3.BACK, Vector3.RIGHT, 0.034, 0.016, 0.7)
+	b.steel(1.3)
+	for s: float in [-1.0, 1.0]:
+		b.screw(at(s * 0.0150, 0.0575, -0.0400), Vector3.UP, 0.0028, 0.0010)
+		for i in 3:
+			b.box(at(s * 0.0150, 0.0514, -0.080 - i * 0.030), Vector3(0.0040, 0.0008, 0.0060), 0.0003)
+	b.loop(at(-0.0195, 0.0480, -0.0400), L, Vector3.UP, 0.018, 0.0090)
+	# frame: a moulded panel, marks round the magazine well
+	b.poly()
+	b.groove([at(-0.01675, 0.0290, 0.150), at(-0.01675, 0.0290, -0.024)], L)
+	b.ribs(at(-0.0155, -0.0150, 0.1330), L, Vector3.UP, 0.036, 0.030, 8)
+	b.scuffs(at(-0.0156, -0.034, 0.133), L, Vector3(0, 0.3, 1), 0.030, 0.006, 5, dice, 0.0005)
+	b.scuffs(at(-0.01675, 0.0180, 0.100), L, Vector3(0, 0.3, 1), 0.050, 0.014, 5, dice, 0.0004)
+	for q in 4:
+		for s: float in [-1.0, 1.0]:
+			var hp := at(s * 0.01078, -0.070 - q * 0.024, 0.1370 + q * 0.0040)
+			m.slot(hp, Vector3(s, 0, 0), Vector3(0, 0.1, -1), 0.0075, 0.0042, 0.0007)
+			m.brass()
+			m.box(hp + Vector3(s * 0.0002, 0, 0), Vector3(0.0004, 0.0022, 0.0046), 0.0001)
+			m.steel(0.95)
+	_etch(m, "32", at(-0.01078, -0.166, 0.152), L, Vector3(0, 0.12, 0.99), 0.0056)
 	return {
 		"glass": [pane], "muzzle": at(0, BORE, 0.367), "sight": at(0, 0.1085, 0.0595), "front": at(0, 0.1085, 0.0725), "eye": 0.185,
 		"eject": at(0.023, 0.054, 0.096), "bolt_travel": 0.044, "handle_travel": 0.058,
@@ -823,6 +978,53 @@ static func _mg(k: Kit) -> Dictionary:
 	h.box(at(-0.0270, 0.0360, 0.172), Vector3(0.0070, 0.0060, 0.0130), 0.0012)
 	h.lathe(at(-0.0290, 0.0360, 0.172), Vector3(-1, -0.1, 0.1), [Vector2(0.0040, 0), Vector2(0.0040, 0.008), Vector2(0.0064, 0.0105), Vector2(0.0066, 0.0220), Vector2(0.0050, 0.0245), Vector2(0, 0.0245)], 14, 0.0008)
 	_trigger(k, 0.0690, 0.001, -0.0190)
+	const L := Vector3(-1, 0, 0)
+	var dice := _dice(13)
+	b.steel(1.0)
+	_etch(b, "306 6692", at(-0.0230, 0.0365, 0.030), L, Vector3.BACK, 0.0052)
+	b.groove([at(-0.0230, 0.0680, -0.030), at(-0.0230, 0.0680, 0.090)], L)
+	b.groove([at(-0.0230, 0.0110, 0.012), at(-0.0230, 0.0110, 0.196)], L)
+	b.rub(at(-0.0230, 0.0150, 0.120), L, Vector3.BACK, 0.120, 0.014, 0.85)
+	b.rub(at(-0.0230, 0.0400, -0.034), L, Vector3.UP, 0.050, 0.014, 0.85)
+	b.scuffs(at(-0.0230, 0.0200, 0.090), L, Vector3(0, 0.25, 1), 0.110, 0.022, 10, dice)
+	b.scuffs(at(-0.0230, 0.0560, 0.120), L, Vector3(0, 1, 0.6), 0.024, 0.040, 8, dice)       # where the belt drags
+	b.scuffs(at(0.0230, 0.0200, 0.090), Vector3.RIGHT, Vector3(0, 0.25, 1), 0.110, 0.022, 9, dice)
+	# back plate and sight: what you see when you aim
+	b.steel(1.3)
+	for s: float in [-1.0, 1.0]:
+		b.slotted(at(s * 0.0165, 0.0800, -0.0270), Vector3.UP, 0.0034, 0.0010, 0.4 + s)
+		b.screw(at(s * 0.0122, 0.1060, -0.007), Vector3(s, 0, 0), 0.0030, 0.0008)
+	var sn := Vector3(0, 0.413, 0.911)                   # the slope behind the sight
+	b.steel(1.0)
+	b.groove([at(-0.0085, 0.0845, -0.02720), at(0.0085, 0.0845, -0.02720)], sn, 0.0009)
+	_etch(b, "2 4 6 8", at(0, 0.0905, -0.02445), sn, Vector3.RIGHT, 0.0021)
+	b.steel(1.15)
+	b.loop(at(-0.0230, 0.0560, -0.0330), L, Vector3.UP, 0.022, 0.0110, 0.0034)
+	b.loop(at(-0.0150, 0.0260, 0.4300), Vector3(-0.8, -0.6, 0), Vector3.BACK, 0.020, 0.0100)
+	_strap(b, [at(-0.0320, 0.0560, -0.0310), at(-0.0335, 0.0555, -0.0440), at(-0.0270, 0.0530, -0.0680), at(-0.0215, 0.0480, -0.1000), at(-0.0205, 0.0330, -0.2200)], L, 0.019)
+	# the cover's latch, its rivets, worn ribs
+	c.steel(1.3)
+	for s: float in [-1.0, 1.0]:
+		c.ribs(at(s * 0.0240, 0.0820, 0.034), Vector3(s, 0, 0), Vector3.FORWARD, 0.018, 0.0060, 5)
+		for f: float in [0.060, 0.110, 0.160, 0.196]:
+			c.screw(at(s * 0.0205, 0.0912, f), Vector3(s * 0.819, 0.573, 0), 0.0022, 0.0009, false)
+	c.steel(1.05)
+	c.groove([at(-0.0155, 0.0960, 0.0320), at(0.0155, 0.0960, 0.0320)], Vector3.UP, 0.0009)
+	c.groove([at(-0.0155, 0.0960, 0.1960), at(0.0155, 0.0960, 0.1960)], Vector3.UP, 0.0009)
+	c.rub(at(-0.0205, 0.0910, 0.120), Vector3(-0.819, 0.573, 0), Vector3.BACK, 0.150, 0.010, 0.78)
+	c.rub(at(0, 0.0960, 0.026), Vector3.UP, Vector3.RIGHT, 0.030, 0.010, 0.9)
+	c.scuffs(at(-0.0205, 0.0910, 0.120), Vector3(-0.819, 0.573, 0), Vector3(0, 0.1, 1), 0.130, 0.008, 9, dice)
+	c.scuffs(at(0.0050, 0.0960, 0.100), Vector3.UP, Vector3(0.2, 0, 1), 0.120, 0.004, 5, dice)
+	# butt, ammunition box
+	b.poly(1.1)
+	b.ribs(at(-0.0180, 0.0260, -0.1960), L, Vector3.UP, 0.050, 0.034, 9)
+	b.groove([at(-0.0180, 0.0660, -0.0600), at(-0.0180, 0.0660, -0.2200)], L)
+	_etch(m, "100", at(-0.0590, -0.0640, 0.150), L, Vector3.BACK, 0.0150, Color(0.70, 0.63, 0.30))
+	m.olive()
+	m.scuffs(at(-0.0572, -0.050, 0.150), L, Vector3(0, 0.6, 1), 0.060, 0.050, 9, dice, 0.0007)
+	m.scuffs(at(-0.0140, 0.0010, 0.150), Vector3.UP, Vector3(1, 0, 0.6), 0.060, 0.060, 7, dice, 0.0007)
+	m.steel(1.3)
+	m.screw(at(-0.0605, -0.0050, 0.150), L, 0.0024, 0.0010, false)
 	return {
 		"muzzle": at(0, BORE, 0.649), "sight": at(0, 0.1140, -0.007), "front": at(0, 0.1140, 0.486), "eye": 0.150,
 		"eject": at(0.027, 0.040, 0.150), "bolt_travel": 0.050, "handle_travel": 0.074,
@@ -928,6 +1130,59 @@ static func _sniper(k: Kit) -> Dictionary:
 	m.steel(0.9)
 	_magazine(m, 0.138, 0.010, 0.0270, 0.0740, 0.0620, 0.05, 0.03)
 	_round(m, at(0.0030, 0.0160, 0.106), 0.0060, 0.070)
+	const L := Vector3(-1, 0, 0)
+	var dice := _dice(14)
+	b.steel(1.0)
+	_etch(b, "551 0937", at(-0.0185, 0.0610, 0.060), L, Vector3.BACK, 0.0048)
+	b.groove([at(-0.0185, 0.0555, -0.010), at(-0.0185, 0.0555, 0.188)], L)
+	b.rub(at(-0.0185, 0.0610, 0.130), L, Vector3.BACK, 0.070, 0.012, 0.75)
+	b.scuffs(at(-0.0185, 0.0620, 0.120), L, Vector3(0, 0.2, 1), 0.090, 0.010, 8, dice)
+	b.scuffs(at(0.0185, 0.0500, 0.110), Vector3.RIGHT, Vector3(0, 0.2, 1), 0.080, 0.006, 6, dice)
+	b.tan_poly()
+	b.groove([at(-0.0200, 0.0410, 0.200), at(-0.0200, 0.0410, 0.400)], L)
+	b.groove([at(-0.0200, 0.0400, 0.010), at(-0.0200, 0.0400, 0.170)], L)
+	b.groove([at(-0.0200, 0.0080, 0.110), at(-0.0200, 0.0080, 0.166)], L)
+	b.scuffs(at(-0.0200, 0.0260, 0.290), L, Vector3(0, 0.12, 1), 0.200, 0.010, 10, dice, 0.0006)
+	b.scuffs(at(-0.0200, 0.0220, 0.080), L, Vector3(0, 0.4, 1), 0.080, 0.018, 7, dice, 0.0006)
+	b.rub(at(-0.0200, 0.0280, 0.395), L, Vector3.BACK, 0.040, 0.020, 0.8)
+	b.steel(1.25)
+	for f: float in [0.016, 0.092, 0.186]:
+		b.screw(at(-0.0200, 0.0330, f), L, 0.0040, 0.0012)
+	b.loop(at(-0.0170, 0.0220, -0.0600), L, Vector3.BACK, 0.022, 0.0100)
+	_strap(b, [at(-0.0252, 0.0230, -0.0580), at(-0.0262, 0.0225, -0.0720), at(-0.0215, 0.0200, -0.0960), at(-0.0192, 0.0140, -0.1300), at(-0.0188, 0.0000, -0.2150)], L)
+	b.tan_poly(0.9)
+	b.ribs(at(-0.0170, 0.0060, -0.2050), L, Vector3.UP, 0.044, 0.030, 9)
+	# scope: numbers on the turrets and the power ring, marks to line them up with
+	b.mat(Color(0.66, 0.65, 0.62), 0.6, 0.0, 0.0, 0.0)
+	for q in 10:
+		var a := TAU * q / 10.0
+		var r3 := Vector3(sin(a), 0, cos(a))
+		b.digits(str(q), at(0, SY + 0.0245, 0.074) + r3 * 0.01052, r3, Vector3(cos(a), 0, -sin(a)), 0.0036)
+		b.box(at(0, SY + 0.0208, 0.074) + r3.rotated(Vector3.UP, 0.314) * 0.0105, Vector3(0.0005, 0.0020, 0.0005), 0.0)
+	for q in 5:
+		var a := 0.95 + q * 0.42
+		var r3 := Vector3(cos(a), sin(a), 0)
+		b.digits(["4", "6", "8", "10", "12"][4 - q], at(0, SY, -0.0560) + r3 * 0.02125, r3, Vector3(sin(a), -cos(a), 0), 0.0040)
+	b.box(at(0, SY + 0.0170, 0.0020), Vector3(0.0008, 0.0008, 0.0060), 0.0)
+	b.mat(Color(0.10, 0.10, 0.102), 0.45, 0.35, 0.3, 0.9)
+	for q in 24:
+		var a := TAU * q / 24.0
+		b.at(at(0, SY + 0.0305, 0.074), Basis(Vector3.UP, a))
+		b.box(Vector3(0.0104, 0, 0), Vector3(0.0012, 0.0034, 0.0011), 0.0003)
+		b.pop()
+	b.scuffs(at(-0.0140, SY + 0.0060, 0.060), Vector3(-0.92, 0.39, 0), Vector3(0, 0, 1), 0.050, 0.003, 4, dice)
+	b.scuffs(at(-0.0250, SY + 0.0130, 0.240), Vector3(-0.88, 0.47, 0), Vector3(0, 0.1, 1), 0.050, 0.006, 6, dice)
+	# the eyepiece: deep blue glass with a violet shine
+	b.mat(Color(0.035, 0.045, 0.085), 0.05, 0.55, 0.0, 0.0)
+	b.lathe(at(0, SY, -0.0574), Vector3.BACK, [Vector2(0.0178, 0.0), Vector2(0.0130, 0.0016), Vector2(0.0070, 0.0025), Vector2(0, 0.0028)], 28, 0.0)
+	# the bolt's shroud: a red ring shows that it's cocked
+	b.mat(Color(0.62, 0.08, 0.05), 0.5, 0.0, 0.0, 0.0)
+	b.lathe(at(0, BORE, -0.0360), Vector3.BACK, [Vector2(0.01135, 0), Vector2(0.01125, 0.0012)], 16, 0.0)
+	b.bare(0.7)
+	b.lathe(at(0, BORE, -0.0400), Vector3.BACK, [Vector2(0.0046, 0), Vector2(0.0044, 0.0030), Vector2(0.0030, 0.0040), Vector2(0, 0.0040)], 14, 0.0004)
+	bolt.bare(0.95)
+	for q in 5:
+		bolt.lathe(at(0.0530, BORE - 0.0340, 0.0145) + Vector3(0.80, -0.60, 0.0) * (-0.004 + q * 0.0024), Vector3(0.80, -0.60, 0.0), [Vector2(0.0100 - 0.0004 * absf(q - 1.6), 0), Vector2(0.0100 - 0.0004 * absf(q - 1.6), 0.0009)], 14, 0.0)
 	return {
 		"muzzle": at(0, BORE, 0.709), "sight": at(0, SY, -0.0580), "front": at(0, SY, 0.2400), "eye": 0.075,
 		"eject": at(0.024, 0.066, 0.110), "bolt_travel": 0.082,
@@ -998,6 +1253,34 @@ static func _pistol(k: Kit) -> Dictionary:
 	m.steel(1.0)
 	_magazine(m, 0.000, 0.004, 0.0205, 0.0330, 0.0950, 0.0, -0.312)
 	_round(m, at(0, 0.0080, -0.012), 0.0050, 0.030)
+	const L := Vector3(-1, 0, 0)
+	var dice := _dice(15)
+	t.steel(1.0)
+	_etch(t, "7703 25", at(-0.0132, 0.0385, 0.052), L, Vector3.BACK, 0.0040)
+	t.groove([at(-0.0132, 0.0268, -0.030), at(-0.0132, 0.0268, 0.150)], L, 0.0007)
+	t.groove([at(0.0132, 0.0268, -0.030), at(0.0132, 0.0268, 0.150)], Vector3.RIGHT, 0.0007)
+	t.rub(at(-0.0132, 0.0365, 0.1430), L, Vector3.UP, 0.018, 0.020, 0.95)         # the holster rubs it here
+	t.rub(at(0.0132, 0.0365, 0.1430), Vector3.RIGHT, Vector3.UP, 0.018, 0.020, 0.95)
+	t.rub(at(-0.0112, 0.0457, 0.070), Vector3(-0.809, 0.588, 0), Vector3.BACK, 0.150, 0.007, 0.75)
+	t.rub(at(-0.0132, 0.0350, -0.012), L, Vector3.BACK, 0.036, 0.020, 0.7)
+	t.scuffs(at(-0.0132, 0.0360, 0.090), L, Vector3(0, 0.12, 1), 0.080, 0.012, 9, dice, 0.0004)
+	t.scuffs(at(0.0132, 0.0330, 0.090), Vector3.RIGHT, Vector3(0, 0.12, 1), 0.080, 0.008, 7, dice, 0.0004)
+	t.scuffs(at(0.0010, 0.0485, 0.030), Vector3.UP, Vector3(0.15, 0, 1), 0.060, 0.010, 5, dice, 0.0004)
+	# the back of the slide: what you look at while you aim
+	t.steel(0.9)
+	t.groove([at(-0.0085, 0.0440, -0.0340), at(-0.0085, 0.0270, -0.0340), at(0.0085, 0.0270, -0.0340), at(0.0085, 0.0440, -0.0340), at(-0.0085, 0.0440, -0.0340)], Vector3.BACK, 0.0008)
+	t.steel(1.35)
+	t.lathe(at(0, 0.0345, -0.0338), Vector3.BACK, [Vector2(0.0034, 0), Vector2(0.0034, 0.0007), Vector2(0.0022, 0.0007), Vector2(0.0020, 0.0001)], 14, 0.0002)
+	t.steel(1.5)
+	t.box(at(0.01345, 0.0382, 0.0560), Vector3(0.0009, 0.0030, 0.0150), 0.0004)       # extractor
+	b.poly()
+	b.groove([at(-0.0125, 0.0100, 0.078), at(-0.0125, 0.0100, 0.128)], L)
+	b.scuffs(at(-0.0125, 0.0150, 0.100), L, Vector3(0, 0.2, 1), 0.050, 0.006, 5, dice, 0.0004)
+	b.steel(1.35)
+	b.ribs(at(-0.0149, 0.0175, 0.0360), L, Vector3.FORWARD, 0.012, 0.0044, 5, 0.0005)
+	b.poly(1.05)
+	var gb := Vector3(0, 0.292, 0.956)
+	b.ribs(at(0, -0.0400, -0.0420), gb, Vector3(0, 0.956, -0.292), 0.046, 0.013, 12, 0.0006)
 	return {
 		"muzzle": at(0, BORE, 0.1565), "sight": at(0, 0.0545, -0.0265), "front": at(0, 0.0545, 0.1335), "eye": 0.285,
 		"eject": at(0.012, 0.046, 0.079), "bolt_travel": 0.034,
@@ -1093,6 +1376,47 @@ static func _shotgun(k: Kit) -> Dictionary:
 	sh.lathe(at(0, 0.002, 0.110), Vector3.FORWARD, [Vector2(0, 0), Vector2(0.0110, 0), Vector2(0.0110, 0.0014), Vector2(0.0102, 0.0018), Vector2(0.0102, 0.0160)], 16, 0.0004)
 	sh.mat(Color(0.56, 0.065, 0.05), 0.5, 0.0, 0.4, 0.3)
 	sh.lathe(at(0, 0.002, 0.126), Vector3.FORWARD, [Vector2(0.0102, 0), Vector2(0.0102, 0.0440), Vector2(0.0084, 0.0460), Vector2(0, 0.0460)], 16, 0.0006)
+	const L := Vector3(-1, 0, 0)
+	var dice := _dice(16)
+	b.alloy(1.05)
+	_etch(b, "118 4506", at(-0.0175, 0.0400, 0.022), L, Vector3.BACK, 0.0048)
+	b.groove([at(-0.0175, 0.0145, 0.010), at(-0.0175, 0.0145, 0.180)], L)
+	b.groove([at(-0.0175, 0.0745, 0.006), at(-0.0175, 0.0745, 0.186)], L)
+	b.rub(at(-0.0175, 0.0560, -0.012), L, Vector3.UP, 0.044, 0.022, 0.85)
+	b.rub(at(-0.0175, 0.0140, 0.085), L, Vector3.BACK, 0.110, 0.010, 0.85)
+	b.scuffs(at(-0.0175, 0.0480, 0.022), L, Vector3(0, 0.4, 1), 0.046, 0.034, 9, dice)
+	b.scuffs(at(0.0175, 0.0300, 0.090), Vector3.RIGHT, Vector3(0, 0.3, 1), 0.110, 0.024, 9, dice)
+	# the slope at the back, which you look over when you aim: cut so that it doesn't shine, a safety, a screw
+	var bn := Vector3(0, 0.910, 0.414)
+	b.ribs(at(0, 0.0769, -0.0112), bn, Vector3(0, 0.414, -0.910), 0.0185, 0.0190, 7, 0.0005)
+	b.rub(at(0, 0.0600, -0.0295), Vector3(0, 0.537, 0.844), Vector3.RIGHT, 0.026, 0.016, 0.85)
+	b.scuffs(at(0, 0.0605, -0.0292), Vector3(0, 0.537, 0.844), Vector3(1, 0.2, 0), 0.022, 0.014, 5, dice, 0.0004)
+	b.steel(1.3)
+	b.box(at(0, 0.0832, 0.0010), Vector3(0.0090, 0.0030, 0.0110), 0.0010)
+	b.mat(Color(0.70, 0.10, 0.06), 0.55, 0.0, 0.0, 0.0)
+	b.lathe(at(0, 0.0820, -0.0072), Vector3.UP, [Vector2(0.0014, 0), Vector2(0.0014, 0.0003), Vector2(0, 0.0003)], 10, 0.0)
+	b.steel(1.3)
+	b.slotted(at(0, 0.0505, -0.0357), Vector3(0, 0.16, 0.987), 0.0042, 0.0012, 0.4)
+	b.loop(at(-0.0145, 0.0300, -0.0480), L, Vector3.BACK, 0.020, 0.0095)
+	_strap(b, [at(-0.0222, 0.0310, -0.0460), at(-0.0232, 0.0305, -0.0600), at(-0.0190, 0.0280, -0.0840), at(-0.0170, 0.0200, -0.1200), at(-0.0168, 0.0060, -0.2000)], L)
+	b.poly(1.1)
+	b.ribs(at(-0.0145, 0.0020, -0.1880), L, Vector3.UP, 0.038, 0.030, 8)
+	# the heads of the spare shells: a primer and the bore's number
+	for i in 4:
+		var f := 0.0790 + i * 0.0285
+		b.mat(Color(0.80, 0.62, 0.44), 0.26, 0.95, 0.0, 0.0)
+		b.lathe(at(-0.0312, 0.0771, f), Vector3.UP, [Vector2(0.0034, 0), Vector2(0.0033, 0.0006), Vector2(0.0012, 0.0005), Vector2(0, 0.0003)], 12, 0.0)
+		b.mat(Color(0.30, 0.20, 0.08), 0.5, 0.5, 0.0, 0.0)
+		b.digits("12", at(-0.0312, 0.0776, f - 0.0070), Vector3.UP, Vector3.RIGHT, 0.0030)
+		# the red hull is ribbed
+		b.mat(Color(0.42, 0.045, 0.038), 0.55, 0.0, 0.3, 0.0)
+		for q in 9:
+			var a := TAU * (q + 0.5) / 9.0
+			var nr := Vector3(cos(a), 0, sin(a))
+			b.flat(at(-0.0312, 0.0165, f) + nr * 0.01012 + nr.cross(Vector3.UP) * 0.0005, at(-0.0312, 0.0165, f) + nr * 0.01012 - nr.cross(Vector3.UP) * 0.0005, at(-0.0312, 0.0350, f) + nr * 0.01012 - nr.cross(Vector3.UP) * 0.0005, at(-0.0312, 0.0350, f) + nr * 0.01012 + nr.cross(Vector3.UP) * 0.0005, nr)
+	b.steel(0.9)
+	b.rub(at(-0.0106, 0.0704, 0.420), Vector3(-0.85, 0.52, 0), Vector3.BACK, 0.200, 0.006, 0.8)
+	b.scuffs(at(-0.0106, 0.0702, 0.420), Vector3(-0.86, 0.51, 0), Vector3(0, 0.02, 1), 0.190, 0.003, 7, dice, 0.0004)
 	return {
 		"muzzle": at(0, BORE, 0.567), "sight": at(0, 0.1080, 0.022), "front": at(0, 0.1080, 0.5415), "eye": 0.170,
 		"eject": at(0.022, 0.062, 0.120), "bolt_travel": 0.052, "pump_travel": 0.082,
@@ -1166,6 +1490,43 @@ static func _launcher(k: Kit) -> Dictionary:
 	r.lathe(at(0, TY, 0.408), Vector3.FORWARD, [Vector2(0.0368, 0), Vector2(0.0368, 0.0100)], 30, 0.0)
 	r.steel(1.3)
 	r.lathe(at(0, TY, 0.543), Vector3.FORWARD, [Vector2(0.0092, 0), Vector2(0.0092, 0.0100), Vector2(0.0060, 0.0180), Vector2(0, 0.0185)], 16, 0.0008)
+	# numbers, a plate with rivets, paint scratched down to the primer, a carrying strap
+	const L := Vector3(-1, 0, 0)
+	var dice := _dice(17)
+	var ink := Color(0.80, 0.68, 0.22)
+	var n1 := Vector3(-0.82, 0.572, 0)
+	_etch(b, "0417", at(0, TY, -0.150) + n1 * (R + 0.0005), n1, Vector3.BACK, 0.0130, ink)
+	_etch(b, "84-2", at(0, TY, 0.060) + n1 * (R + 0.0004), n1, Vector3.BACK, 0.0095, ink)
+	b.mat(ink, 0.6, 0.0, 0.4, 0.6)
+	b.lathe(at(0, TY, -0.082), Vector3.FORWARD, [Vector2(R + 0.0004, 0), Vector2(R + 0.0004, 0.0050)], 36, 0.0)
+	b.olive(1.3)
+	for q in 5:
+		var a := 1.75 + q * 0.30
+		var nr := Vector3(cos(a), sin(a), 0)
+		b.scuffs(at(0, TY, 0.050 - q * 0.030) + nr * (R + 0.0003), nr, Vector3(0, 0, 1), 0.042, 0.010, 3, dice, 0.0006)
+	var pn := Vector3(-0.985, 0.17, 0)
+	var pc := at(0, TY, -0.040) + pn * (R + 0.0002)
+	b.at(pc, Basis(pn, Vector3(0.17, 0.985, 0), Vector3(0, 0, -1)))
+	b.mat(Color(0.50, 0.50, 0.49), 0.42, 0.8, 0.3, 0.6)
+	b.box(Vector3(0.0002, 0, 0), Vector3(0.0016, 0.0200, 0.0420), 0.0005)
+	b.mat(Color(0.10, 0.10, 0.10), 0.7, 0.0, 0.0, 0.0)
+	b.digits("7 3150 88", Vector3(0.0011, 0.0050, 0), Vector3.RIGHT, Vector3.FORWARD, 0.0036)
+	for q in 3:
+		b.box(Vector3(0.0011, -0.0010 - q * 0.0030, 0.0020 * q), Vector3(0.0003, 0.0009, 0.0300 - 0.0050 * q), 0.0)
+	b.steel(1.5)
+	for y: float in [-0.0078, 0.0078]:
+		for z: float in [-0.0190, 0.0190]:
+			b.screw(Vector3(0.0009, y, z), Vector3.RIGHT, 0.0014, 0.0006, false)
+	b.pop()
+	b.steel(1.2)
+	for f: float in [-0.0025, 0.2395]:
+		b.loop(at(-(R + 0.0030) * 0.985, TY + (R + 0.0030) * 0.17, f), pn, Vector3.UP, 0.026, 0.0120, 0.0034)
+	b.slotted(at(SX + 0.006, 0.1180, 0.046), Vector3.UP, 0.0034, 0.0010, 0.7)
+	b.screw(at(SX + 0.006, 0.1180, 0.082), Vector3.UP, 0.0030, 0.0010)
+	b.poly()
+	_etch(b, "1  0", at(-0.0155, 0.0350, 0.022), L, Vector3.BACK, 0.0042, Color(0.7, 0.68, 0.62))
+	b.groove([at(-0.0155, 0.0105, 0.004), at(-0.0155, 0.0105, 0.096)], L)
+	b.scuffs(at(-0.0155, 0.0240, 0.070), L, Vector3(0, 0.3, 1), 0.050, 0.020, 6, dice, 0.0005)
 	return {
 		"glass": [pane], "muzzle": at(0, TY, 0.372), "sight": at(SX, SY, 0.043), "front": at(SX, SY, 0.093), "eye": 0.170,
 		"eject": Vector3.ZERO,

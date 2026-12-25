@@ -45,6 +45,12 @@ func setup(g: Node) -> void:
 	add_child(_noise)
 
 
+## "Bakery" -> "bakery"; a plan can say how its own places sound ("spoken").
+func _spoken(n: String) -> String:
+	var own: Dictionary = game.level_plan.get("spoken", {})
+	return str(own.get(n, SPOKEN.get(n, n)))
+
+
 func _exit_tree() -> void:
 	if _spoke:
 		DisplayServer.tts_stop()
@@ -154,7 +160,7 @@ func where(p: Vector3) -> String:
 		return _beside(p)
 	var f: int = game.level.floor_of(p)
 	var shown := n
-	n = str(SPOKEN.get(n, n))
+	n = _spoken(n)
 	var the := "" if n.ends_with("Street") or n.ends_with("Lane") or n.ends_with("Road") or n.begins_with("the ") else "the "
 	if f < 0:
 		return the + n
@@ -182,7 +188,7 @@ func _beside(p: Vector3) -> String:
 		if d < bd:
 			bd = d
 			best = str(pl["name"])
-	return "by the " + str(SPOKEN.get(best, best)) if best != "" else ""
+	return "by the " + _spoken(best) if best != "" else ""
 
 
 func far_word(p: Vector3) -> String:
@@ -264,8 +270,14 @@ func _contact(s: Node, e: Node) -> void:
 			text = "Armoured car, %s! Rockets, grenades, anything that goes bang!" % (w if w != "" else dir_word(p))
 			pri = 4
 		"e_armor":
-			text = "Armoured soldier, %s! Shoot him in the head!" % (w if w != "" else dir_word(p))
+			text = ("Armoured soldier, %s! Shoot him in the head!" if Settings.blood else "Armoured soldier, %s! Hit the helmet!") % (w if w != "" else dir_word(p))
 			pri = 3
+		"e_drone":
+			text = _pick(["Drone! %s! Shoot it or hide!", "They've got eyes up. Drone, %s!"]) % _cap(dir_word(p))
+			pri = 3
+		"e_heli":
+			text = _pick(["Helicopter, %s, coming in low!", "Bird in the air, %s! Get to that gun!"]) % dir_word(p)
+			pri = 4
 		"e_truck":
 			text = _pick(["Truck, %s! Soldiers in the back! Hit it before they get out!", "Troop truck! %s! Stop that truck!"]) % (w if w != "" else dir_word(p))
 			pri = 4
@@ -316,7 +328,7 @@ func on_hurt(u: Node, from: Vector3, _s: Node) -> void:
 	if u.team != 1 or u.is_player or u.hp <= 0.0 or u.hp > u.max_hp * 0.55:
 		return
 	var w := where(from)
-	say(u.call_sign, _pick(["I'm hit! I'm all right!", "Taking fire%s!" % ((" from " + w) if w != "" else ""), "I'm hit, still standing!"]), 2, "hurt", 11.0,
+	say(u.call_sign, _pick(["Close one! I'm all right!", "Taking fire%s!" % ((" from " + w) if w != "" else ""), "Still standing!"]), 2, "hurt", 11.0,
 		u.global_position, func(): return _up(id), 0.9)
 
 
@@ -326,9 +338,9 @@ func on_down(u: Node) -> void:
 	if u.is_player:
 		var m := _medic()
 		if m:
-			say(m.call_sign, _pick(["Stay with me! I'm coming!", "Don't you dare! I'm on my way!", "Hold on, I'm coming to you!"]), 4, "medown", 3.0, Vector3.INF, Callable(), 0.9)
+			say(m.call_sign, _pick(["I'm coming! Sit tight!", "On my way! Don't get up yet!", "Hold on, I'm coming to you!"]), 4, "medown", 3.0, Vector3.INF, Callable(), 0.9)
 		return
-	say(u.call_sign, _pick(["I'm hit! I'm bleeding!%s", "Medic!%s", "I'm down! I need help!%s"]) % ((" " + _cap(w) + "!") if w != "" else ""), 4, "", 0.0, u.global_position,
+	say(u.call_sign, _pick(["I'm hit! I'm bleeding!%s", "Medic!%s", "I'm down! I need help!%s"] if Settings.blood else ["I'm down! Somebody help me up!%s", "Medic!%s", "I'm down! I need a hand!%s"]) % ((" " + _cap(w) + "!") if w != "" else ""), 4, "", 0.0, u.global_position,
 		func(): return _is_down(id), 1.0)
 
 
@@ -343,26 +355,26 @@ func on_revived(by: Node, u: Node) -> void:
 	if by.is_player:
 		say(u.call_sign, _pick(["Thanks. I owe you one.", "I'm up. Let's go.", "Took you long enough."]), 2, "", 0.0)
 	else:
-		say(by.call_sign, _pick(["Up you get. You owe me one.", "You're leaking. Try not to get shot again.", "There. Good as new, nearly."]), 2, "", 0.0)
+		say(by.call_sign, _pick(["Up you get. You owe me one.", "Drink some water. You're fine.", "There. Good as new, nearly."]), 2, "", 0.0)
 
 
 func on_dead(u: Node, s: Node, how: String) -> void:
 	if u.team == 1:
 		var f := _voice_for(u.global_position, u)
 		if f:
-			say(f.call_sign, _pick(["We lost %s. We lost %s.", "%s's gone. Keep moving. Do it for %s."]) % [u.call_sign, u.call_sign], 4, "", 0.0)
+			say(f.call_sign, (_pick(["We lost %s. Keep moving.", "%s's gone. Do it for them."]) if Settings.blood else _pick(["%s is out for this round. We'll pick them up later.", "%s is sitting this one out. Keep moving."])) % u.call_sign, 4, "", 0.0)
 		return
-	if u.kit_id in ["e_car", "e_truck"]:
+	if u.kit_id in ["e_car", "e_truck", "e_heli"]:
 		var f3 := _voice_for(game.me.global_position)
 		if f3:
-			say(f3.call_sign, _pick(["The %s is burning!", "Scratch one %s!", "That %s isn't going anywhere!"]) % ("truck" if u.kit_id == "e_truck" else "armoured car"), 3, "wreck", 3.0, u.global_position)
+			say(f3.call_sign, _pick(["The %s is finished!", "Scratch one %s!", "That %s isn't going anywhere!"]) % str({"e_truck": "truck", "e_heli": "helicopter"}.get(u.kit_id, "armoured car")), 3, "wreck", 3.0, u.global_position)
 		return
 	if s and s.is_player:
 		var f2 := _voice_for(game.me.global_position)
 		if f2 and randf() < 0.3:
-			say(f2.call_sign, _pick(["Good shot.", "Nice one!", "Clean."] if how == "head" else ["He's down.", "Got him!", "One less."]), 1, "praise", 16.0)
+			say(f2.call_sign, _pick(["Bullseye!", "Nice one!", "Great shot."] if how == "head" else ["He's out.", "Got him!", "One less."]), 1, "praise", 16.0)
 	elif s and s.team == 1 and randf() < 0.22:
-		say(s.call_sign, _pick(["Target down.", "Got one!", "He's down."]), 1, "kill", 14.0)
+		say(s.call_sign, _pick(["He's out.", "Got one!", "That's one."]), 1, "kill", 14.0)
 
 
 func on_awake(_u: Node) -> void:
@@ -423,4 +435,4 @@ func answer(what: String) -> void:
 		"medic":
 			var m := _medic()
 			if m:
-				say(m.call_sign, "Nobody's bleeding on my boots today. Where are you?" if not game.fighters.any(func(o): return o.team == 1 and o.downed) else "I'm coming!", 3, "", 0.0)
+				say(m.call_sign, "Everybody's on their feet. Where are you?" if not game.fighters.any(func(o): return o.team == 1 and o.downed) else "I'm coming!", 3, "", 0.0)

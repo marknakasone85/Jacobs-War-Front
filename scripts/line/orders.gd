@@ -108,7 +108,7 @@ func _auto() -> void:
 
 func _on_map() -> Dictionary:
 	var c: Vector2 = game.hud.map.cursor
-	var p := Vector3(c.x - 130.0, 0.0, 116.0 - c.y)
+	var p: Vector3 = game.mission.at(c.x, c.y)
 	p.y = game.level.ground_at(p.x, p.z)
 	return _stand(p, 3.5)
 

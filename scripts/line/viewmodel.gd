@@ -4,12 +4,15 @@ extends Node3D
 ##   fire()  reload(secs, empty)  throw_grenade()  muzzle()  sight_zoom()  is_scope()
 ## The guns come from view_guns.gd, the hands from view_hand.gd. Everything that moves is worked out here every
 ## frame from a few springs and short lists of keys: nothing is stored as an animation.
+## The flash, smoke and empty cases are view_fx.gd's.
 ## It draws with its own field of view and its own depth (view_mats.gd), so it never pokes into walls.
 
 const Hand := preload("res://scripts/line/view_hand.gd")
 const Guns := preload("res://scripts/line/view_guns.gd")
 const Mats := preload("res://scripts/line/view_mats.gd")
 const VM := preload("res://scripts/line/view_mesh.gd")
+const Fx := preload("res://scripts/line/view_fx.gd")
+const Extras := preload("res://scripts/line/view_extras.gd")
 
 const AIM_TIME := 0.18
 const LOWER := 0.16
@@ -18,7 +21,6 @@ const RAISE := 0.34
 const RELEASE := 0.26
 const THROW := 0.95
 const STAB := 0.62
-const SHELLS := 14
 
 signal grenade_released
 
@@ -26,15 +28,15 @@ signal grenade_released
 ## radians: up/down, left/right, roll). kick: back (m), up, side, roll (radians) for a shot from the hip.
 const FEEL := {
 	"rifle": {"zoom": 1.5, "hip": [Vector3(0.114, -0.150, -0.320), Vector3(0.015, 0.035, -0.02)], "run": [Vector3(0.115, -0.160, -0.350), Vector3(0.22, 0.85, 0.42)],
-		"kick": [0.020, 0.022, 0.008, 0.02], "stiff": 300.0, "shell": "rifle", "tilt": [Vector3(-0.012, 0.022, 0.012), Vector3(0.20, 0.10, -0.46)], "weight": 1.0},
+		"kick": [0.020, 0.022, 0.008, 0.02], "stiff": 300.0, "shell": "rifle", "tilt": [Vector3(-0.034, 0.078, -0.030), Vector3(0.26, 0.20, -0.60)], "weight": 1.0},
 	"smg": {"zoom": 1.35, "hip": [Vector3(0.100, -0.140, -0.270), Vector3(0.015, 0.045, -0.02)], "run": [Vector3(0.110, -0.150, -0.350), Vector3(0.24, 0.85, 0.40)],
-		"kick": [0.013, 0.013, 0.009, 0.02], "stiff": 340.0, "shell": "pistol", "tilt": [Vector3(-0.012, 0.020, 0.012), Vector3(0.22, 0.10, -0.42)], "weight": 0.8},
+		"kick": [0.013, 0.013, 0.009, 0.02], "stiff": 340.0, "shell": "pistol", "tilt": [Vector3(-0.030, 0.074, -0.040), Vector3(0.28, 0.20, -0.58)], "weight": 0.8},
 	"mg": {"zoom": 1.5, "hip": [Vector3(0.115, -0.175, -0.255), Vector3(0.015, 0.030, -0.03)], "run": [Vector3(0.110, -0.185, -0.340), Vector3(0.14, 0.75, 0.32)],
 		"kick": [0.024, 0.014, 0.011, 0.016], "stiff": 250.0, "shell": "rifle", "tilt": [Vector3(-0.045, 0.012, 0.030), Vector3(0.10, 0.10, -0.24)], "weight": 1.5},
 	"sniper": {"zoom": 6.0, "scope": true, "hip": [Vector3(0.110, -0.155, -0.250), Vector3(0.015, 0.035, -0.02)], "run": [Vector3(0.115, -0.175, -0.340), Vector3(0.18, 0.85, 0.40)],
-		"kick": [0.052, 0.085, 0.012, 0.03], "stiff": 150.0, "shell": "rifle", "tilt": [Vector3(-0.020, 0.024, 0.010), Vector3(0.16, 0.08, -0.62)], "weight": 1.3},
+		"kick": [0.052, 0.085, 0.012, 0.03], "stiff": 150.0, "shell": "rifle", "tilt": [Vector3(-0.034, 0.058, -0.045), Vector3(0.20, 0.16, -0.70)], "weight": 1.3},
 	"pistol": {"zoom": 1.25, "hip": [Vector3(0.080, -0.125, -0.400), Vector3(0.010, 0.040, 0.0)], "run": [Vector3(0.085, -0.150, -0.350), Vector3(0.50, 0.32, 0.12)],
-		"kick": [0.018, 0.085, 0.012, 0.02], "stiff": 330.0, "shell": "pistol", "tilt": [Vector3(-0.020, 0.040, 0.040), Vector3(0.42, 0.10, -0.38)], "weight": 0.55},
+		"kick": [0.018, 0.085, 0.012, 0.02], "stiff": 330.0, "shell": "pistol", "tilt": [Vector3(-0.026, 0.066, 0.030), Vector3(0.46, 0.16, -0.46)], "weight": 0.55},
 	"shotgun": {"zoom": 1.25, "hip": [Vector3(0.105, -0.150, -0.265), Vector3(0.015, 0.035, -0.02)], "run": [Vector3(0.112, -0.160, -0.345), Vector3(0.20, 0.85, 0.42)],
 		"kick": [0.055, 0.095, 0.014, 0.03], "stiff": 170.0, "shell": "shotgun", "tilt": [Vector3(-0.050, 0.060, 0.010), Vector3(0.12, 0.16, -1.15)], "weight": 1.1},
 	"launcher": {"zoom": 1.8, "hip": [Vector3(0.156, -0.118, -0.235), Vector3(0.0, 0.03, -0.02)], "run": [Vector3(0.130, -0.170, -0.240), Vector3(0.45, 0.35, 0.10)],
@@ -86,12 +88,12 @@ var _wait_cycle := -1.0
 var _loaded := true                 # launcher: is there a rocket in it?
 var _grenade: Node3D
 var _blade: Node3D
-var _shell_mesh := {}
-var _shells: Array[MeshInstance3D] = []
-var _shell_v: Array[Vector3] = []
-var _shell_w: Array[Vector3] = []
-var _shell_t := PackedFloat32Array()
-var _shell_i := 0
+var _watch: Node3D
+var _day := 0.0                     # the time of day when the watch was put on (seconds)
+var _tick := -1
+var _breath := 0.0                  # out of breath: 0 .. 1 after running
+var _fidget := 6.0                  # until the left hand shifts its grip next
+var fx: Fx
 var _rng := RandomNumberGenerator.new()
 
 
@@ -117,23 +119,18 @@ func setup(look_: String) -> void:
 	_grenade = _build_grenade()
 	_grenade.visible = false
 	_all.add_child(_grenade)
-	_blade = _build_knife()
+	_blade = Extras.knife()
 	_blade.visible = false
 	_all.add_child(_blade)
-	_shells.clear()
-	_shell_v.clear()
-	_shell_w.clear()
-	_shell_t.resize(SHELLS)
-	for i in SHELLS:
-		var m := MeshInstance3D.new()
-		m.material_override = Mats.gun()
-		Guns._vm(m)
-		m.visible = false
-		_all.add_child(m)
-		_shells.append(m)
-		_shell_v.append(Vector3.ZERO)
-		_shell_w.append(Vector3.ZERO)
-		_shell_t[i] = 0.0
+	_watch = Extras.watch()
+	_all.add_child(_watch)
+	var now := Time.get_time_dict_from_system()
+	_day = float(int(now["hour"]) * 3600 + int(now["minute"]) * 60 + int(now["second"]))
+	if fx == null:
+		fx = Fx.new()
+		fx.name = "Fx"
+		add_child(fx)
+		fx.setup(self)
 	guns.clear()
 	gun = {}
 	id = ""
@@ -141,6 +138,8 @@ func setup(look_: String) -> void:
 
 func _exit_tree() -> void:
 	Guns.finish()
+	if fx:
+		fx.close()
 
 
 ## Put guns together now rather than when they're first drawn (after the first one, the rest are made
@@ -177,6 +176,8 @@ func fire() -> void:
 	_bolt = 0.0
 	_pull = 1.0
 	_trig = 1.0
+	_aim_muzzle((gun["root"] as Node3D).transform)
+	fx.shot((gun["root"] as Node3D).transform, _aim)
 	_run = minf(_run, 0.3)
 	if _act == "cycle":
 		_act = ""
@@ -264,6 +265,7 @@ func _swap(w: String) -> void:
 	_kick_v = Vector4.ZERO
 	_bolt = 9.0
 	_reset_parts()
+	fx.swap(id, gun)
 
 
 func _reset_parts() -> void:
@@ -299,7 +301,15 @@ func update(dt: float, st: Dictionary) -> void:
 	_springs(dt, st, speed)
 	_bolt += dt
 	_pull = move_toward(_pull, 0.0, dt * 9.0)
-	_trig = move_toward(_trig, 0.0 if _run > 0.4 or busy_hands else 1.0, dt * 6.0)
+	# the finger waits beside the guard and goes to the trigger when you aim or shoot
+	_trig = move_toward(_trig, 0.0 if _run > 0.4 or busy_hands or (_bolt > 3.0 and _aim < 0.2) else 1.0, dt * 6.0)
+	_breath = move_toward(_breath, 1.0 if running else 0.0, dt * (0.22 if running else 0.13))
+	_fidget -= dt
+	if _fidget < -0.55 or _act != "" or _aim > 0.1 or _bolt < 1.0:
+		_fidget = _rng.randf_range(5.0, 14.0)
+	if int(_clock) != _tick:
+		_tick = int(_clock)
+		Mats.effect("watch").set_shader_parameter("clock", _day + _tick)
 	if _wait_cycle >= 0.0:
 		_wait_cycle -= dt
 		if _wait_cycle < 0.0 and _act == "":
@@ -317,14 +327,16 @@ func update(dt: float, st: Dictionary) -> void:
 	_parts(m)
 	_hands(g, m)
 	_aim_muzzle(g)
-	_fly_shells(dt)
+	fx.update(dt, g, _aim)
 	_all.visible = not (is_scope() and _aim > 0.92)
 	if _act != "" and _act_t >= _act_len:
 		_act = ""
 		_locked = 0.0
-		_grenade.visible = false
-		_blade.visible = false
 		_reset_parts()
+	if _act != "throw":
+		_grenade.visible = false
+	if _act != "stab":
+		_blade.visible = false
 
 
 func _switch(dt: float) -> void:
@@ -397,7 +409,13 @@ func _body(a: float) -> Transform3D:
 	var w: float = f["weight"]
 	var br := (1.0 - 0.7 * minf(_move, 1.0)) * calm
 	p += Vector3(sin(_clock * 0.83) * 0.0010, sin(_clock * 1.65) * 0.0021, 0.0) * br
+	# out of breath the chest heaves; and nobody's hands are ever quite still
+	p.y += sin(_clock * 3.9) * 0.0030 * _breath * calm
+	p += Vector3(sin(_clock * 23.0) + sin(_clock * 37.1 + 1.0), sin(_clock * 29.3) + sin(_clock * 41.7 + 2.0), 0.0) * 0.00006 * (1.0 + 2.0 * _breath) * calm
+	var shiver := (1.0 + 1.6 * _breath) * (1.0 - a)
 	var turn := Vector3(sin(_clock * 1.65 + 0.7) * 0.0042, sin(_clock * 0.83 + 0.4) * 0.0034, sin(_clock * 0.7) * 0.004) * br * (1.0 - a)
+	turn += Vector3(sin(_clock * 19.0) + sin(_clock * 31.0 + 0.6), sin(_clock * 25.0 + 1.1) + sin(_clock * 33.7), sin(_clock * 21.3)) * 0.00032 * shiver
+	turn.x += sin(_clock * 3.9 + 0.5) * 0.0075 * _breath * (1.0 - a)
 	var step := _move * lerpf(1.0, 0.62, _crouch) * calm
 	var big := lerpf(1.0, 2.1, r)
 	p += Vector3(sin(_phase) * 0.0062, -absf(cos(_phase)) * 0.0088 + 0.0044, cos(_phase * 2.0) * 0.0022) * step * big
@@ -537,7 +555,8 @@ func _reload_mag(m: Dictionary, u: float) -> void:
 		mk = [[0.0, Vector3.ZERO, Vector3.ZERO], [0.13 * k, Vector3.ZERO, Vector3.ZERO], [0.20 * k, out, Vector3.ZERO], [0.30 * k, out * 4.5, Vector3(0.6, 0, 0.3)], [0.301 * k, away, Vector3(-0.5, 0.2, 0.3)]]
 	else:
 		mk = [[0.0, Vector3.ZERO, Vector3.ZERO], [0.215 * k, Vector3.ZERO, Vector3.ZERO], [0.28 * k, out, Vector3(-0.10, 0, 0)], [0.37 * k, away, Vector3(-0.5, 0.2, 0.3)]]
-	mk.append_array([[0.42 * k, away, Vector3(-0.5, 0.2, 0.3)], [0.53 * k, out * 1.08, Vector3(-0.08, 0, 0)], [0.585 * k, Vector3(0, 0.002, 0), Vector3.ZERO], [0.61 * k, Vector3.ZERO, Vector3.ZERO]])
+	# the new one comes up into sight, is lined up under the well, and goes home with a push
+	mk.append_array([[0.39 * k, away, Vector3(-0.5, 0.2, 0.3)], [0.475 * k, out * 1.45 + Vector3(-0.030, -0.010, 0.030), Vector3(-0.34, 0.10, 0.16)], [0.535 * k, out * 1.04, Vector3(-0.05, 0, 0)], [0.585 * k, Vector3(0, 0.002, 0), Vector3.ZERO], [0.61 * k, Vector3.ZERO, Vector3.ZERO]])
 	var mv := _key(mk, u)
 	m["mag"] = _tr(mv[1], mv[2])
 	var hk := [[0.0, "fore"], [0.03, "fore"], [0.17 * k, "mag"], [0.63 * k, "mag"]]
@@ -652,11 +671,14 @@ func _throw(m: Dictionary) -> void:
 
 func _stab(m: Dictionary) -> void:
 	var t := _act_t
-	var gv := _key([[0.0, Vector3.ZERO, Vector3.ZERO], [0.10, Vector3(0.070, -0.070, 0.05), Vector3(-0.22, -0.20, -0.40)], [0.34, Vector3(0.075, -0.080, 0.05), Vector3(-0.26, -0.22, -0.44)], [0.60, Vector3.ZERO, Vector3.ZERO]], t)
+	# the gun drops out of the way; the shoulder follows the blade, and there's a jolt when it lands (0.17 s)
+	var gv := _key([[0.0, Vector3.ZERO, Vector3.ZERO], [0.07, Vector3(0.060, -0.050, 0.055), Vector3(-0.16, -0.22, -0.34)], [0.165, Vector3(0.082, -0.088, 0.020), Vector3(-0.30, -0.12, -0.50)], [0.195, Vector3(0.078, -0.080, 0.036), Vector3(-0.25, -0.15, -0.46)], [0.34, Vector3(0.075, -0.080, 0.05), Vector3(-0.26, -0.20, -0.44)], [0.60, Vector3.ZERO, Vector3.ZERO]], t)
 	m["gun"] = _tr(gv[1], gv[2])
-	m["left"] = [[0.0, "fore"], [0.08, "knife_back"], [0.17, "knife_in"], [0.25, "knife_in"], [0.36, "knife_out"], [0.46, "low"], [0.60, "fore"]]
+	# drawn back, then faster and faster, stopped dead, a twist, out again the way it went in
+	m["left"] = [[0.0, "fore"], [0.065, "knife_back"], [0.105, "knife_go"], [0.165, "knife_in"], [0.190, "knife_hit"], [0.245, "knife_twist"], [0.36, "knife_out"], [0.47, "low"], [0.60, "fore"]]
 	m["u"] = t
-	_blade.visible = t > 0.04 and t < 0.44
+	m["straight"] = t > 0.066 and t < 0.166
+	_blade.visible = Settings.blood and t > 0.02 and t < 0.46          # Blood off: no blade, a tap on the shoulder
 
 
 # ================================================================= hands
@@ -691,11 +713,17 @@ func _place(n: String, g: Transform3D, m: Dictionary) -> Array:
 		"low":
 			return [_hand_at(Vector3(-0.16, -0.36, -0.22), Vector3(0.2, 0.3, -1), Vector3(-0.6, 0.8, 0)), ps["open"]]
 		"knife_back":
-			return [_hand_at(Vector3(-0.170, -0.175, -0.26), Vector3(0.30, 0.10, -0.95), Vector3(-0.95, 0.25, -0.10)), ps["knife"]]
+			return [_hand_at(Vector3(-0.205, -0.200, -0.250), Vector3(0.17, -0.20, -0.95), Vector3(-0.96, 0.22, -0.10)), ps["knife"]]
+		"knife_go":
+			return [_hand_at(Vector3(-0.170, -0.172, -0.330), Vector3(0.17, -0.24, -0.94), Vector3(-0.96, 0.22, -0.10)), ps["knife"]]
 		"knife_in":
-			return [_hand_at(Vector3(-0.055, -0.095, -0.47), Vector3(0.36, -0.32, -0.88), Vector3(-0.93, 0.32, -0.15)), ps["knife"]]
+			return [_hand_at(Vector3(-0.078, -0.112, -0.560), Vector3(0.12, -0.36, -0.92), Vector3(-0.95, 0.28, -0.12)), ps["knife"]]
+		"knife_hit":
+			return [_hand_at(Vector3(-0.082, -0.116, -0.546), Vector3(0.13, -0.32, -0.93), Vector3(-0.93, 0.34, -0.12)), ps["knife"]]
+		"knife_twist":
+			return [_hand_at(Vector3(-0.076, -0.118, -0.552), Vector3(0.13, -0.34, -0.92), Vector3(-0.76, 0.62, -0.18)), ps["knife"]]
 		"knife_out":
-			return [_hand_at(Vector3(0.050, -0.165, -0.38), Vector3(0.62, -0.30, -0.72), Vector3(-0.75, 0.40, -0.50)), ps["knife"]]
+			return [_hand_at(Vector3(-0.180, -0.190, -0.320), Vector3(0.20, -0.18, -0.95), Vector3(-0.90, 0.40, -0.10)), ps["knife"]]
 		"gren_back":
 			return [_hand_at(Vector3(-0.115, -0.135, -0.37), Vector3(0.45, 0.75, -0.55), Vector3(-0.75, 0.35, 0.65)), ps["ball"]]
 		"gren_back2":
@@ -754,7 +782,7 @@ func _hands(g: Transform3D, m: Dictionary) -> void:
 			var b := _place(hk[i + 1][1], g, m)
 			var t := (u - float(hk[i][0])) / maxf(float(hk[i + 1][0]) - float(hk[i][0]), 1e-5)
 			t = clampf(t, 0.0, 1.0)
-			var s := smoothstep(0.0, 1.0, t)
+			var s := t if bool(m.get("straight", false)) else smoothstep(0.0, 1.0, t)
 			tl = _blend(tl, b[0], s)
 			if a[1] != b[1]:
 				# let go first, close again on arrival
@@ -763,10 +791,18 @@ func _hands(g: Transform3D, m: Dictionary) -> void:
 	else:
 		tl = _fore(g, m)
 		fl = ps["l"]
+		if _fidget < 0.0:
+			# now and then the fingers let go a little, one after the other, and close again
+			fl = fl.duplicate()
+			var opn: PackedFloat32Array = ps["open"]
+			for q in 20:
+				var w := clampf((-_fidget - 0.045 * float(q / 4)) / 0.36, 0.0, 1.0)
+				fl[q] = lerpf(fl[q], opn[q], 0.34 * sin(PI * w))
 	arm_l.set_fingers(fl)
 	arm_l.place(tl, sh[1], POLE_L)
 	if _blade.visible:
-		_blade.transform = tl * Transform3D(Basis(Vector3.UP, 0.66), Vector3(0.0, -0.0360, -0.0700))      # along the forearm more than across it
+		_blade.transform = tl * Guns.KNIFE
+	_watch.transform = arm_l.wrist
 	if _grenade.visible:
 		_grenade.transform = tl * Transform3D(Basis(Vector3.BACK, 0.4), Vector3(0.0, -0.0400, -0.0720))
 
@@ -825,90 +861,7 @@ func _aim_muzzle(g: Transform3D) -> void:
 
 # ================================================================= empty cases
 func _eject(force: float) -> void:
-	var kind: String = FEEL[id]["shell"]
-	if kind == "":
-		return
-	var i := _shell_i
-	_shell_i = (_shell_i + 1) % SHELLS
-	var s := _shells[i]
-	s.mesh = _case(kind)
-	var g := (gun["root"] as Node3D).transform
-	s.transform = Transform3D(g.basis * Basis(Vector3.UP, 0.2), g * (gun["eject"] as Vector3))
-	s.visible = true
-	_shell_v[i] = g.basis * Vector3(_rng.randf_range(1.3, 1.9), _rng.randf_range(0.75, 1.25), _rng.randf_range(0.1, 0.6)) * force
-	_shell_w[i] = Vector3(_rng.randf_range(-9, 9), _rng.randf_range(12, 26), _rng.randf_range(-14, 14))
-	_shell_t[i] = 0.75
-
-
-func _case(kind: String) -> Mesh:
-	if not _shell_mesh.has(kind):
-		var b := VM.VB.new()
-		if kind == "shotgun":
-			b.brass()
-			b.lathe(Vector3(0, 0, 0.030), Vector3.FORWARD, [Vector2(0, 0), Vector2(0.0110, 0), Vector2(0.0110, 0.0014), Vector2(0.0102, 0.0018), Vector2(0.0102, 0.0160)], 14, 0.0003)
-			b.mat(Color(0.62, 0.07, 0.05), 0.45, 0.0, 0.2, 0.2)
-			b.lathe(Vector3(0, 0, 0.014), Vector3.FORWARD, [Vector2(0.0102, 0), Vector2(0.0102, 0.042), Vector2(0.0085, 0.0424), Vector2(0.0082, 0.01)], 14, 0.0003)
-		else:
-			var r := 0.0048 if kind == "rifle" else 0.0050
-			var l := 0.045 if kind == "rifle" else 0.020
-			b.brass()
-			var nk := 0.62 if kind == "rifle" else 1.0
-			b.lathe(Vector3(0, 0, l * 0.5), Vector3.FORWARD, [Vector2(0, 0), Vector2(r, 0), Vector2(r, 0.0012), Vector2(r * 0.86, 0.0018), Vector2(r * 0.95, 0.003), Vector2(r * 0.93, l * 0.74),
-				Vector2(r * nk, l * 0.84), Vector2(r * nk, l), Vector2(r * nk * 0.8, l), Vector2(r * nk * 0.78, l * 0.3)], 12, 0.0002)
-		_shell_mesh[kind] = b.commit("case_" + kind)
-	return _shell_mesh[kind]
-
-
-func _fly_shells(dt: float) -> void:
-	var down := Vector3.DOWN
-	if is_inside_tree():
-		down = global_basis.inverse() * Vector3.DOWN
-	for i in SHELLS:
-		if _shell_t[i] <= 0.0:
-			continue
-		_shell_t[i] -= dt
-		var s := _shells[i]
-		if _shell_t[i] <= 0.0:
-			s.visible = false
-			continue
-		_shell_v[i] += down * 9.8 * dt
-		s.position += _shell_v[i] * dt
-		var w := _shell_w[i]
-		s.basis = Basis(w.normalized(), w.length() * dt) * s.basis
-
-
-## A plain field knife. In the hand its length runs along X, the blade out of the thumb's side.
-func _build_knife() -> Node3D:
-	var b := VM.VB.new()
-	b.mat(Color(0.055, 0.055, 0.050), 0.78, 0.0, 0.9, 0.5)
-	b.sweep(PackedVector3Array([Vector3(-0.060, 0, 0), Vector3(-0.045, 0, 0), Vector3(0.040, 0, 0), Vector3(0.056, 0, 0)]), VM.Outline.oval(0.0230, 0.0300, 18), Vector3.UP, 0.003)
-	b.steel(1.5)
-	b.box(Vector3(-0.0640, 0, 0), Vector3(0.008, 0.022, 0.028), 0.002)
-	b.box(Vector3(0.0590, 0, 0), Vector3(0.006, 0.020, 0.054), 0.0015)
-	# the blade: a flat wedge, thick along the back, thin along the edge
-	b.mat(Color(0.58, 0.59, 0.60), 0.26, 0.75, 0.2, 0.5)
-	var back := [Vector3(0.062, 0, -0.0125), Vector3(0.165, 0, -0.0125), Vector3(0.205, 0, -0.0040), Vector3(0.232, 0, 0.0070)]
-	var edge := [Vector3(0.062, 0, 0.0150), Vector3(0.165, 0, 0.0150), Vector3(0.205, 0, 0.0125), Vector3(0.232, 0, 0.0072)]
-	for i in 3:
-		for s in [1.0, -1.0]:
-			var h: float = 0.0021 * s
-			var h1: float = (0.0021 if i < 2 else 0.0004) * s
-			var a0: Vector3 = back[i] + Vector3(0, h, 0)
-			var a1: Vector3 = back[i + 1] + Vector3(0, h1, 0)
-			var e0: Vector3 = edge[i]
-			var e1: Vector3 = edge[i + 1]
-			var n := Vector3(0, s, 0.12).normalized()
-			if s > 0.0:
-				b.quad(a0, e0, e1, a1, n, n, n, n)
-			else:
-				b.quad(a0, a1, e1, e0, n, n, n, n)
-		b.quad(back[i] + Vector3(0, 0.0021, 0), back[i + 1] + Vector3(0, 0.0021 if i < 2 else 0.0004, 0), back[i + 1] - Vector3(0, 0.0021 if i < 2 else 0.0004, 0), back[i] - Vector3(0, 0.0021, 0), Vector3.FORWARD, Vector3.FORWARD, Vector3.FORWARD, Vector3.FORWARD)
-	var mi := MeshInstance3D.new()
-	mi.name = "Knife"
-	mi.mesh = b.commit("knife")
-	mi.material_override = Mats.gun()
-	Guns._vm(mi)
-	return mi
+	fx.eject(str(FEEL[id]["shell"]), (gun["root"] as Node3D).transform, force)
 
 
 func _build_grenade() -> Node3D:

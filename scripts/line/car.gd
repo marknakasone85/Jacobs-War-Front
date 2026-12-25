@@ -72,7 +72,23 @@ func setup(g: Node, id: int, road: PackedVector3Array) -> void:
 		cs.shape = b
 		cs.position = spec[1]
 		add_child(cs)
+	if _has_hull():
+		_make_hull()
+	_make_model()
+	_turret = model.get_node_or_null("Turret")
+	_barrel = model.get_node_or_null("Turret/Gun")
+	_muzzle = model.find_child("Muzzle1*", true, false)
+
+
+func _has_hull() -> bool:
+	return true
+
+
+## What you bump into. Bullets that hit it count as hits on the vehicle (shots.gd asks for "of").
+func _make_hull() -> void:
 	var wall := AnimatableBody3D.new()
+	wall.set_meta("of", self)
+	wall.set_meta("surface", "metal")
 	wall.collision_layer = HULL
 	wall.collision_mask = 0
 	wall.sync_to_physics = false
@@ -83,10 +99,6 @@ func setup(g: Node, id: int, road: PackedVector3Array) -> void:
 	ws.position.y = 1.2
 	wall.add_child(ws)
 	add_child(wall)
-	_make_model()
-	_turret = model.get_node_or_null("Turret")
-	_barrel = model.get_node_or_null("Turret/Gun")
-	_muzzle = model.find_child("Muzzle1*", true, false)
 
 
 func _make_model() -> void:
@@ -260,7 +272,8 @@ func _blow_up(how: String) -> void:
 		_engine.stop()
 	collision_layer = HULL              # a wreck stops bullets and you
 	set_meta("surface", "metal")
-	game.on_dead(self, how)
+	if how != "fall":                   # (a helicopter has already been counted when it hits the ground)
+		game.on_dead(self, how)
 	game.fighters.erase(self)            # it stays where it is, as cover
 	if game.fx:
 		game.fx.explosion(global_position + Vector3(0, 1.2, 0), Vector3.UP, 7.0, "vehicle")

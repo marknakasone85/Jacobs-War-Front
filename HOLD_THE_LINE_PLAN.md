@@ -55,11 +55,13 @@ Amazon is in both: the owner asked for it, with a completely different mission).
   capture.
 - **Squad:** random call signs with numbers ("Smokey-211", "Death Stalker 55"). Players can always choose their own
   call sign; otherwise they're Player 1, 2, 3, 4.
-- **Blood stays:** "people need to bleed and be blown apart, don't want to sugar coat war."
+- **Two versions, FAMILY and REALISTIC** (2026-12-25: "2 versions. It gives us different audiences. That can be like a pop-up
+  that's selected at the beginning. And also like during gameplay when you hit escape"). REALISTIC keeps the blood and the
+  knife; FAMILY has neither. Built: a question when the game opens, and two buttons in the Esc menu.
 - A level on a jungle border in the Amazon where you also help the sloths. **An animal for each place** (sloth,
   kangaroo, camel, polar bear...) that gets intel and delivers bombs as a saboteur.
 - **Animals always get out alive:** they drop the bomb and leave, and the trigger stays locked until they're clear.
-- **A "Blood" switch in Settings** (on at first) and a line about it on the download page, because the game is public
+- The "Blood" switch became the two versions and a line about it on the download page, because the game is public
   and other parents may want it off.
 
 ### Asked for while playing level 1 (2026-12-25)
@@ -86,6 +88,15 @@ Built the same day:
 
 **What works best, in the owner's words:** "the buildings played well and better than goat wars". So every level that can
 have houses, halls or rooms to fight through gets them, and all of them can be walked into.
+
+**Riding and shooting** (the owner, seeing the helicopter over the city: "with these little bird helicopters flying around
+with infantry, shooting is also a tactic. You can go around cities, shoot people, land on objectives, get back in, fly,
+shoot more. Same thing with river patrol boats and gunboats. Also patrol on a 4-man vehicle. Those are all cool touches
+and unique feels to levels."): you and the squad sit on it and shoot in every direction, somebody else drives, E gets you
+off and on again (`carrier.gd`). Helicopter in Rooftops, river patrol boat in the jungle, four-man car in the canyon and
+out of the airfield, all of them in the finale.
+
+**Soldiers less blocky** (the owner): new soldier models with rounder shapes, faces, folds and gear.
 
 **All 12 levels can be built now** (the owner, 2026-12-25: "you can go ahead with all 12 levels"), and the guns, hands,
 shells and muzzle flash get finer detail.

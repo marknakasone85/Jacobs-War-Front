@@ -26,6 +26,7 @@ var known := Vector3.INF          # where we think it is
 var tactic := ""                  # what it's doing now (for the test line): "cover" "peek" "flank" "push" "run" "help"
 var helping: Node = null
 var holding := Vector3.INF        # the squad: "hold this spot"
+var rush := false                # no more hiding: straight at them (the last of a wave)
 var order := Vector3.INF          # the squad: your own place there (orders.gd)
 var order_look := Vector3.ZERO
 var _order_cover := {}
@@ -92,7 +93,10 @@ func step(dt: float) -> void:
 	if _t <= 0.0:
 		_t = THINK
 		_think()
-	_steer(dt)
+	if me.riding:                           # sitting on something: only look and shoot
+		me.ctl["move"] = Vector2.ZERO
+	else:
+		_steer(dt)
 	_aim(dt)
 
 
@@ -106,6 +110,11 @@ func _think() -> void:
 	c["reload"] = false
 	c["grenade"] = false
 	c["jump"] = false
+	if me.riding:
+		c["ads"] = sees
+		var gs: Dictionary = me.gun()
+		c["reload"] = not sees and int(gs["ammo"]) < int(gs["g"]["mag"]) * 0.45
+		return
 	# a grenade at your feet beats everything
 	var gr: Array = game.shots.grenades_near(me.global_position, 6.0, me.team)
 	if not gr.is_empty():
@@ -133,11 +142,11 @@ func _watch() -> void:
 	var list: Array = game.enemies_of(me)
 	for u in list:
 		var d: float = eye.distance_to(u.global_position)
-		if d > SEE:
+		if d > minf(SEE, game.see_far):
 			continue
 		var k: float = d * (0.55 if u == target else 1.0) * (0.8 if u.uid == me.last_shooter else 1.0)
-		if u.kit_id == "e_car":
-			k *= 0.5 if _has_rockets() else 2.6        # bullets don't hurt it: leave it to whoever has something that does
+		if u.kit_id == "e_car" or u.kit_id == "e_heli":
+			k *= 0.5 if _has_rockets() or me.kit_id == "heavy" else 2.6        # bullets don't hurt it: leave it to whoever has something that does
 		if k >= best_k:
 			continue
 		var to: Vector3 = (u.chest() - eye).normalized()
@@ -198,6 +207,13 @@ func _think_enemy() -> void:
 	if not sees and quiet > 2.5 and quiet < 9.0 and d > 8.0 and d < 27.0 and me.grenades > 0 and game.may_throw(me):
 		game.shots.lob(me, known + Vector3(_rng.randf_range(-1.5, 1.5), 0.3, _rng.randf_range(-1.5, 1.5)))
 		_cover_until = game.clock + 1.0
+		return
+	if rush and goal != Vector3.INF:
+		tactic = "rush"
+		if sees and d < 14.0:
+			_stop()
+		else:
+			_go(goal, not sees)
 		return
 	if _in_cover():
 		_fight_from_cover(quiet)

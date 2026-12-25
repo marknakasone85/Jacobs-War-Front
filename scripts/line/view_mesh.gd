@@ -112,16 +112,16 @@ class VB extends RefCounted:
 		wear = we
 
 	func steel(s := 1.0) -> void:                  # dark phosphate finish on steel and aluminium
-		mat(Color(0.128 * s, 0.125 * s, 0.121 * s), 0.48, 0.7, 0.35, 1.0)
+		mat(Color(0.158 * s, 0.155 * s, 0.152 * s), 0.40, 0.80, 0.30, 1.0)
 
 	func alloy(s := 1.0) -> void:                  # anodised receiver
-		mat(Color(0.148 * s, 0.145 * s, 0.139 * s), 0.56, 0.42, 0.55, 0.9)
+		mat(Color(0.168 * s, 0.165 * s, 0.160 * s), 0.50, 0.50, 0.50, 0.9)
 
 	func bare(s := 1.0) -> void:                   # polished working parts: bolts, chambers
 		mat(Color(0.52 * s, 0.52 * s, 0.53 * s), 0.27, 0.95, 0.2, 0.5)
 
 	func poly(s := 1.0) -> void:                   # black polymer
-		mat(Color(0.088 * s, 0.09 * s, 0.092 * s), 0.62, 0.0, 1.0, 0.45)
+		mat(Color(0.100 * s, 0.100 * s, 0.100 * s), 0.70, 0.0, 1.0, 0.40)
 
 	func tan_poly(s := 1.0) -> void:               # dark earth polymer
 		mat(Color(0.36 * s, 0.30 * s, 0.215 * s), 0.66, 0.0, 1.0, 0.4)
@@ -133,7 +133,7 @@ class VB extends RefCounted:
 		mat(Color(0.06 * s, 0.06 * s, 0.062 * s), 0.85, 0.0, 0.8, 0.0)
 
 	func brass() -> void:
-		mat(Color(0.78, 0.55, 0.25), 0.3, 0.95, 0.15, 0.2)
+		mat(Color(0.87, 0.67, 0.36), 0.22, 0.96, 0.12, 0.0)
 
 	func copper() -> void:
 		mat(Color(0.72, 0.38, 0.22), 0.32, 0.95, 0.15, 0.2)
@@ -475,6 +475,152 @@ class VB extends RefCounted:
 					var fn := (a + b + nr * 1.6).normalized()
 					tri(q + a * r, q + b * r, top, fn, fn, fn, 1.0)
 		wear = keep
+
+	# ------------------------------------------------ marks: thin things laid on a face
+	## A bright scratch from a to b on a face: a sliver that tapers at both ends. deep: 1 = down to the metal.
+	func scratch(a: Vector3, b: Vector3, nr: Vector3, w := 0.0005, deep := 1.0) -> void:
+		var keep := [col, rough, metal, grain, wear]
+		var steel_ := metal > 0.3
+		mat(col.lerp(Color(0.42, 0.415, 0.40) if steel_ else col.lightened(0.28), 0.75 * deep), 0.34 if steel_ else 0.5, 0.95 if steel_ else 0.0, 0.0, 0.0)
+		var u := (b - a)
+		var s := nr.cross(u).normalized() * w * 0.5
+		var up := nr * 0.00030
+		var m := a.lerp(b, 0.42)
+		tri(a + up, m + s + up, b + up, nr, nr, nr)
+		tri(a + up, m - s + up, b + up, nr, nr, nr)
+		mat(keep[0], keep[1], keep[2], keep[3], keep[4])
+
+	## Some scratches at random round cen, mostly along dir. rng: so that every build makes the same ones.
+	func scuffs(cen: Vector3, nr: Vector3, dir: Vector3, length: float, width: float, n: int, rng: RandomNumberGenerator, w := 0.00045) -> void:
+		var u := dir.normalized()
+		var v2 := nr.cross(u).normalized()
+		for i in n:
+			var p := cen + u * rng.randf_range(-0.5, 0.5) * length + v2 * rng.randf_range(-0.5, 0.5) * width
+			var a := rng.randf_range(-0.5, 0.5)
+			var d := (u * cos(a) + v2 * sin(a)) * rng.randf_range(0.12, 0.42) * length
+			scratch(p, p + d, nr, w * rng.randf_range(0.6, 1.4), rng.randf_range(0.45, 1.0))
+
+	## A place where hands or gear have rubbed the finish thin: strongest in the middle, nothing at the rim.
+	func rub(cen: Vector3, nr: Vector3, dir: Vector3, length: float, width: float, much := 0.85) -> void:
+		var u := dir.normalized()
+		var v2 := nr.cross(u).normalized()
+		var up := nr * 0.00012
+		var keep := wear
+		wear = 1.0
+		much *= 0.62                    # polished rather than chipped
+		for ring in 2:
+			for k in 10:
+				var a := TAU * k / 10.0
+				var b := TAU * (k + 1) / 10.0
+				var pa := u * cos(a) * length * 0.5 + v2 * sin(a) * width * 0.5
+				var pb := u * cos(b) * length * 0.5 + v2 * sin(b) * width * 0.5
+				if ring == 0:
+					_tri3(cen + up, cen + pa * 0.5 + up, cen + pb * 0.5 + up, nr, much, much * 0.8, much * 0.8)
+				else:
+					_tri3(cen + pa * 0.5 + up, cen + pa + up, cen + pb + up, nr, much * 0.8, 0.0, 0.0)
+					_tri3(cen + pa * 0.5 + up, cen + pb + up, cen + pb * 0.5 + up, nr, much * 0.8, 0.0, much * 0.8)
+		wear = keep
+
+	func _tri3(a: Vector3, b: Vector3, d: Vector3, nr: Vector3, ea: float, eb: float, ed: float) -> void:
+		var wa := xf * a
+		var wb := xf * b
+		var wd := xf * d
+		var t := (_nb * nr).normalized()
+		_vert(wa, t, ea)
+		if (wb - wa).cross(wd - wa).dot(t) > 0.0:
+			_vert(wd, t, ed)
+			_vert(wb, t, eb)
+		else:
+			_vert(wb, t, eb)
+			_vert(wd, t, ed)
+		tris += 1
+
+	## A line cut into a face, through points on it: a dark bottom with one bright lip.
+	func groove(pts: Array, nr: Vector3, w := 0.0008) -> void:
+		var keep := [col, rough, metal, grain, wear]
+		var up := nr * 0.00026
+		for i in pts.size() - 1:
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			var s := nr.cross(b - a).normalized() * w * 0.5
+			if s.y < 0.0:
+				s = -s
+			mat(Color(0.012, 0.012, 0.013), 0.9, 0.0, 0.0, 0.0)
+			flat(a - s + up, b - s + up, b + s + up, a + s + up, nr)
+			mat(keep[0], keep[1], keep[2], keep[3], 1.0)
+			var n2 := (nr + s.normalized() * 0.9).normalized()
+			flat(a - s * 1.75 + up, b - s * 1.75 + up, b - s + up, a - s + up, n2, 0.5)
+		mat(keep[0], keep[1], keep[2], keep[3], keep[4])
+
+	const DIGITS := {
+		"0": [[1, 0, 3, 0, 4, 1, 4, 5, 3, 6, 1, 6, 0, 5, 0, 1, 1, 0]], "1": [[1, 5, 2, 6, 2, 0], [1, 0, 3, 0]], "2": [[0, 5, 1, 6, 3, 6, 4, 5, 4, 4, 0, 0, 4, 0]],
+		"3": [[0, 5, 1, 6, 3, 6, 4, 5, 4, 4, 3, 3, 4, 2, 4, 1, 3, 0, 1, 0, 0, 1], [2, 3, 3, 3]], "4": [[3, 0, 3, 6, 0, 2, 4, 2]], "5": [[4, 6, 0, 6, 0, 3.5, 3, 3.5, 4, 2.5, 4, 1, 3, 0, 0, 0]],
+		"6": [[4, 5, 3, 6, 1, 6, 0, 5, 0, 1, 1, 0, 3, 0, 4, 1, 4, 2, 3, 3, 0, 3]], "7": [[0, 6, 4, 6, 1.5, 0]], "8": [[1, 3, 0, 4, 0, 5, 1, 6, 3, 6, 4, 5, 4, 4, 3, 3, 1, 3, 0, 2, 0, 1, 1, 0, 3, 0, 4, 1, 4, 2, 3, 3]],
+		"9": [[0, 1, 1, 0, 3, 0, 4, 1, 4, 5, 3, 6, 1, 6, 0, 5, 0, 4, 1, 3, 4, 3]], "-": [[1, 3, 3, 3]]}
+
+	## Plain digits (a serial number, a scale), h metres high, in the colour of the moment: the middle of their line is at
+	## cen, they read along dir and stand up towards nr x dir.
+	func digits(text: String, cen: Vector3, nr: Vector3, dir: Vector3, h: float, thick := 0.16) -> void:
+		var u := dir.normalized()
+		var v2 := nr.cross(u).normalized()
+		var k := h / 6.0
+		var adv := k * 6.0
+		var x0 := -0.5 * (adv * text.length() - k * 2.0)
+		var keep := wear
+		wear = 0.0
+		for ch in text:
+			for line: Array in DIGITS.get(ch, []):
+				for i in range(0, line.size() - 2, 2):
+					var a := cen + u * (x0 + float(line[i]) * k) + v2 * (float(line[i + 1]) * k - h * 0.5) + nr * 0.00028
+					var b := cen + u * (x0 + float(line[i + 2]) * k) + v2 * (float(line[i + 3]) * k - h * 0.5) + nr * 0.00028
+					var t := (b - a).normalized() * h * thick * 0.35
+					var s := nr.cross(b - a).normalized() * h * thick * 0.5
+					flat(a - t - s, b + t - s, b + t + s, a - t + s, nr)
+			x0 += adv
+		wear = keep
+
+	## A wire loop for a sling: a D of round steel standing on a face at cen, its flat side along dir.
+	func loop(cen: Vector3, out: Vector3, dir: Vector3, w := 0.018, h := 0.012, th := 0.0030) -> void:
+		var u := dir.normalized()
+		var path := PackedVector3Array()
+		for i in 11:
+			var a := PI * i / 10.0
+			path.append(cen + u * cos(a) * w * 0.5 + out * (sin(a) * h + 0.001))
+		path.insert(0, cen + u * w * 0.5 - out * 0.002)
+		path.append(cen - u * w * 0.5 - out * 0.002)
+		sweep(path, Outline.oval(th, th, 8), out.cross(u).normalized())
+
+	## A slotted screw head.
+	func slotted(cen: Vector3, dir: Vector3, r := 0.003, h := 0.001, turn := 0.6) -> void:
+		var d := dir.normalized()
+		screw(cen, d, r, h, false)
+		var keep := [col, rough, metal, grain, wear]
+		black()
+		var u := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized().rotated(d, turn)
+		var w := d.cross(u) * r * 0.16
+		var top := cen + d * (h + 0.00025)
+		flat(top - u * r * 0.86 - w, top + u * r * 0.86 - w, top + u * r * 0.86 + w, top - u * r * 0.86 + w, d)
+		mat(keep[0], keep[1], keep[2], keep[3], keep[4])
+
+	## Parallel ribs across a face (a polymer grip surface): n raised bars.
+	func ribs(cen: Vector3, nr: Vector3, dir: Vector3, length: float, width: float, n: int, h := 0.0007) -> void:
+		var u := dir.normalized()
+		var v2 := nr.cross(u).normalized()
+		var st := length / n
+		for i in n:
+			var c0 := cen + u * ((i + 0.5) * st - length * 0.5)
+			var a := u * st * 0.36
+			var b := u * st * 0.16
+			var s := v2 * width * 0.5
+			var up := nr * h
+			var n1 := (nr - u * 1.1).normalized()
+			var n2 := (nr + u * 1.1).normalized()
+			flat(c0 - a - s, c0 - b - s + up, c0 - b + s + up, c0 - a + s, n1, 0.5)
+			flat(c0 - b - s + up, c0 + b - s + up, c0 + b + s + up, c0 - b + s + up, nr, 0.7)
+			flat(c0 + b - s + up, c0 + a - s, c0 + a + s, c0 + b + s + up, n2, 0.5)
+			for e: float in [-1.0, 1.0]:
+				tri(c0 - a + s * e, c0 - b + s * e + up, c0 + b + s * e + up, v2 * e, v2 * e, v2 * e, 0.4)
+				tri(c0 - a + s * e, c0 + b + s * e + up, c0 + a + s * e, v2 * e, v2 * e, v2 * e, 0.4)
 
 	func commit(name := "") -> ArrayMesh:
 		var mesh := ArrayMesh.new()

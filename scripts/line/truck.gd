@@ -150,7 +150,7 @@ func _blow_up(how: String) -> void:
 		var s: Node = game.by_uid(last_shooter)
 		if s and s.is_player:
 			game.stats["kills"] += inside
-			game.hud.note("Truck: %d soldiers didn't get out" % inside)
+			game.hud.note("Truck stopped: %d soldiers are out" % inside)
 	super._blow_up(how)
 
 

@@ -31,6 +31,17 @@ const SETTS := 20          # square paving stones
 const ASHLAR := 21         # the fort's big blocks
 const BOARDS := 22         # planks lying down (along x or z)
 const RUBBLE := 23         # broken wall edges
+const AZULEJO := 24        # glazed tiles on a front: flowers in rings, painted in the colour given
+const FACADE := 25         # a far house's wall with its windows painted on (2.7 m apart, a floor every 3.1 m from the water up)
+const MOSAIC := 26         # pavement of small pale stones
+const DIAMONDS := 27       # glazed tiles: diamonds and squares
+const WAVES := 28          # the pale pavement with dark waves in it
+
+## the same by name, for colours in a plan: [r, g, b, "kind"]
+const KINDS := {"plaster": PLASTER, "masonry": MASONRY, "wood": WOOD, "tile": TILE, "paving": PAVING, "concrete": CONCRETE, "paint": PAINT, "metal": METAL,
+	"stripes": STRIPES, "sand": SAND, "dirt": DIRT, "scrub": SCRUB, "burlap": BURLAP, "glow": GLOW, "floortile": FLOORTILE, "rock": ROCK, "plain": PLAIN, "goods": GOODS,
+	"leaf": LEAF, "cloth": CLOTH, "setts": SETTS, "ashlar": ASHLAR, "boards": BOARDS, "rubble": RUBBLE,
+	"azulejo": AZULEJO, "facade": FACADE, "mosaic": MOSAIC, "diamonds": DIAMONDS, "waves": WAVES}
 
 const SKIP_BOTTOM := 1
 const SKIP_TOP := 2
@@ -481,7 +492,7 @@ void fragment() {
 """
 
 const SURFACE_CODE := """
-// The whole harbour town: plaster, stone, wood, tiles, paving... picked per vertex (COLOR.a), coloured by COLOR.rgb.
+// Every place: plaster, stone, wood, tiles, paving... picked per vertex (COLOR.a), coloured by COLOR.rgb.
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
@@ -760,6 +771,93 @@ void fragment() {
 		slope = (texture(normal_tex, uv / 1.6).ba - 0.5) * 0.9;
 		ao = mix(1.0, 0.6, joint);
 		rough = 0.95;
+	} else if (kind == 24 || kind == 27) { // glazed tiles, 15 cm, four of them make one motif
+		vec2 q = uv / 0.15;
+		vec2 f = fract(q);
+		vec2 m = abs(fract(q * 0.5) * 2.0 - 1.0);
+		float aa = 1.0 - smoothstep(0.022, 0.075, fw);
+		float e = 0.05 + fw * 4.0;
+		float d;
+		float avg;
+		if (kind == 24) {                  // a flower in a ring, quarter flowers in the corners
+			float an = atan(m.y, m.x);
+			float r = length(m);
+			float rc = length(m - 1.0);
+			d = 1.0 - smoothstep(0.05, 0.05 + e, abs(r - (0.40 + 0.17 * cos(an * 4.0))));
+			d = max(d, 1.0 - smoothstep(0.10, 0.10 + e, r));
+			d = max(d, 1.0 - smoothstep(0.05, 0.05 + e, abs(rc - 0.42)));
+			d = max(d, 1.0 - smoothstep(0.16, 0.16 + e, rc));
+			avg = 0.42;
+		} else {                           // diamonds in diamonds
+			float dm = m.x + m.y;
+			d = 1.0 - smoothstep(0.07, 0.07 + e, abs(dm - 1.0));
+			d = max(d, 1.0 - smoothstep(0.26, 0.26 + e, dm));
+			d = max(d, 1.0 - smoothstep(0.26, 0.26 + e, 2.0 - dm));
+			d = max(d, 0.55 * (1.0 - smoothstep(0.03, 0.03 + e, abs(dm - 0.62))));
+			avg = 0.40;
+		}
+		d = mix(avg, d, aa);
+		float r1 = h2(floor(q));
+		col = mix(vec3(0.62, 0.635, 0.61), base, d) * mix(1.0, 0.90 + 0.16 * r1, aa) * (0.92 + 0.14 * n1.r);
+		float grout = max(1.0 - smoothstep(0.0, 0.05, min(f.x, 1.0 - f.x)), 1.0 - smoothstep(0.0, 0.05, min(f.y, 1.0 - f.y))) * aa;
+		col = mix(col, col * 0.62, grout);
+		float gone = step(0.988, h2(floor(q) + 3.7)) * smoothstep(0.45, 0.6, n3.r) * aa;      // a tile has come off here and there
+		col = mix(col, vec3(0.40, 0.355, 0.29) * (0.7 + 0.5 * n2.g), gone);
+		float rain = texture(noise_tex, vec2(uv.x / 3.1, uv.y / 17.0) + 0.21).r;
+		col *= 1.0 - 0.22 * smoothstep(0.5, 0.75, rain) * wall;
+		slope = (vec2(r1, h2(floor(q) + 9.0)) - 0.5) * 0.07 * aa;
+		rough = mix(0.24 + 0.22 * n1.r, 0.9, max(grout * 0.7, gone));
+		spec = 0.5;
+		ao = mix(1.0, 0.8, grout);
+	} else if (kind == 25) {               // a house far away: its windows are painted on
+		vec2 q = vec2(uv.x / 2.7, uv.y / 3.1);
+		vec2 id = floor(q);
+		vec2 f = fract(q);
+		float r1 = h2(id + 3.0);
+		float hs = h2(vec2(floor(uv.x / 11.0), 5.0));
+		float x = abs(f.x - 0.5);
+		float sx = fw / 2.7 * 0.7 + 0.006;
+		float sy = fw / 3.1 * 0.7 + 0.006;
+		float in_x = 1.0 - smoothstep(0.185 - sx, 0.185 + sx, x);
+		float in_y = smoothstep(0.20 - sy, 0.20 + sy, f.y) * (1.0 - smoothstep(0.76 - sy, 0.76 + sy, f.y));
+		float out_x = 1.0 - smoothstep(0.245 - sx, 0.245 + sx, x);
+		float out_y = smoothstep(0.15 - sy, 0.15 + sy, f.y) * (1.0 - smoothstep(0.815 - sy, 0.815 + sy, f.y));
+		float win = in_x * in_y;
+		float rim = clamp(out_x * out_y - win, 0.0, 1.0);
+		col *= 0.90 + 0.14 * n1.r;
+		float rain = texture(noise_tex, vec2(uv.x / 3.1, uv.y / 17.0) + 0.21).r;
+		col = mix(col, col * vec3(0.74, 0.70, 0.64), smoothstep(0.5, 0.75, rain) * 0.5);
+		col = mix(col, vec3(0.58, 0.55, 0.48), rim);
+		vec3 shut = hs > 0.66 ? vec3(0.05, 0.13, 0.10) : (hs > 0.33 ? vec3(0.07, 0.12, 0.20) : vec3(0.30, 0.12, 0.08));
+		vec3 pane = mix(vec3(0.035, 0.05, 0.06), vec3(0.24, 0.23, 0.21), step(0.72, r1) * 0.7);
+		pane = mix(pane, shut, step(r1, 0.24));
+		col = mix(col, pane, win);
+		float rail = step(0.42, h2(id + 11.0)) * (1.0 - smoothstep(0.27 - sx, 0.27 + sx, x)) * smoothstep(0.02 - sy, 0.02 + sy, f.y) * (1.0 - smoothstep(0.33 - sy, 0.33 + sy, f.y));
+		float bars = mix(step(0.5, fract(uv.x / 0.17)), 0.45, smoothstep(0.03, 0.08, fw));
+		col = mix(col, vec3(0.03, 0.035, 0.035), rail * bars * 0.85);
+		float base_ = 1.0 - smoothstep(0.05, 0.08, fract(uv.y / 3.1 + 0.0)) ;
+		col *= 1.0 - 0.16 * base_ * (1.0 - smoothstep(0.1, 0.5, fw));
+		rough = mix(0.92, 0.25, win * (1.0 - step(r1, 0.24)));
+	} else if (kind == 26 || kind == 28) { // small pale stones laid by hand; 28: with dark waves
+		vec2 q = uv / 0.062 + (n2.rg - 0.5) * 0.35;
+		vec2 id = floor(q);
+		vec2 f = fract(q);
+		float aa = 1.0 - smoothstep(0.012, 0.045, fw);
+		float dark = 0.0;
+		if (kind == 28) {
+			vec2 c = mix(uv, (id + 0.5) * 0.062, aa);      // whole stones are dark or pale
+			float wv = sin(c.y * 2.6 + sin(c.x * 1.55) * 1.35);
+			dark = smoothstep(0.30 - fw * 2.0 - 0.02, 0.30 + fw * 2.0 + 0.02, wv);
+		}
+		col = mix(col, vec3(0.075, 0.075, 0.08), dark);
+		col *= mix(0.86, 0.66 + 0.42 * h2(id), aa) * (0.84 + 0.26 * n1.r);
+		float joint = max(1.0 - smoothstep(0.04, 0.16, min(f.x, 1.0 - f.x)), 1.0 - smoothstep(0.04, 0.16, min(f.y, 1.0 - f.y))) * aa;
+		col = mix(col, vec3(0.30, 0.27, 0.22) * (0.7 + 0.5 * n2.g), joint * 0.62);
+		col = mix(col, col * vec3(0.80, 0.77, 0.71), smoothstep(0.46, 0.74, n3.g) * 0.6);
+		slope = (vec2(h2(id + 2.0), h2(id + 5.0)) - 0.5) * 0.22 * aa;
+		rough = 0.55 + 0.25 * n1.r;                       // worn smooth by feet
+		spec = 0.45;
+		ao = mix(1.0, 0.7, joint);
 	}
 
 	vec3 bump = normalize(n - (T * slope.x + B * slope.y));

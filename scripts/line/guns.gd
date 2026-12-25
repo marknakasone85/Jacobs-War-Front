@@ -23,6 +23,10 @@ const GUNS := {
 	"pistol": {"name": "Pistol", "dmg": 30.0, "far": 0.45, "rpm": 320.0, "auto": false, "mag": 15, "spare": 4, "reload": 1.5,
 		"hip": 1.6, "aim": 0.35, "kick": [1.0, 0.4], "loud": 32.0, "snd": "pistol", "third": "smg",
 		"how": "Quicker to pull out than reloading."},
+	"hmg": {"name": "Heavy Machine Gun", "dmg": 62.0, "far": 0.9, "rpm": 520.0, "auto": true, "mag": 999, "spare": 0, "reload": 1.0,
+		"hip": 0.5, "aim": 0.35, "kick": [0.3, 0.3], "loud": 60.0, "snd": "mg", "third": "lmg", "how": "Never empty, but it gets hot: short bursts."},
+	"aa": {"name": "Anti-Air Gun", "dmg": 70.0, "far": 1.0, "rpm": 640.0, "auto": true, "mag": 999, "spare": 0, "reload": 1.0,
+		"hip": 0.4, "aim": 0.3, "kick": [0.3, 0.3], "loud": 60.0, "snd": "mg", "third": "lmg", "how": "Aim ahead of what flies. Short bursts, or it gets too hot."},
 	"launcher": {"name": "Rocket Launcher", "dmg": 260.0, "far": 1.0, "rpm": 40.0, "auto": false, "mag": 1, "spare": 4, "reload": 3.2,
 		"hip": 2.0, "aim": 0.2, "kick": [3.0, 0.8], "projectile": "rocket", "blast": 5.5, "loud": 65.0, "snd": "", "third": "at_rocket",
 		"how": "Blows holes in walls, and people behind them. Stand well back from what you hit."},
@@ -55,7 +59,9 @@ const KIT := {
 	"e_sniper": {"name": "Sniper", "guns": ["sniper"], "grenades": 0, "hp": 65.0, "speed": 0.95, "body": "scout"},
 	"e_rocket": {"name": "Rocket soldier", "guns": ["launcher", "smg"], "grenades": 0, "hp": 85.0, "speed": 0.9, "body": "heavy"},
 	"e_car": {"name": "Armoured car", "guns": ["mg"], "hp": 620.0, "speed": 1.0, "body": "heavy"},
-	"e_truck": {"name": "Troop truck", "guns": [], "hp": 270.0, "speed": 1.0, "body": "heavy"},
+	"e_heli": {"name": "Helicopter", "guns": ["mg"], "hp": 900.0, "speed": 1.0, "body": "heavy"},
+	"e_drone": {"name": "Drone", "guns": ["smg"], "hp": 46.0, "speed": 1.0, "body": "assault"},
+	"e_truck": {"name": "Troop truck", "guns": [], "hp": 430.0, "speed": 1.0, "body": "heavy"},
 	"e_armor": {"name": "Armoured soldier", "guns": ["rifle"], "grenades": 1, "hp": 100.0, "armor": 260.0, "plates": true, "speed": 0.78, "body": "heavy"},
 	"e_storm": {"name": "Raider", "guns": ["smg"], "grenades": 2, "hp": 85.0, "speed": 1.08, "body": "engineer"},
 }
@@ -73,7 +79,7 @@ const REVIVE := 3.4              # holding E this long gets somebody back up (a 
 ## at_once = how many of them may shoot at you at the same time.
 const LEVELS := {
 	"easy": {"hurt": 0.24, "aim": 2.7, "react": 1.3, "heal": 3.0, "squad": 0.1, "many": 0.6, "at_once": 1},
-	"normal": {"hurt": 0.4, "aim": 1.8, "react": 0.95, "heal": 4.0, "squad": 0.17, "many": 0.8, "at_once": 2},
+	"normal": {"hurt": 0.38, "aim": 1.9, "react": 1.0, "heal": 4.0, "squad": 0.16, "many": 0.72, "at_once": 2},
 	"hard": {"hurt": 0.75, "aim": 1.15, "react": 0.55, "heal": 6.5, "squad": 0.36, "many": 1.0, "at_once": 4},
 }
 

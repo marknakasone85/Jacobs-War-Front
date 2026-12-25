@@ -2,9 +2,11 @@ extends CanvasLayer
 ## What's on the screen: a compass, what to do now, your squad, the radio, your ammo. Nothing else unless it's needed:
 ## red circles where shells land, DODGE! for grenades, what E does here, and short tips the first time something comes up.
 
+const Version := preload("res://scripts/line/version.gd")
 const G := preload("res://scripts/line/guns.gd")
 const Map := preload("res://scripts/line/map.gd")
 const Keys := preload("res://scripts/line/keys.gd")
+const WallMap := preload("res://scripts/line/wall_map.gd")
 
 const INK := Color(0.94, 0.95, 0.92)
 const DIM := Color(0.86, 0.88, 0.84)
@@ -82,8 +84,8 @@ func on_plate() -> void:
 
 func on_dead(u: Node, s: Node, how: String) -> void:
 	if s and s.is_player and u.team == 0:
-		var what := {"head": "Head shot", "blast": "Blown up", "knife": "Knife"}
-		if u.kit_id in ["e_car", "e_truck"]:
+		var what := {"head": "Head shot", "blast": "Blown up", "knife": "Knife"} if Settings.blood else {"head": "Bullseye", "blast": "Out", "knife": "Quiet tag"}
+		if u.kit_id in ["e_car", "e_truck", "e_heli"]:
 			_feed.append(["%s destroyed" % G.KIT[u.kit_id]["name"], 3.0])
 			return
 		_feed.append(["%s: %s" % [what.get(how, "Down"), G.KIT[u.kit_id]["name"]], 3.0])
@@ -286,7 +288,9 @@ func _paint() -> void:
 		_paint_scope(sz)
 	_paint_strikes(sz, me)
 	_paint_marks(sz, me)
-	if me.active():
+	if game.mounted:
+		_paint_mount(sz)
+	elif me.active():
 		if not scoped:
 			_paint_cross(sz, me)
 		_paint_gun(sz, me)
@@ -393,8 +397,8 @@ func _paint_ride(sz: Vector2) -> void:
 	if t < 1.6:
 		draw.draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, clampf(1.6 - t, 0.0, 1.0)))
 	var a := smoothstep(1.0, 2.2, t) * (1.0 - smoothstep(7.0, 8.5, t))
-	_txt(Vector2(sz.x * 0.5, sz.y * 0.40), "HARBOUR AT DAWN", 62, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
-	_txt(Vector2(sz.x * 0.5, sz.y * 0.40 + 40), "A Greek island. 05:52.", 24, Color(GOLD, a), HORIZONTAL_ALIGNMENT_CENTER)
+	_txt(Vector2(sz.x * 0.5, sz.y * 0.40), str(game.level_info["name"]).to_upper(), 62, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
+	_txt(Vector2(sz.x * 0.5, sz.y * 0.40 + 40), str(game.level_info["clock"]), 24, Color(GOLD, a), HORIZONTAL_ALIGNMENT_CENTER)
 	_paint_radio(sz, sz.y - bar - 26.0, true)
 	_txt(Vector2(sz.x - 24, sz.y - 28), "Space: skip", 18, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 
@@ -476,11 +480,11 @@ func _paint_squad(sz: Vector2) -> void:
 	var list: Array = game.squad()
 	for i in range(list.size() - 1, -1, -1):
 		var s: Node = list[i]
-		var c := INK if s.active() else RED
+		var c := INK if s.active() else GREEN
 		_txt(Vector2(28, y), s.call_sign, 17, c)
 		var job := str(JOBS.get(s.kit_id, ""))
 		if s.downed:
-			job = "WOUNDED  %d s" % int(s.bleed)
+			job = ("WOUNDED  %d s" if Settings.blood else "NEEDS A HAND  %d s") % int(s.bleed)
 		_txt(Vector2(212, y), job, 14, Color(c, 0.8))
 		var w := 74.0
 		if s.active():
@@ -580,7 +584,7 @@ func _paint_cross(sz: Vector2, me: Node) -> void:
 		var foe: bool = int(_over.team) == 0
 		var label: String = str(G.KIT[_over.kit_id]["name"]) if foe else str(_over.call_sign)
 		if foe and _over.kit.has("plates") and _over.armor > 0.0:
-			label += ": aim for the head"
+			label += ": aim for the head" if Settings.blood else ": aim for the helmet"
 		_txt(c + Vector2(0, sz.y * 0.1), label, 16, RED if foe else Color(0.62, 0.82, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 	var a: float = 1.0 - me.ads
 	if me.sprinting:
@@ -594,7 +598,7 @@ func _paint_cross(sz: Vector2, me: Node) -> void:
 			draw.draw_line(c + d * gap, c + d * (gap + 9.0), Color(tint, a), 2.0)
 		draw.draw_circle(c, 1.6, Color(tint, a))
 	if _hit_t > 0.0:
-		var col: Color = [INK, GOLD, RED, BLUE][_hit_kind]
+		var col: Color = [INK, GOLD, RED if Settings.blood else GREEN, BLUE][_hit_kind]
 		var r := 9.0 + (4.0 if _hit_kind == 2 else 0.0)
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw.draw_line(c + d * r * 0.55, c + d * r * 1.25, col, 2.5)
@@ -630,8 +634,8 @@ func _paint_hurt(sz: Vector2, me: Node) -> void:
 	var a := clampf(_red * 0.5 + low * (0.45 + 0.08 * sin(game.clock * 5.0)), 0.0, 0.85)
 	if a > 0.01:
 		var e := sz.y * 0.32
-		var c := Color(0.45, 0.0, 0.0, a)
-		var n := Color(0.45, 0.0, 0.0, 0.0)
+		var c := Color(0.45, 0.0, 0.0, a) if Settings.blood else Color(0.92, 0.90, 0.84, a * 0.7)          # gentle: a pale edge, like dust in your eyes
+		var n := Color(c, 0.0)
 		draw.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), Vector2(sz.x, e), Vector2(0, e)]), PackedColorArray([c, c, n, n]))
 		draw.draw_polygon(PackedVector2Array([Vector2(0, sz.y - e), Vector2(sz.x, sz.y - e), sz, Vector2(0, sz.y)]), PackedColorArray([n, n, c, c]))
 		draw.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(e, 0), Vector2(e, sz.y), Vector2(0, sz.y)]), PackedColorArray([c, n, n, c]))
@@ -643,7 +647,7 @@ func _paint_hurt(sz: Vector2, me: Node) -> void:
 			continue
 		var ang := angle_difference(-game._yaw, atan2(d.x, -d.z)) - PI * 0.5
 		var c2 := sz * 0.5
-		draw.draw_arc(c2, sz.y * 0.2, ang - 0.22, ang + 0.22, 14, Color(1, 0.15, 0.1, clampf(float(h[1]), 0.0, 1.0) * 0.85), 9.0, true)
+		draw.draw_arc(c2, sz.y * 0.2, ang - 0.22, ang + 0.22, 14, Color(Color(1, 0.15, 0.1) if Settings.blood else Color(1.0, 0.72, 0.25), clampf(float(h[1]), 0.0, 1.0) * 0.85), 9.0, true)
 
 
 ## A place in the world on the screen; off to the side it slides along the edge with an arrow.
@@ -688,7 +692,7 @@ func _paint_marks(sz: Vector2, me: Node) -> void:
 		var d: float = me.global_position.distance_to(aim)
 		if d > 4.0:
 			var s := _spot(sz, aim + Vector3(0, 0.6, 0))
-			_diamond(s, GOLD, ("Headquarters  %d m" if game.mission.step == 6 else "%d m") % int(d) + _floor_word(me, aim), 0.9)
+			_diamond(s, GOLD, (game.mission.aim_name + "  " if game.mission.aim_name != "" else "") + "%d m" % int(d) + _floor_word(me, aim), 0.9)
 	# low on ammo: where the nearest green box is
 	var gun: Dictionary = me.gun()
 	if int(gun["ammo"]) + int(gun["spare"]) < int(gun["g"]["mag"]) * 2 and me.active():
@@ -699,6 +703,16 @@ func _paint_marks(sz: Vector2, me: Node) -> void:
 		if best != Vector3.INF and me.global_position.distance_to(best) > 3.0:
 			_diamond(_spot(sz, best + Vector3(0, 0.8, 0)), GREEN, "ammo  %d m" % int(me.global_position.distance_to(best)), 0.95)
 			tip("ammo", "You're low on ammo. Green boxes fill your pockets: follow the green marker.", 8.0)
+	# enemies somebody has marked (a pigeon, a drone...): seen through walls
+	for u in game.fighters:
+		if u.team == 0 and u.alive and game.is_marked(u):
+			var head: Vector3 = u.global_position + Vector3(0, 2.15, 0)
+			if game.cam.is_position_behind(head):
+				continue
+			var m2: Vector2 = game.cam.unproject_position(head)
+			var fade := clampf(float(game.marked[u.uid]) - game.clock, 0.0, 1.0)
+			draw.draw_colored_polygon(PackedVector2Array([m2 + Vector2(-7, -11), m2 + Vector2(7, -11), m2]), Color(RED, 0.9 * fade))
+			draw.draw_polyline(PackedVector2Array([m2 + Vector2(-7, -11), m2 + Vector2(7, -11), m2, m2 + Vector2(-7, -11)]), Color(0, 0, 0, 0.7 * fade), 1.5)
 	if not game.calls.mark.is_empty():
 		var s2 := _spot(sz, (game.calls.mark["pos"] as Vector3) + Vector3(0, 1.0, 0))
 		var a := clampf(float(game.calls.mark["t"]) / 1.5, 0.0, 1.0)
@@ -712,13 +726,22 @@ func _paint_marks(sz: Vector2, me: Node) -> void:
 		if u.downed:
 			var s3 := _spot(sz, top)
 			var p3: Vector2 = s3[0]
-			draw.draw_rect(Rect2(p3 - Vector2(3, 11), Vector2(6, 22)), RED)
-			draw.draw_rect(Rect2(p3 - Vector2(11, 3), Vector2(22, 6)), RED)
-			_txt(p3 + Vector2(0, 32), "%s  %d m" % [u.call_sign, int(dd)], 16, RED, HORIZONTAL_ALIGNMENT_CENTER)
+			_heart(draw, p3, 11.0, GREEN)
+			_txt(p3 + Vector2(0, 32), "%s  %d m" % [u.call_sign, int(dd)], 16, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
 		elif dd < 26.0 and not game.cam.is_position_behind(top) and me.ads < 0.5:
 			var s4 := _spot(sz, top)
 			if s4[1]:
 				_txt(s4[0], u.call_sign, 14, Color(0.62, 0.82, 1.0, clampf(1.2 - dd / 26.0, 0.0, 0.85)), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## Somebody needs a hand: a heart.
+static func _heart(on: CanvasItem, p: Vector2, r: float, c: Color) -> void:
+	for q in [[r + 2.0, Color(0.02, 0.03, 0.03, 0.85)], [r, c]]:
+		var pts := PackedVector2Array()
+		for i in 24:
+			var t := TAU * i / 24.0
+			pts.append(p + Vector2(16.0 * pow(sin(t), 3.0), -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))) * float(q[0]) / 16.0)
+		on.draw_colored_polygon(pts, q[1])
 
 
 ## Close by, but on another floor.
@@ -773,9 +796,9 @@ func _paint_strikes(sz: Vector2, me: Node) -> void:
 func _paint_use(sz: Vector2) -> void:
 	var u: Dictionary = game.use_now
 	if u.is_empty():
-		if game.knife_at:
+		if is_instance_valid(game.knife_at):
 			var asleep: bool = game.knife_at.brain != null and not game.knife_at.brain.awake
-			_txt(Vector2(sz.x * 0.5, sz.y * 0.62), "%s: knife%s" % ["L bumper" if Keys.pad() else "V", " (nobody will hear)" if asleep else ""], 22, INK, HORIZONTAL_ALIGNMENT_CENTER)
+			_txt(Vector2(sz.x * 0.5, sz.y * 0.62), ("%s: knife%s" if Settings.blood else "%s: tag him%s") % ["L bumper" if Keys.pad() else "V", " (nobody will hear)" if asleep else ""], 22, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var c := Vector2(sz.x * 0.5, sz.y * 0.68)
 	_txt(c, str(u["text"]), 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
@@ -785,8 +808,32 @@ func _paint_use(sz: Vector2) -> void:
 		draw.draw_rect(Rect2(c.x - w * 0.5 + 2, c.y + 14, (w - 4) * clampf(game.use_t / float(u["secs"]), 0.0, 1.0), 6), GOLD)
 
 
+## Behind a fixed gun: a ring to aim with, and how hot it is.
+func _paint_mount(sz: Vector2) -> void:
+	var m: Node = game.mounted
+	var c := sz * 0.5
+	var col := RED if m.hot else (GOLD if m.heat > 0.7 else INK)
+	for r in ([26.0, 64.0] if m.kind == "aa" else [22.0]):
+		draw.draw_arc(c, r, 0, TAU, 48, Color(0, 0, 0, 0.5), 4.0, true)
+		draw.draw_arc(c, r, 0, TAU, 48, Color(col, 0.9), 2.0, true)
+	draw.draw_circle(c, 2.2, col)
+	for h in game.fighters:           # where to aim ahead of what flies
+		if h.team == 0 and h.alive and h.kit_id in ["e_heli", "e_drone"]:
+			var q: Vector3 = h.chest()
+			if not game.cam.is_position_behind(q):
+				draw.draw_arc(game.cam.unproject_position(q), 20.0, 0, TAU, 24, Color(RED, 0.8), 2.0, true)
+	if _hit_t > 0.0:
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			draw.draw_line(c + d * 6.0, c + d * 13.0, [INK, GOLD, RED if Settings.blood else GREEN, BLUE][_hit_kind], 2.5)
+	var w := 220.0
+	draw.draw_rect(Rect2(c.x - w * 0.5, sz.y - 74, w, 12), Color(0, 0, 0, 0.6))
+	draw.draw_rect(Rect2(c.x - w * 0.5 + 2, sz.y - 72, (w - 4) * clampf(m.heat, 0.0, 1.0), 8), RED if m.hot else (GOLD if m.heat > 0.6 else GREEN))
+	_txt(Vector2(c.x, sz.y - 82), "TOO HOT: wait" if m.hot else str(m.state["g"]["name"]), 18, RED if m.hot else INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_txt(Vector2(c.x, sz.y - 38), "E: let go", 16, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+
+
 func _paint_down(sz: Vector2, me: Node) -> void:
-	_txt(Vector2(sz.x * 0.5, sz.y * 0.42), "YOU'RE HIT", 52, RED, HORIZONTAL_ALIGNMENT_CENTER)
+	_txt(Vector2(sz.x * 0.5, sz.y * 0.42), "YOU'RE HIT" if Settings.blood else "YOU'RE DOWN", 52, RED if Settings.blood else GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	var h := float(me.get_meta("help", 0.0))
 	if h > 0.0:
 		_txt(Vector2(sz.x * 0.5, sz.y * 0.42 + 42), "Somebody's got you. Hold on.", 24, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
@@ -950,8 +997,9 @@ static func _empty_box() -> Texture2D:
 	return ImageTexture.create_from_image(im)
 
 
-## Mouse speed, volume, music, blood and the radio: shared with the start screen.
+## Version, mouse speed, volume, music and the radio: shared with the start screen.
 static func settings_rows(v: Control) -> void:
+	Version.row(v)
 	for row in [["Mouse speed", 0.0006, 0.006, "mouse_sensitivity"], ["Volume", 0.0, 1.0, "master_volume"], ["Music", 0.0, 1.0, "music_volume"], ["Field of view", 60.0, 95.0, "fov"]]:
 		var h := HBoxContainer.new()
 		var l := Label.new()
@@ -975,7 +1023,7 @@ static func settings_rows(v: Control) -> void:
 			Settings.save())
 		h.add_child(s)
 		v.add_child(h)
-	for box in [["Blood", "blood"], ["The radio speaks out loud", "radio_english"], ["Tips while you play", "line_help"], ["Every button on the screen (H)", "line_keys"], ["Mouse up and down the other way round", "invert_y"]]:
+	for box in [["The radio speaks out loud", "radio_english"], ["Tips while you play", "line_help"], ["Every button on the screen (H)", "line_keys"], ["Mouse up and down the other way round", "invert_y"]]:
 		var c := CheckBox.new()
 		c.text = box[0]
 		c.add_theme_icon_override("unchecked", _empty_box())
@@ -988,20 +1036,31 @@ static func settings_rows(v: Control) -> void:
 		v.add_child(c)
 
 
+## A level is won: the wall at Home Plate first (what this level added to the story), then the numbers.
 func show_end() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var p := _panel("THE HARBOUR IS OURS")
+	var wall := WallMap.new()
+	add_child(wall)
+	wall.bank = game.bank
+	wall.play(int(game.level_info["n"]))
+	if not (game.auto and Settings.has_arg("probe")):
+		await wall.finished
+	_show_numbers()
+
+
+func _show_numbers() -> void:
+	var p := _panel(str(game.level_info["end"]))
 	_end = p[0]
 	add_child(_end)
 	var v: VBoxContainer = p[1]
 	var st: Dictionary = game.stats
 	var story := Label.new()
-	story.text = "The sun is up. The fishermen bring your boats in.\nOn the wall map, somebody draws the first line."
+	story.text = str(game.level_info["story"])
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	story.add_theme_font_size_override("font_size", 19)
 	v.add_child(story)
 	var acc := 100.0 * float(st["hits"]) / maxf(1.0, float(st["shots"]))
-	for r in [["Time", "%d:%02d" % [int(game.clock) / 60, int(game.clock) % 60]], ["Enemies you stopped", str(st["kills"])], ["Head shots", str(st["heads"])], ["Shots that hit", "%d%%" % int(acc)],
+	for r in [["Time", "%d:%02d" % [int(game.clock) / 60, int(game.clock) % 60]], ["Enemies you stopped", str(st["kills"])], ["Head shots" if Settings.blood else "Bullseyes", str(st["heads"])], ["Shots that hit", "%d%%" % int(acc)],
 			["People you picked up", str(st["revives"])], ["Fuel drums blown up", str(st["drums"])], ["Times you went down", str(st["downs"])]]:
 		var h := HBoxContainer.new()
 		var a := Label.new()
@@ -1016,5 +1075,11 @@ func show_end() -> void:
 		h.add_child(b)
 		v.add_child(h)
 	_focus_first.call_deferred(_end)
+	var next := int(game.level_info["n"]) + 1
+	if game.Levels.ready(next) and next <= game.Levels.ROWS.size():
+		_button(v, "Level %d: %s" % [next, game.Levels.row(next)["name"]], func() -> void:
+			Profile.data["line_level"] = next
+			Profile.save()
+			get_tree().reload_current_scene())
 	_button(v, "Play it again", func() -> void: get_tree().reload_current_scene())
 	_button(v, "Back to the start screen", func() -> void: get_tree().change_scene_to_file("res://scenes/line_start.tscn"))

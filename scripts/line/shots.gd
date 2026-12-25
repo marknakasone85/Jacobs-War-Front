@@ -53,12 +53,14 @@ func setup(g: Node) -> void:
 
 # ---------------------------------------------------------------- bullets
 func fire(who: Node, s: Dictionary, spread_deg: float) -> void:
+	fire_from(who, s, spread_deg, who.eye(), who.look(), game.my_muzzle() if who == game.me else who.muzzle())
+
+
+## The same from somewhere else than your own eyes: a gun fixed to the ground.
+func fire_from(who: Node, s: Dictionary, spread_deg: float, from: Vector3, dir: Vector3, mz: Node3D) -> void:
 	var g: Dictionary = s["g"]
-	var from: Vector3 = who.eye()
-	var dir: Vector3 = who.look()
-	var mz: Node3D = game.my_muzzle() if who == game.me else who.muzzle()
 	var tip := mz.global_position if mz else from + dir * 0.6
-	if game.fx:
+	if game.fx and not (who == game.me and mz and mz == game.my_muzzle() and game.view.get("fx") != null):       # your own flash, smoke and cases: view_fx.gd
 		game.fx.muzzle_flash(mz if mz else who, 0.5 if str(s["id"]) == "pistol" else 0.8)
 	if str(g["snd"]) != "":
 		if who == game.me:
@@ -106,6 +108,8 @@ func _bullet(who: Node, g: Dictionary, from: Vector3, dir: Vector3, tip: Vector3
 			game.bank.play("break/glass", p, -4.0)
 			skip.append(hit["rid"])
 			continue
+		if body.has_meta("of") and is_instance_valid(body.get_meta("of")) and body.get_meta("of").alive:
+			body = body.get_meta("of")          # the outside of a car or truck
 		if body.has_method("take_hit") and (body.collision_layer & 512) == 0:
 			if int(body.team) == int(who.team) or not body.alive:
 				skip.append(hit["rid"])       # no friendly fire: the bullet goes past
@@ -479,6 +483,15 @@ func bleed_at(p: Vector3, dir: Vector3, k: float) -> void:
 		_stain(hit["position"], hit["normal"], randf_range(0.35, 0.8) * k)
 
 
+## Every stain and every piece goes: the FAMILY version was just picked.
+func clean_up() -> void:
+	for d in _pools:
+		d.visible = false
+	for g in _gibs:
+		(g[0] as Node).queue_free()
+	_gibs.clear()
+
+
 ## A pool that grows under somebody who's down.
 func pool_under(p: Vector3, size: float) -> void:
 	if not Settings.blood:
@@ -509,6 +522,7 @@ func _stain(p: Vector3, n: Vector3, size: float) -> Decal:
 		d = _pools[_pool_next]
 		_pool_next = (_pool_next + 1) % POOLS
 	d.size = Vector3(size, 0.5, size)
+	d.visible = true
 	var up := n.normalized()
 	var x := up.cross(Vector3(0.3, 0.2, 0.93)).normalized()
 	d.global_transform = Transform3D(Basis(x, up, x.cross(up)).rotated(up, randf() * TAU), p)

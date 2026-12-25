@@ -3,13 +3,19 @@ extends Control
 
 const G := preload("res://scripts/line/guns.gd")
 const Hud := preload("res://scripts/line/hud.gd")
+const Levels := preload("res://scripts/line/levels.gd")
 const Backdrop := preload("res://scripts/line/backdrop.gd")
+const Version := preload("res://scripts/line/version.gd")
 const GOLD := Color(1.0, 0.82, 0.38)
 
 var _kits := {}
 var _levels := {}
 var _quality: Array = []
 var _desc: Label
+var _places: Array = []
+var _about: Label
+var _back: Control
+var _buttons: Label
 
 
 func _ready() -> void:
@@ -21,7 +27,27 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred("res://scenes/line.tscn")
 		return
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(Backdrop.new())
+	_back = Backdrop.new()
+	add_child(_back)
+	if Version.asked or Settings.has_arg("start-shot") and not Settings.has_arg("ask-version"):
+		_build()
+	else:
+		Version.popup(self, _build)
+	if Settings.has_arg("start-shot"):
+		await get_tree().create_timer(1.5).timeout
+		RenderingServer.force_draw(false)
+		get_viewport().get_texture().get_image().save_png(Settings.arg("start-shot"))
+		Settings.quit_game()
+
+
+## REALISTIC or FAMILY was just picked: the pictures and the words follow.
+func version_changed() -> void:
+	_back.pictures()
+	if _buttons:
+		_refresh()
+
+
+func _build() -> void:
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for s in ["left", "right"]:
@@ -38,7 +64,19 @@ func _ready() -> void:
 	row.add_child(v)
 	_label(v, "JACOB'S WAR FRONT", 24, Color(0.9, 0.9, 0.88))
 	_label(v, "HOLD THE LINE", 76, GOLD)
-	_label(v, "Level 1: Harbour at Dawn.  A Greek island, held by the Regent's army. Bring us the fort.", 20, Color(0.9, 0.9, 0.88))
+	var pick := HBoxContainer.new()
+	pick.add_theme_constant_override("separation", 5)
+	v.add_child(pick)
+	for r in Levels.ROWS:
+		var n := int(r["n"])
+		var b := _choice(pick, str(n), func() -> void:
+			Profile.data["line_level"] = n
+			_refresh())
+		b.custom_minimum_size = Vector2(56, 44)
+		b.disabled = not Levels.ready(n)
+		b.tooltip_text = str(r["name"]) + (" (coming)" if b.disabled else "")
+		_places.append(b)
+	_about = _label(v, "", 20, Color(0.9, 0.9, 0.88))
 	var go := Button.new()
 	go.text = "START THE MISSION"
 	go.custom_minimum_size = Vector2(420, 72)
@@ -111,12 +149,8 @@ func _ready() -> void:
 			Settings.save()
 			_refresh()))
 		(_quality[q] as Button).custom_minimum_size = Vector2(100, 40)
-	_label(side, "\nW A S D  walk      Shift  run\nC  crouch      Space  jump\nMouse  look      Click  fire\nQ or right click  sights on and off\n1 2  your two guns      R  reload\nG  grenade      V  knife      E (hold)  help, plant, open\nB  bomb pack down, again: boom      F  send the animal\nT  talk to your squad      X  send your fire team\nM  big map, small map      Esc  pause\nH  every button, while you play\nU  stuck? back to the checkpoint", 17, Color(0.88, 0.88, 0.85))
+	_buttons = _label(side, "", 17, Color(0.88, 0.88, 0.85))
 	_refresh()
-	if Settings.has_arg("start-shot"):
-		await get_tree().create_timer(1.5).timeout
-		get_viewport().get_texture().get_image().save_png(Settings.arg("start-shot"))
-		Settings.quit_game()
 
 
 func _label(v: Control, t: String, size_px: int, c: Color) -> Label:
@@ -138,6 +172,7 @@ func _choice(r: Control, t: String, cb: Callable) -> Button:
 	b.toggle_mode = true
 	b.custom_minimum_size = Vector2(130, 46)
 	b.add_theme_font_size_override("font_size", 18)
+	Version.gold(b)
 	b.pressed.connect(cb)
 	r.add_child(b)
 	return b
@@ -152,7 +187,16 @@ func _refresh() -> void:
 	var d := str(Profile.data.get("line_difficulty", "easy"))
 	for i in _levels:
 		(_levels[i] as Button).button_pressed = i == d
+	var at := int(Profile.data.get("line_level", 1))
+	if not Levels.ready(at):
+		at = 1
+		Profile.data["line_level"] = 1
+	for i in _places.size():
+		(_places[i] as Button).button_pressed = i == at - 1
+	var lv: Dictionary = Levels.row(at)
+	_about.text = "Level %d: %s.  %s" % [at, lv["name"], lv["where"]]
 	for q in _quality.size():
 		(_quality[q] as Button).button_pressed = q == Settings.quality
 	_desc.text = str(G.KIT[k]["desc"])
+	_buttons.text = "W A S D  walk      Shift  run\nC  crouch      Space  jump\nMouse  look      Click  fire\nQ or right click  sights on and off\n1 2  your two guns      R  reload\nG  grenade      V  %s\nE (hold)  help, plant, open\nB  bomb pack down, again: boom\nF  send the animal\nT  talk to your squad      X  send your fire team\nM  big map, small map      Esc  pause\nH  every button, while you play\nU  stuck? back to the checkpoint" % ("knife" if Settings.blood else "quiet tag")
 	Profile.save()

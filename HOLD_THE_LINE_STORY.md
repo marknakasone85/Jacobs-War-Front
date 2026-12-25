@@ -72,6 +72,41 @@ send it again later. Scorn's army is what blows up.
 
 Scorn is captured, not killed: he has a lot of questions to answer.
 
+## The ending
+
+The owner, 2026-12-25: "A good ending showing the campaign and bad guys would be nice like the goat war one, the twist of
+getting overrun but then it's repelled."
+
+**The wall map (after every level, about 15 seconds, a key skips it).** Headquarters, a cork wall, a paper map of the
+world. A pin goes in where you were, red string runs from it towards an empty patch of sea, and the photo of whoever
+ruled there gets a stamp: **CAPTURED**. The levels in between add a piece of paper instead: a bill, a stamp, a coordinate.
+After level 10 all the strings cross in one spot.
+
+**Level 12, the twist** (the owner's version: "the squad can be holding a position and then hundreds with infantry and
+vehicles come to overrun but air support shows up and destroys them all. They can leave on a helicopter with the head
+villain in their custody with zip tie handcuffs").
+
+1. You fight up through the three gates, each with people you helped, and take Scorn in his control room: alive, hands
+   behind his back in zip ties. "You took five kings. Kings are cheap. I have an army." Now he has to get off this
+   island with you, and the helicopter needs time.
+2. **Hold the line.** The landing pad on the top terrace: sandbags, two fixed guns, crates, Scorn sitting against the
+   wall, watching the clock. The first waves are like every wave before.
+3. The mountain opens. **Hundreds of them:** columns of masked soldiers, trucks, armoured cars, helicopters, from every
+   side at once, more than anybody can stop. The list on the screen turns red, the outer wall is lost, then the steps.
+   The squad falls back to the last sandbags. **Home Plate:** "All call signs... Home Plate is overr..." Static. The
+   screen says **OVERRUN**. Scorn smiles.
+4. A crackle. **"Hold the line. This is the harbour, and we brought friends."** One after the other every place you freed
+   calls in, and then you hear them: jets, low over the sea, wave after wave. Camera cuts: bombs walking up the mountain
+   road, the columns coming apart, trucks thrown in the air, gunships taking the armoured cars, everything burning.
+   **"Splash all of them."** Scorn has stopped smiling.
+5. The dust settles, the sun comes up. The helicopter lands. The squad climbs in with Scorn between them, zip ties on;
+   the animals have already taken the good seats. Through the open door: the burning mountain, the planes in formation,
+   the island getting smaller. **Medic:** "Everybody's on their feet. I'm almost disappointed."
+
+**The end of the story.** The wall map again, now the whole campaign in order: at every pin the black flag comes down
+and the photo is stamped, with a picture from that level. Scorn's photo is last. Then the squad with its call signs, the
+animals with their medals, and the names of everybody who made the game.
+
 ## Mission 1: Harbour at Dawn
 
 The town is drawn in `design/harbour_town.png` (from `design/harbour_town.json`, which the game can build from).

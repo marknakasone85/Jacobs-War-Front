@@ -17,6 +17,9 @@ const UPPER := 0.29
 const FORE := 0.27
 const CELL := 0.0036
 const POSE_N := 21
+## The coloured band round the forearm: from, to (metres from the wrist).
+const BAND0 := 0.1165
+const BAND1 := 0.1405
 
 ## Fingers: knuckle, turn to the side, the three bone lengths, thickness at the knuckle, two joints and tip (gloved).
 const F_POS := [Vector3(-0.0285, 0.0025, -0.0890), Vector3(-0.0085, 0.0050, -0.0935), Vector3(0.0115, 0.0030, -0.0880), Vector3(0.0300, -0.0020, -0.0785)]
@@ -47,6 +50,8 @@ static var _skin: Skin
 var left := false
 var sk: Skeleton3D
 var pose := PackedFloat32Array()
+var wrist := Transform3D.IDENTITY       # the end of the forearm: a watch sits here
+var _mi: MeshInstance3D
 var _last := PackedFloat32Array()
 
 
@@ -224,18 +229,18 @@ class Buf extends RefCounted:
 	var bw := PackedFloat32Array()
 	var ix := PackedInt32Array()
 
-	func vert(p: Vector3, nr: Vector3, col: Color, rough: float, kind: float, joint: float, t: Vector2, bones: PackedInt32Array, w: PackedFloat32Array) -> int:
+	func vert(p: Vector3, nr: Vector3, col: Color, rough: float, kind: float, joint: float, t: Vector2, bones: PackedInt32Array, w: PackedFloat32Array, tip := 0.0, finger := 0) -> int:
 		v.append(p)
 		n.append(nr)
 		c.append(col)
 		x.append(int(clampf(rough, 0.0, 1.0) * 255.0))
 		x.append(int(clampf(kind, 0.0, 1.0) * 255.0))
 		x.append(int(clampf(joint, 0.0, 1.0) * 255.0))
-		x.append(0)
+		x.append(int(clampf(tip, 0.0, 1.0) * 255.0))
 		rp.append(p.x)
 		rp.append(p.y)
 		rp.append(p.z)
-		rp.append(1.0)
+		rp.append(float(finger))
 		uv.append(t)
 		uv2.append(Vector2(nr.x, nr.y))
 		for k in 4:
@@ -455,7 +460,7 @@ static func _skin_glove(b: Buf, fl: Field, lk: Dictionary) -> void:
 	for o: Array in pts:
 		for e: Array in o:
 			var s: Array = e[4]
-			id[e[0]] = b.vert(e[1], e[2], Color(knit.r, knit.g, knit.b, e[3]), 0.88, 0.0, s[2], Vector2(s[0], s[1]), s[3], s[4])
+			id[e[0]] = b.vert(e[1], e[2], Color(knit.r, knit.g, knit.b, e[3]), 0.88, 0.0, s[2], Vector2(s[0], s[1]), s[3], s[4], s[5], s[6])
 	for bl: Array in blocks:
 		for kk in B:
 			var z: int = bl[2] * B + kk
@@ -491,7 +496,8 @@ static func _net(b: Buf, i: int, j: int, k: int, l: int) -> void:
 	b.tri(i, k, l)
 
 
-## Which bones carry a point of the glove: [distance along the finger, -1 palm .. 1 back, near a joint, bones, weights].
+## Which bones carry a point of the glove: [distance along the finger, -1 palm .. 1 back, near a joint, bones, weights,
+## near the fingertip, which finger (0 = the palm)].
 static func _bind(fl: Field, rest: Array, p: Vector3, nr: Vector3, list: PackedInt32Array) -> Array:
 	var best := 1.0
 	var bi := -1
@@ -515,8 +521,8 @@ static func _bind(fl: Field, rest: Array, p: Vector3, nr: Vector3, list: PackedI
 			var t := smoothstep(-0.022, 0.016, p.z)
 			var bones := PackedInt32Array([B_HAND, B_WRIST, B_END])
 			var w := PackedFloat32Array([maxf(1.0 - 2.0 * t, 0.0), 1.0 - absf(2.0 * t - 1.0), maxf(2.0 * t - 1.0, 0.0)])
-			return [p.z, side, 0.0, bones, w]
-		return [p.z, side, 0.0, PackedInt32Array([B_HAND]), PackedFloat32Array([1.0])]
+			return [p.z, side, 0.0, bones, w, 0.0, 0]
+		return [p.z, side, 0.0, PackedInt32Array([B_HAND]), PackedFloat32Array([1.0]), 0.45 * smoothstep(-0.050, -0.074, p.z), 0]
 	var f := fl.g[bi] - 1
 	var pos: PackedVector3Array = rest[f][1]
 	var bs: Array[Basis] = rest[f][0]
@@ -546,6 +552,7 @@ static func _bind(fl: Field, rest: Array, p: Vector3, nr: Vector3, list: PackedI
 	var bones := PackedInt32Array()
 	var w := PackedFloat32Array()
 	var near := 0.0
+	var ribbed := 1.0
 	for j in 3:
 		var wd := float(rr[j]) * (1.15 if j > 0 else 1.25)
 		if f == 4 and j == 0:
@@ -555,6 +562,7 @@ static func _bind(fl: Field, rest: Array, p: Vector3, nr: Vector3, list: PackedI
 			break
 		if u <= 1.0:
 			near = 1.0 - absf(u)
+			ribbed = 0.0 if f == 4 and j == 0 else 1.0          # (no ribbed panel at the root of the thumb)
 			bones = PackedInt32Array([chain[1 + j * 2], chain[prev] if u < 0.0 else chain[2 + j * 2]])
 			w = PackedFloat32Array([near, 1.0 - near])
 			break
@@ -576,7 +584,7 @@ static func _bind(fl: Field, rest: Array, p: Vector3, nr: Vector3, list: PackedI
 		else:
 			bones.append(B_HAND)
 			w.append(1.0 - fw)
-	return [s, side, near * fw * (1.0 if f < 4 or f == 4 else 0.0), bones, w]
+	return [s, side, near * fw * ribbed, bones, w, smoothstep(run - 0.024, run - 0.004, s), f + 1]
 
 
 # ---------------------------------------------------------------- guards, strap
@@ -705,7 +713,7 @@ static func _guards(b: Buf, fl: Field, lk: Dictionary) -> void:
 		return [Vector3(sin(a) * 0.05, cos(a) * 0.042, 0.017 + v * 0.0105), -dirv]
 	var sh := func(_u: float, v: float) -> float:
 		return lerpf(-0.0006, 0.0017, smoothstep(1.0, 0.8, absf(v)))
-	_shell(b, fl, fl.only(0), ring, [-1.0, -0.9, -0.78, 0.0, 0.78, 0.9, 1.0], sray, sh, lk["strap"], 0.85, 0.0, PackedInt32Array(), PackedFloat32Array(), true)
+	_shell(b, fl, fl.only(0), ring, [-1.0, -0.9, -0.78, 0.0, 0.78, 0.9, 1.0], sray, sh, lk["strap"], 0.85, 0.13, PackedInt32Array(), PackedFloat32Array(), true)
 	var tray := func(u: float, v: float) -> Array:
 		return sray.call(0.02 + u * 0.21, v * 0.86)
 	var th := func(u: float, v: float) -> float:
@@ -730,10 +738,8 @@ static func _sleeve(b: Buf, lk: Dictionary) -> void:
 	while z < 0.555:
 		z += 0.0075 if z < 0.34 else 0.018
 		zs.append(z)
-	# our side's colour: a band sewn round the forearm (extra rings at its edges)
-	const BAND0 := 0.1165
-	const BAND1 := 0.1405
-	for e: float in [BAND0 - 0.0010, BAND0 + 0.0002, BAND0 + 0.0018, BAND1 - 0.0018, BAND1 - 0.0002, BAND1 + 0.0010]:
+	# our side's colour: a band sewn round the forearm (extra rings at its edges; the shader colours it)
+	for e: float in [BAND0 - 0.0014, BAND0 + 0.0006, BAND0 + 0.0030, BAND1 - 0.0030, BAND1 - 0.0006, BAND1 + 0.0014]:
 		zs.append(e)
 	var inner := zs.slice(0, 14)
 	var tail := zs.slice(14)
@@ -783,11 +789,10 @@ static func _sleeve(b: Buf, lk: Dictionary) -> void:
 			else:
 				out = folds.call(a, s)
 				if s > BAND0 and s < BAND1:
-					out += 0.0009 if s < BAND0 + 0.0010 or s > BAND1 - 0.0010 else 0.0017
+					out += 0.0009 if s < BAND0 + 0.0010 or s > BAND1 - 0.0010 else 0.0015
 			row.append(Vector3(ca * (r.x + out), sa * (r.y + out), s))
 		rows.append(row)
 	var tint := Color(1, 1, 1)
-	var acc: Color = lk["accent"]
 	var first := b.v.size()
 	var nk := rows.size()
 	for k in nk:
@@ -795,7 +800,7 @@ static func _sleeve(b: Buf, lk: Dictionary) -> void:
 		var bones := PackedInt32Array()
 		var w := PackedFloat32Array()
 		if s < 0.13:
-			var t := clampf((s - 0.03) / 0.10, 0.0, 1.0)
+			var t := clampf((s - 0.060) / 0.070, 0.0, 1.0)          # the cuff turns with the wrist (the watch sits on it)
 			bones = PackedInt32Array([B_END, B_MID])
 			w = PackedFloat32Array([1.0 - t, t])
 		elif s < 0.225:
@@ -826,11 +831,8 @@ static func _sleeve(b: Buf, lk: Dictionary) -> void:
 			if k <= 1:
 				ao = 0.25
 			var cc := tint
-			if absf(s - BAND0 + 0.0010) < 1e-5 or absf(s - BAND1 - 0.0010) < 1e-5:
-				cc = Color(0.05, 0.05, 0.05)
-			if s > BAND0 and s < BAND1:
-				cc = acc
-				ao = maxf(ao, 0.75)
+			if s > BAND0 - 0.002 and s < BAND1 + 0.002:
+				ao = maxf(ao, 0.8)
 			if s > 0.0345 and s < 0.0575 and k > 2:
 				cc = Color(0.93, 0.93, 0.93)
 			b.vert(rows[k][i], nr, Color(cc.r, cc.g, cc.b, ao), 0.9, 1.0, 0.0, Vector2(s, float(j) / N), bones, w)
@@ -877,6 +879,8 @@ func setup(is_left: bool, look: String) -> void:
 	var m := Mats.cloth(look, K.camo_of(lk["camo"]))
 	m.set_shader_parameter("palm_col", lk["palm"])
 	m.set_shader_parameter("cloth_dim", lk.get("dim", 0.86))
+	m.set_shader_parameter("band_col", lk["accent"])
+	m.set_shader_parameter("band_at", Vector2(BAND0, BAND1))
 	mi.set_surface_override_material(0, m)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.layers = 2
@@ -884,6 +888,7 @@ func setup(is_left: bool, look: String) -> void:
 	sk.add_child(mi)
 	mi.skeleton = NodePath("..")
 	mi.skin = skin
+	_mi = mi
 	set_fingers(rest_pose())
 
 
@@ -914,6 +919,13 @@ func set_fingers(ps: PackedFloat32Array) -> void:
 			sk.set_bone_pose_rotation(i, h)
 			sk.set_bone_pose_position(i + 1, p)
 			sk.set_bone_pose_rotation(i + 1, q)
+	# the cloth's creases follow (see ribs() in view_mats.gd)
+	_mi.set_instance_shader_parameter("bend", Vector4(_bent(ps, 0), _bent(ps, 4), _bent(ps, 8), _bent(ps, 12)))
+	_mi.set_instance_shader_parameter("bend_thumb", clampf((ps[18] + ps[19]) / 1.5, 0.0, 1.0))
+
+
+static func _bent(ps: PackedFloat32Array, i: int) -> float:
+	return clampf((ps[i] + ps[i + 1]) / 2.4, 0.0, 1.0)
 
 
 ## Put the hand at t (in the skeleton's parent space) and hang the arm between it and the shoulder. The shoulder is
@@ -953,6 +965,7 @@ func place(t: Transform3D, shoulder: Vector3, pole: Vector3) -> void:
 	_bone(B_FORE, e, qf)
 	_bone(B_MID, w + zf * FORE * 0.5, qm)
 	_bone(B_END, w, qe)
+	wrist = Transform3D(Basis(qe), w)
 	_bone(B_WRIST, w, qe.slerp(qh, 0.5))
 	_bone(B_HAND, w, qh)
 

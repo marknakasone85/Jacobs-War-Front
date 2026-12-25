@@ -16,11 +16,11 @@ const DARK := Color(0.03, 0.035, 0.04)
 const U := 4.0                       # the drawn base has this many units a metre; a node's scale does the rest
 const SMALL := 226.0                 # the small map's size
 const SMALL_M := 105.0               # and how many metres it shows
-const BIG_C := Vector2(130, 130)     # the big one shows this part of the plan: its middle and its size in metres
-const BIG_M := Vector2(262, 206)
 const LEFT := 514.0                  # the big one leaves the mission, the legend and the squad on the left
 const KEEP := 6.0                    # seconds an enemy stays on the map after the last time somebody saw them
 
+var BIG_C := Vector2(130, 130)       # the big one shows this part of the plan: its middle and its size in metres
+var BIG_M := Vector2(262, 206)
 var game: Node
 var hud: CanvasLayer
 var big := false
@@ -34,6 +34,7 @@ var _base: Node2D                    # not a Control: Godot 4.7 leaves out a Con
 var _over: Control
 var _names: Array = []               # [plan position, lines, size, colour, turned]
 var _doors: Array = []
+var _shapes: Array = []              # what other places than the harbour look like from above (place_base.map_shapes)
 var _route := PackedVector3Array()
 var _route_t := 0.0
 var _i := 0
@@ -63,6 +64,12 @@ func setup(g: Node, h: CanvasLayer) -> void:
 	for p in game.level.posts:
 		if str(p["kind"]) == "door" and int(p["floor"]) == 0:
 			_doors.append(p)
+	if str(game.level_info["id"]) != "harbour":
+		var z: Array = game.level_plan["size"]
+		var show_: Array = game.level_plan.get("map", [0, 0, z[0], z[1]])          # [x0, y0, x1, y1]: the part worth showing
+		BIG_C = Vector2(float(show_[0]) + float(show_[2]), float(show_[1]) + float(show_[3])) * 0.5
+		BIG_M = Vector2(float(show_[2]) - float(show_[0]), float(show_[3]) - float(show_[1]))
+		_shapes = game.level.map_shapes() if game.level.has_method("map_shapes") else []
 	_find_names()
 	_stay = Settings.has_arg("line-map")
 	big = _stay
@@ -95,8 +102,8 @@ func big_rect(sz: Vector2) -> Rect2:
 	return Rect2(Vector2(sz.x - 20.0 - s.x, (sz.y - s.y) * 0.5), s)
 
 
-static func plan(p: Vector3) -> Vector2:
-	return Vector2(p.x + 130.0, 116.0 - p.z)
+func plan(p: Vector3) -> Vector2:
+	return game.plan_of(p)
 
 
 ## A place in the plan -> on the map.
@@ -138,9 +145,9 @@ func _look_for_foes() -> void:
 		return
 	_i = (_i + 1) % foes.size()
 	var f: Node = foes[_i]
-	if f.downed or not _anybody_sees(f):
+	if f.downed or not (game.is_marked(f) or _anybody_sees(f)):
 		return
-	seen[f.uid] = {"who": f, "pos": f.global_position, "t": game.clock, "car": f.kit_id in ["e_car", "e_truck"]}
+	seen[f.uid] = {"who": f, "pos": f.global_position, "t": game.clock, "car": f.kit_id in ["e_car", "e_truck", "e_heli"]}
 
 
 func _anybody_sees(f: Node) -> bool:
@@ -191,6 +198,10 @@ func _box(x: float, y: float, w: float, d: float) -> Rect2:
 func _paint_base() -> void:
 	var t: Dictionary = game.level_plan
 	var b := _base
+	if str(game.level_info["id"]) != "harbour":
+		_paint_place()
+		_paint_doors()
+		return
 	b.draw_rect(_box(-300, -300, 860, 860), Color(0.075, 0.135, 0.185))
 	var land := PackedVector2Array([_v([-300, 38])])
 	for p in t["coast"]:
@@ -230,11 +241,39 @@ func _paint_base() -> void:
 		var up := int(h[5])
 		b.draw_rect(r, Color(0.36, 0.325, 0.28).lightened(0.055 * up))
 		b.draw_rect(r, Color(0.09, 0.08, 0.07), false, 0.7 * U)
+	_paint_doors()
+
+
+func _paint_doors() -> void:
 	for d in _doors:
 		var look: Vector3 = d["look"]
 		var c := plan((d["pos"] as Vector3) + look * 1.15) * Vector2(U, -U)
 		var side := Vector2(-look.z, look.x) * 0.95 * U
-		b.draw_line(c - side, c + side, Color(1.0, 0.9, 0.62), 0.75 * U)
+		_base.draw_line(c - side, c + side, Color(1.0, 0.9, 0.62), 0.75 * U)
+
+
+## Any other place: the shapes it gives, in order.
+func _paint_place() -> void:
+	for s in _shapes:
+		var c: Color = s.get("color", Color(0.4, 0.39, 0.36))
+		match str(s["kind"]):
+			"poly":
+				var p := PackedVector2Array()
+				for q in s["pts"]:
+					p.append(_v(q))
+				if p.size() > 2 and not Geometry2D.triangulate_polygon(p).is_empty():
+					_base.draw_colored_polygon(p, c)
+			"line":
+				_line(s["pts"], float(s["w"]), c)
+				if s.get("steps", false):
+					_steps(s["pts"], float(s["w"]))
+			"circle":
+				_base.draw_circle(_v(s["at"]), float(s["r"]) * U, c)
+			"house":
+				var h: Array = s["rect"]
+				var r := _box(h[0], h[1], h[2], h[3])
+				_base.draw_rect(r, s["color"] if s.has("color") else Color(0.36, 0.325, 0.28).lightened(0.055 * int(s.get("floors", 1))))
+				_base.draw_rect(r, Color(0.09, 0.08, 0.07), false, 0.7 * U)
 
 
 func _line(pts: Array, w: float, c: Color) -> void:
@@ -261,6 +300,12 @@ func _steps(pts: Array, w: float) -> void:
 # ---------------------------------------------------------------- names (the big map only)
 func _find_names() -> void:
 	var t: Dictionary = game.level_plan
+	if str(game.level_info["id"]) != "harbour":
+		for n in (game.level.map_names() if game.level.has_method("map_names") else []):
+			var kind := str(n["size"])
+			_names.append([Vector2(float(n["at"][0]), float(n["at"][1])), str(n["text"]).split(" ") if kind == "house" else PackedStringArray([str(n["text"]).to_upper() if kind == "big" else str(n["text"])]),
+				float(n.get("room", 14.0)) if kind == "house" else (100.0 if kind == "big" else 99.0), INK if kind != "street" else Color(1.0, 0.88, 0.6), bool(n.get("turn", false))])
+		return
 	for h in t["buildings"] + t["fort"]["buildings"]:
 		_names.append([Vector2(float(h[1]) + float(h[3]) * 0.5, float(h[2]) + float(h[4]) * 0.5), str(h[0]).split(" "), float(h[3]), INK, false])
 	var gold := Color(1.0, 0.88, 0.6)
@@ -285,7 +330,7 @@ func _paint_names(a: float) -> void:
 		var words: PackedStringArray = n[1]
 		var c := Color(n[3], a)
 		var fs := 13 if float(n[2]) > 90.0 else 12
-		if words[0].begins_with("THE "):
+		if words[0].begins_with("THE ") or float(n[2]) == 100.0:
 			fs = 17
 		if bool(n[4]):
 			_over.draw_set_transform(p, -PI * 0.5)
@@ -312,11 +357,8 @@ func _gem(p: Vector2, r: float, c: Color) -> void:
 		_over.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, 0), p + Vector2(0, s), p + Vector2(-s, 0)]), q[1])
 
 
-func _cross(p: Vector2, r: float, c: Color) -> void:
-	_over.draw_rect(Rect2(p - Vector2(r * 0.34 + 1.5, r + 1.5), Vector2(r * 0.68 + 3, r * 2 + 3)), DARK)
-	_over.draw_rect(Rect2(p - Vector2(r + 1.5, r * 0.34 + 1.5), Vector2(r * 2 + 3, r * 0.68 + 3)), DARK)
-	_over.draw_rect(Rect2(p - Vector2(r * 0.34, r), Vector2(r * 0.68, r * 2)), c)
-	_over.draw_rect(Rect2(p - Vector2(r, r * 0.34), Vector2(r * 2, r * 0.68)), c)
+func _cross(p: Vector2, r: float, _c: Color) -> void:          # somebody needs a hand: a heart
+	hud._heart(_over, p, r, GREEN)
 
 
 func _ammo(p: Vector2, r: float) -> void:
@@ -363,12 +405,8 @@ func _paint_over() -> void:
 	if names > 0.0:
 		_paint_names(names)
 	# the gates: a brown bar while they're shut
-	var t: Dictionary = game.level_plan
-	if m._gate_shut:
-		var g: Array = t["fort"]["back_gate"]
-		o.draw_line(_at(Vector2(g[0], float(g[1]) - 2.5)), _at(Vector2(g[0], float(g[1]) + 2.5)), Color(0.5, 0.29, 0.12), 2.6 * _ppm)
-	var mg: Array = t["fort"]["main_gate"]
-	o.draw_line(_at(Vector2(float(mg[0]) - 3.5, mg[1])), _at(Vector2(float(mg[0]) + 3.5, mg[1])), Color(0.5, 0.29, 0.12), 2.6 * _ppm)
+	for g in m.gates:
+		o.draw_line(_at(Vector2(g[0][0], g[0][1])), _at(Vector2(g[1][0], g[1][1])), Color(0.5, 0.29, 0.12), 2.6 * _ppm)
 	for d in game.shots.drums:
 		_dot(_at(plan(d["pos"])), 2.4 * z, ORANGE)
 	for c in m.crates:
@@ -401,11 +439,11 @@ func _paint_over() -> void:
 			_gem(up, 6.0 * z, GOLD)
 			if names > 0.0:
 				_word(up + Vector2(0, 21), str(u["mark"]).to_upper(), 14, Color(GOLD, names))
-	if is_instance_valid(m._donkey) and str(m._donkey_state) != "none":
-		var dp := _at(plan(m._donkey.global_position))
+	if is_instance_valid(m.animal) and str(m.animal_state) != "none":
+		var dp := _at(plan(m.animal.global_position))
 		_dot(dp, 4.5 * z, Color(0.72, 0.5, 0.3))
 		if names > 0.0:
-			_word(dp + Vector2(0, 17), "Barnaby", 13, Color(0.95, 0.8, 0.62, names))
+			_word(dp + Vector2(0, 17), m.animal_name, 13, Color(0.95, 0.8, 0.62, names))
 	if m.aim != Vector3.INF:
 		_gem(_edge(_at(plan(m.aim))), (7.0 + 1.2 * sin(game.clock * 5.0)) * z, GOLD)
 	# enemies somebody sees; the ones out of sight fade where they were
@@ -438,6 +476,11 @@ func _paint_over() -> void:
 			_dot(p, 4.2 * z, BLUE)
 		if names > 0.0:
 			_word(p + Vector2(0, 17), str(s.call_sign), 13, Color(RED if s.downed else BLUE, names))
+	for mn in game.mines.list:
+		if mn["known"]:
+			var mp2 := _at(plan(mn["pos"]))
+			o.draw_colored_polygon(PackedVector2Array([mp2 + Vector2(0, -6) * z, mp2 + Vector2(5.5, 4) * z, mp2 + Vector2(-5.5, 4) * z]), DARK)
+			o.draw_colored_polygon(PackedVector2Array([mp2 + Vector2(0, -4) * z, mp2 + Vector2(3.8, 3) * z, mp2 + Vector2(-3.8, 3) * z]), Color(1.0, 0.35, 0.1))
 	# where your pairs are sent, and the pointer while you choose
 	for team in game.orders.active:
 		var ap := _at(plan(game.orders.active[team]["pos"]))
@@ -478,7 +521,7 @@ func legend(on: Control, at: Vector2, gap := 27.0) -> float:
 	var was := _over
 	_over = on
 	var y := at.y
-	for row in [["you", "You, and where you're looking"], ["squad", "Your squad"], ["down", "Wounded: get to them"], ["foe", "Enemies somebody can see"], ["aim", "Where to go"], ["way", "The way there"],
+	for row in [["you", "You, and where you're looking"], ["squad", "Your squad"], ["down", "Needs a hand: get to them"], ["foe", "Enemies somebody can see"], ["aim", "Where to go"], ["way", "The way there"],
 			["ammo", "Green box: ammo and armour"], ["f_ammo", "Ammo to pick up"], ["f_armor", "Armour plate"], ["f_grenade", "Grenade"], ["drum", "Red fuel drum: shoot it"], ["door", "A door you can go through"]]:
 		var p := Vector2(at.x + 12, y)
 		match row[0]:

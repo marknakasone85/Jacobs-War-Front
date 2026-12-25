@@ -1,12 +1,12 @@
 extends RefCounted
-## One house of the harbour town, inside and out, made from its line in the plan.
+## One house of any place, inside and out, made from its line in the plan (town_rooms.gd config() says how it looks).
 ## Local coordinates: u = metres east of the south-west corner, v = metres north of it, h = metres above the ground floor.
 ## Outer walls stand on a grid of bays (about 3.2 m); inner walls run along the same lines, so no wall ever meets a window.
 ## Every wall bay is a PANEL that a big explosion can knock a hole through.
 ## Safe on a worker thread: make() touches nothing outside this object (commit() makes the nodes, on the main thread).
 
 const Kit := preload("res://scripts/line/town_kit.gd")
-const Ground := preload("res://scripts/line/town_ground.gd")
+const Ground := preload("res://scripts/line/place_ground.gd")
 const Rooms := preload("res://scripts/line/town_rooms.gd")
 
 const T := 0.30               # outer walls
@@ -58,6 +58,8 @@ var su0 := 0.0                # the stairs' west and east side
 var su1 := 0.0
 var stairs_west := true       # they lean on the wall to their west
 var flights := 0
+var run := RUN                # how long the stairs are on the floor
+var own := false              # its plan row says how it looks (an eighth field): the doors come by themselves, see _own_doors()
 var rng := RandomNumberGenerator.new()          # where things go
 var vis := RandomNumberGenerator.new()          # leaves and flowers: looks only
 var o := Vector3.ZERO         # the south-west corner of the ground floor, in the world
@@ -102,8 +104,10 @@ func setup(ground: Ground, line: Array, index: int, in_fort: bool) -> void:
 	fort = in_fort
 	rng.seed = hash(nm) & 0x7fffffff
 	vis.seed = rng.seed + 1
-	cfg = Rooms.config(nm)
+	cfg = Rooms.config(line, g.plan)
 	fh = float(cfg.get("fh", 3.0))
+	run = float(cfg.get("run", RUN))
+	own = line.size() > 7
 	nu = maxi(2, roundi(w / 3.25))
 	nv = maxi(2, roundi(d / 3.25))
 	bw = w / nu
@@ -120,16 +124,13 @@ func setup(ground: Ground, line: Array, index: int, in_fort: bool) -> void:
 		else:
 			su1 = w - T
 			su0 = su1 - SW
-	z0 = 22.0 if fort else g.ground(x + w * 0.5, y - 0.4)
-	if nm == "Town Hall":
-		z0 = 7.0
-	o = Vector3(Ground.wx(x), z0, Ground.wz(y))
+	z0 = g.floor_height(nm, x, y, w, d, cfg, fort)
+	o = Vector3(g.wx(x), z0, g.wz(y))
 	for k in floors + 1:
 		rooms.append([])
 		keep.append([])
 		items.append([])
 		openings.append([])
-	_plan_openings()
 
 
 # ================================================================ where things go
@@ -146,11 +147,12 @@ func _outside(side: String, a: float, out: float) -> Vector2:
 	return Vector2(x + w + out, y + a)
 
 
-func _blocked(side: String, a: float) -> bool:
-	for r: Array in g.houses:
+func _blocked(side: String, a: float, lv: float = 0.0) -> bool:
+	for k in g.houses.size():
+		var r: Array = g.houses[k]
 		var q := _outside(side, a, 1.0)
 		if q.x > r[0] and q.x < r[2] and q.y > r[1] and q.y < r[3]:
-			return true
+			return g.tops.is_empty() or float(g.tops[k]) > lv + 0.4
 	return false
 
 
@@ -162,14 +164,17 @@ func _outer_ground(side: String, a: float, half: float) -> float:
 	return m
 
 
-func _plan_openings() -> void:
+## Doors and windows: once every house has its place (they look out for each other).
+func plan_openings() -> void:
 	var fixed := {}            # "floor side bay" -> kind
 	for e: Array in cfg.get("open", []):                   # [floor, side, bay, kind]
 		var n := nu if e[1] in ["S", "N"] else nv
 		fixed["%d%s%d" % [e[0], e[1], (int(e[2]) + n) % n]] = e[3]
-	if floors >= 2 and not cfg.has("open_only") and not fort:
+	if own:
+		_own_doors(fixed)
+	elif floors >= 2 and not cfg.has("open_only") and not fort:
 		var kk := "%dN%d" % [1, hall]
-		if not fixed.has(kk) and nm != "Town Hall":
+		if not fixed.has(kk) and cfg.get("back_door", true):
 			fixed[kk] = "door"
 	for k in floors:
 		var lv := z0 + k * fh
@@ -182,12 +187,12 @@ func _plan_openings() -> void:
 				var key := "%d%s%d" % [k, side, i]
 				var gr := _outer_ground(side, at, 0.7)
 				var stair_wall := flights > 0 and ((side == "W" and hall == 0) or (side == "E" and hall == nu - 1)) \
-					and i * bh < VS + RUN + 0.2 and (i + 1) * bh > VS - 0.2
+					and i * bh < VS + run + 0.2 and (i + 1) * bh > VS - 0.2
 				if fixed.has(key):
 					kind = fixed[key]
 				elif stair_wall:
 					kind = "slit" if (i + k) % 2 == 0 and gr < lv + 1.2 else ""
-				elif gr > lv + 0.55 or _blocked(side, at):
+				elif gr > lv + 0.55 or _blocked(side, at, lv):
 					kind = ""
 				elif cfg.get("sealed", false):
 					kind = "slit" if i % 2 == 0 else ""
@@ -201,12 +206,37 @@ func _plan_openings() -> void:
 					continue
 				var width := minf(float(OPEN[kind][0]), bl - 0.5)
 				openings[k].append({"side": side, "bay": i, "at": at, "kind": kind, "w": width})
-				if kind in ["door", "wide", "gate"]:
+				if kind in ["door", "wide", "gate"] and (not own or absf(lv - gr) < 1.6):
 					_porch(side, at, lv, width)
+	for gp: Array in cfg.get("roof_gaps", []):             # [side, metres along it, width]
+		gaps.append([gp[0], float(gp[1]), float(gp[2])])
 	if roof and floors == 1:                               # low roofs are reached from the terrace behind
-		var at := (nu - 1.5) * bw if nm != "Pottery" else 0.5 * bw
+		var at := (int(cfg.get("roof_way", nu - 2)) + 0.5) * bw
 		gaps.append(["N", at, 1.7])
 		_porch("N", at, z0 + fh, 1.7)
+
+
+## A house described in the plan gets its doors by itself: one beside the stairs on the street ("face" S or N, on floor
+## "front_floor"), another one or a shop front next to it ("shop": true), and one on the other side ("back_floor").
+## "open" can still say anything else: [floor, side, bay, kind], "" = a blank wall.
+func _own_doors(fixed: Dictionary) -> void:
+	var put := func(k: int, side: String, i: int, kind: String) -> void:
+		var key := "%d%s%d" % [k, side, posmod(i, nu)]
+		if not fixed.has(key):
+			fixed[key] = kind
+	var face: String = cfg.get("face", "S")
+	var ff := int(cfg.get("front_floor", 0))
+	var way := maxi(hall, 0)
+	if cfg.get("doors", true):
+		put.call(ff, face, way, "door")
+		if cfg.get("shop", false):
+			for i in range(1, nu):
+				put.call(ff, face, way + i, "wide" if i == (nu + 1) / 2 else "shop")
+		elif nu >= 3:
+			put.call(ff, face, way + 2, "door")
+	var bf := int(cfg.get("back_floor", 1 if ff == 0 else 0))
+	if bf >= 0 and bf < floors:
+		put.call(bf, "N" if face == "S" else "S", way, "door")
 
 
 ## A landing and a flight of steps when the ground outside a door isn't level with the floor.
@@ -236,12 +266,22 @@ func _opening(k: int, side: String, i: int) -> Dictionary:
 
 
 # ================================================================ rooms
+## Is this floor one room, with the stairs standing in it? ("open_hall": all of them, "open_floors": [0, 1])
+func open_floor(k: int) -> bool:
+	if cfg.get("open_hall", false):
+		return true
+	for e: float in cfg.get("open_floors", []):
+		if int(e) == k:
+			return true
+	return false
+
+
 func _plan_rooms(k: int) -> Array:
 	var map := PackedInt32Array()
 	map.resize(nu * nv)
 	room_at.append(map)
 	var blocks := []
-	if hall >= 0 and cfg.get("open_hall", false):          # a tower: one room round the stairs
+	if hall >= 0 and open_floor(k):                        # a tower: one room round the stairs
 		_add_room(k, 0, 0, nu, nv, true)
 	elif hall >= 0:
 		_add_room(k, hall, 0, hall + 1, nv, true)
@@ -257,7 +297,7 @@ func _plan_rooms(k: int) -> Array:
 		most = float(cfg["room0"])
 	for b: Array in blocks:
 		_split(k, b, most, walls)
-	if hall >= 0 and not cfg.get("open_hall", false):
+	if hall >= 0 and not open_floor(k):
 		if hall > 0:
 			walls.append(["u", hall, 0, nv, _hall_doors(k, hall - 1, hall)])
 		if hall < nu - 1:
@@ -279,10 +319,14 @@ func _plan_rooms(k: int) -> Array:
 				var q := _inner(e["side"], e["at"], 0.35)
 				l.win.append(P(q.x, q.y, k * fh + 1.5))
 				l.pow.append(0.62 * float(e["w"]) / 1.15)
+		if cfg.has("daylight"):                         # how bright it is indoors away from the windows (0.30 at sunrise)
+			l.base = float(cfg["daylight"])
+			for q in l.pow.size():
+				l.pow[q] *= 1.25
 		if r["hall"] and flights > 0:
-			l.base = 0.34
+			l.base = maxf(0.34, l.base)
 			if k == floors - 1 and roof:
-				l.win.append(P(su0 + 0.6, VS + RUN, k * fh + 2.9))
+				l.win.append(P(su0 + 0.6, VS + run, k * fh + 2.9))
 				l.pow.append(0.8)
 		if lit:
 			l.lamps.append(P(c.x, c.y, (k + 1) * fh - SLAB - 0.45))
@@ -334,7 +378,7 @@ func _hall_doors(k: int, col: int, hl: int) -> Array:
 		order.reverse()
 	for j: int in order:
 		var c := (j + 0.5) * bh
-		if stairs_here and c + 0.85 > VS - 0.15 and c - 0.85 < VS + RUN + 0.15:
+		if stairs_here and c + 0.85 > VS - 0.15 and c - 0.85 < VS + run + 0.15:
 			continue
 		var r: int = room_at[k][j * nu + col]
 		if seen.has(r):
@@ -406,6 +450,11 @@ func _wall_surface() -> String:
 	return "stone" if fort or cfg.get("stone", false) else "concrete"
 
 
+## The sides with the "front" colour, stone frames and little balconies.
+func fronts() -> Array:
+	return cfg.get("fronts", ["S", "N"])
+
+
 func _outer_walls(k: int) -> void:
 	var col_out: Color = cfg["wall"]
 	if k > 0 and cfg.has("wall2"):
@@ -414,6 +463,7 @@ func _outer_walls(k: int) -> void:
 		var f := _frame(side)
 		var n := nu if side in ["S", "N"] else nv
 		var bl := bw if side in ["S", "N"] else bh
+		var col_side: Color = cfg["front"] if cfg.has("front") and side in fronts() else col_out
 		for i in n:
 			var a0 := i * bl
 			var a1 := (i + 1) * bl
@@ -422,7 +472,7 @@ func _outer_walls(k: int) -> void:
 				a1 = minf(a1, d - T)
 			var ij := _bay_cell(side, i)
 			var r: Dictionary = rooms[k][room_at[k][ij.y * nu + ij.x]]
-			_panel(k, f, a0, a1, _opening(k, side, i), T, col_out, r, r, side)
+			_panel(k, f, a0, a1, _opening(k, side, i), T, col_side, r, r, side)
 
 
 func _inner_wall(k: int, wl: Array) -> void:
@@ -483,7 +533,7 @@ func _panel(k: int, f: Dictionary, a0: float, a1: float, op: Dictionary, th: flo
 	var col_b := _room_wall(rb)
 	var tag := id * 1000 + pid
 	var surf := _wall_surface() if side != "" else "concrete"
-	var band := side != "" and k == 0 and cfg.has("band")
+	var band := side != "" and k == 0 and cfg.has("band") or (own and cfg.has("band") and k == int(cfg.get("front_floor", 0)) and side == str(cfg.get("face", "S")))
 	var l0 = null if side != "" else ra["light"]
 	if op.is_empty():
 		m.lit = l0
@@ -499,7 +549,7 @@ func _panel(k: int, f: Dictionary, a0: float, a1: float, op: Dictionary, th: flo
 		var c := float(op["at"])
 		var ow := float(op["w"]) * 0.5
 		var b0 := h0 + float(OPEN[kind][1])
-		var b1 := h0 + minf(float(OPEN[kind][2]), fh - 0.4)
+		var b1 := h0 + minf(float(OPEN[kind][2]) * float(cfg.get("tall", 1.0)), fh - 0.4)
 		if kind == "gate" and fh > 3.5:
 			b1 = h0 + 3.3
 		for pass_ in 2:
@@ -593,6 +643,18 @@ func _dress(k: int, f: Dictionary, a0: float, a1: float, c: float, ow: float, b0
 		return
 	var feet := fp(f, c, h0, T + (0.95 if is_door else 0.47))
 	posts.append({"pos": feet, "look": lk, "place": nm, "floor": k, "kind": "door" if is_door and kind != "balcony" else "window"})
+	var framed := own and cfg.has("surround") and side in fronts()
+	if framed:                                                  # a stone frame round every opening
+		var sc: Color = cfg["surround"]
+		var fw := 0.15
+		det.day = Vector2(1.0, 0.0)
+		fbox(det, f, c - ow - fw, c - ow, maxf(b0 - 0.02, h0), b1, -0.05, 0.02, sc, 3)
+		fbox(det, f, c + ow, c + ow + fw, maxf(b0 - 0.02, h0), b1, -0.05, 0.02, sc, 3)
+		fbox(det, f, c - ow - fw, c + ow + fw, b1, b1 + fw + 0.03, -0.07, 0.02, sc)
+		if kind == "window" and _little_balcony(k, side):
+			_iron_balcony(f, maxf(a0 + 0.08, c - ow - 0.32), minf(a1 - 0.08, c + ow + 0.32), h0)
+			fbox(det, f, c - ow, c + ow, h0 + 0.02, b0 - 0.05, -0.02, 0.0, trim)          # so it looks like a glass door
+			fbox(det, f, c - 0.015, c + 0.015, h0 + 0.04, b0 - 0.05, -0.03, -0.02, Kit.C(Kit.PLAIN, 0.16, 0.15, 0.14), 3)
 	if not is_door:
 		# the frame, set back in the wall
 		var t0 := 0.10
@@ -627,7 +689,7 @@ func _dress(k: int, f: Dictionary, a0: float, a1: float, c: float, ow: float, b0
 				_flowers(fp(f, c - ow + 0.25 + q * 0.33, b0, -0.02), 0.09, 0.13)
 		return
 	# doors: a painted surround, a worn step, and the leaf standing open inside
-	if kind != "balcony":
+	if kind != "balcony" and not framed:
 		var sw := 0.10
 		var tc := white if not fort else stone
 		fbox(det, f, c - ow - sw, c - ow, h0, b1 + sw, -0.03, 0.02, tc, 1)
@@ -651,7 +713,7 @@ func _dress(k: int, f: Dictionary, a0: float, a1: float, c: float, ow: float, b0
 			var lh := 0.52 if in_hall else 0.0
 			var lp := fp(f, lc, h0 + 2.12 + lh, -0.12)
 			fbox(det, f, lc - 0.02, lc + 0.02, h0 + 2.2 + lh, h0 + 2.24 + lh, -0.14, 0.0, Kit.C(Kit.METAL, 0.12, 0.11, 0.10))
-			det.box(lp.x - 0.06, lp.y - 0.09, lp.z - 0.06, lp.x + 0.06, lp.y + 0.07, lp.z + 0.06, Kit.C(Kit.GLOW, 1.0, 0.62, 0.30))
+			det.box(lp.x - 0.06, lp.y - 0.09, lp.z - 0.06, lp.x + 0.06, lp.y + 0.07, lp.z + 0.06, Kit.C(Kit.GLOW, 1.0, 0.62, 0.30) if not own else Kit.C(Kit.PLAIN, 0.72, 0.69, 0.58))
 		if k == 0 and rng.randf() < 0.55 and not fort:
 			_flowers(fp(f, c + hs * (ow + 0.45), h0, -0.35), 0.19, 0.36)
 	elif kind == "wide":
@@ -682,6 +744,35 @@ func _dress(k: int, f: Dictionary, a0: float, a1: float, c: float, ow: float, b0
 		posts[-1]["pos"] = fp(f, c, h0, -0.5)
 
 
+## "balconies": the floors (above the street) whose windows on the fronts get one.
+func _little_balcony(k: int, side: String) -> bool:
+	if cfg.has("sign") and side == str(cfg.get("face", "S")) and k == int(cfg.get("front_floor", 0)) + 1:
+		return false                                            # it would hang in front of the sign
+	for e: float in cfg.get("balconies", []):
+		if int(e) == k:
+			var f := _frame(side)
+			var m := fp(f, (w if side in ["S", "N"] else d) * 0.5, k * fh, -0.6)
+			return m.y - g.ground(g.px(m.x), g.py(m.z)) > 2.6
+	return false
+
+
+## A shallow iron balcony: a stone slab, a rail and thin bars. Looks only.
+func _iron_balcony(f: Dictionary, a0: float, a1: float, h0: float) -> void:
+	var iron := Kit.C(Kit.METAL, 0.07, 0.085, 0.08)
+	var deep := -0.40
+	fbox(det, f, a0, a1, h0 - 0.10, h0 + 0.01, deep, 0.0, Kit.C(Kit.CONCRETE, 0.66, 0.63, 0.56))
+	for hh: float in [0.10, 0.92]:
+		fbox(det, f, a0 + 0.02, a1 - 0.02, h0 + hh, h0 + hh + 0.035, deep + 0.02, deep + 0.055, iron)
+	var n := maxi(4, roundi((a1 - a0) / 0.19))
+	for q in n + 1:
+		var b := lerpf(a0 + 0.03, a1 - 0.045, float(q) / n)
+		fbox(det, f, b, b + 0.016, h0 + 0.01, h0 + 0.92, deep + 0.028, deep + 0.044, iron, 3)
+	for b: float in [a0 + 0.02, a1 - 0.05]:
+		fbox(det, f, b, b + 0.03, h0 + 0.92, h0 + 0.955, deep + 0.05, 0.0, iron)
+		for t: float in [-0.13, -0.26]:
+			fbox(det, f, b + 0.007, b + 0.023, h0 + 0.01, h0 + 0.92, t, t + 0.016, iron, 3)
+
+
 func _flowers(p: Vector3, r: float, h: float) -> void:
 	det.tube(p, p + Vector3(0, h, 0), r * 0.72, r, 8, Kit.C(Kit.PLAIN, 0.50, 0.23, 0.13), false, true)
 	var cols := [Color(0.62, 0.05, 0.10), Color(0.70, 0.12, 0.34), Color(0.75, 0.70, 0.62), Color(0.72, 0.30, 0.06)]
@@ -707,11 +798,11 @@ static func leaf(m: Kit.Geo, g_: RandomNumberGenerator, c: Vector3, s: float, co
 func _hole(k: int) -> Rect2:                       # the stairwell in the slab under floor k
 	if flights <= 0 or k < 1 or k > flights:
 		return Rect2()
-	return Rect2(su0, VS + 0.9, SW, RUN - 0.9)
+	return Rect2(su0, VS + 0.9, SW, run - 0.9)
 
 
 ## A floor or a ceiling, in squares small enough for the light to vary, with the stairwell left out.
-func _sheet(m: Kit.Geo, u0: float, v0: float, u1: float, v1: float, h: float, up: bool, hole: Rect2, col: Color, step: float = 1.7) -> void:
+func _sheet(m: Kit.Geo, u0: float, v0: float, u1: float, v1: float, h: float, up: bool, hole: Rect2, col: Color, step: float = 1.7, well: Rect2 = Rect2()) -> void:
 	var us := [u0, u1]
 	var vs := [v0, v1]
 	var cu := maxi(1, roundi((u1 - u0) / step))
@@ -724,12 +815,18 @@ func _sheet(m: Kit.Geo, u0: float, v0: float, u1: float, v1: float, h: float, up
 	if has:
 		us.append_array([hole.position.x, hole.end.x])
 		vs.append_array([hole.position.y, hole.end.y])
+	var has2 := well.size.x > 0.0 and well.position.x < u1 and well.end.x > u0
+	if has2:
+		us.append_array([well.position.x, well.end.x])
+		vs.append_array([well.position.y, well.end.y])
 	var ul := Ground._lines(us, u0, u1)
 	var vl := Ground._lines(vs, v0, v1)
 	var n := Vector3.UP if up else Vector3.DOWN
 	for j in vl.size() - 1:
 		for i in ul.size() - 1:
 			if has and hole.has_point(Vector2((ul[i] + ul[i + 1]) * 0.5, (vl[j] + vl[j + 1]) * 0.5)):
+				continue
+			if has2 and well.has_point(Vector2((ul[i] + ul[i + 1]) * 0.5, (vl[j] + vl[j + 1]) * 0.5)):
 				continue
 			var a := P(ul[i], vl[j + 1], h)
 			var b := P(ul[i + 1], vl[j + 1], h)
@@ -741,15 +838,64 @@ func _sheet(m: Kit.Geo, u0: float, v0: float, u1: float, v1: float, h: float, up
 				m.quad(e, c, b, a, n, col)
 
 
+## The open middle of a hall with a gallery round it: "well": [u, v, width, depth, up to floor k]. (Rooms draws the railing.)
+func _well(k: int) -> Rect2:
+	var e: Array = cfg.get("well", [])
+	if e.is_empty() or k < 1 or k > int(e[4]):
+		return Rect2()
+	return Rect2(e[0], e[1], e[2], e[3])
+
+
+func _holed(k: int, holes: Array, surf: String) -> void:
+	var us := [T * 0.5, w - T * 0.5]
+	var vs := [T * 0.5, d - T * 0.5]
+	for r: Rect2 in holes:
+		if r.size.x > 0.0:
+			us.append_array([r.position.x, r.end.x])
+			vs.append_array([r.position.y, r.end.y])
+	var ul := Ground._lines(us, T * 0.5, w - T * 0.5)
+	var vl := Ground._lines(vs, T * 0.5, d - T * 0.5)
+	for j in vl.size() - 1:
+		var i := 0
+		while i < ul.size() - 1:
+			var open := func(q: int) -> bool:
+				return holes.any(func(r: Rect2) -> bool: return r.has_point(Vector2((ul[q] + ul[q + 1]) * 0.5, (vl[j] + vl[j + 1]) * 0.5)))
+			if open.call(i):
+				i += 1
+				continue
+			var n := i + 1
+			while n < ul.size() - 1 and not open.call(n):
+				n += 1
+			sol.box(o.x + ul[i], z0 + k * fh - SLAB, o.z - vl[j + 1], o.x + ul[n], z0 + k * fh, o.z - vl[j], surf)
+			i = n
+
+
+func _well_edges(k: int, r: Rect2) -> void:
+	var h := k * fh
+	var e := Kit.C(Kit.PLASTER, 0.72, 0.69, 0.63)
+	var dn := Vector3(0, -SLAB - 0.12, 0)
+	var c := [P(r.position.x, r.position.y, h), P(r.end.x, r.position.y, h), P(r.end.x, r.end.y, h), P(r.position.x, r.end.y, h)]
+	var n := [Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)]
+	inn.lit = rooms[k - 1][0]["light"]
+	for q in 4:
+		var a: Vector3 = c[q]
+		var b: Vector3 = c[(q + 1) % 4]
+		inn.face(a, b, b + dn, a + dn, e, n[q])
+	inn.lit = null
+
+
 func _slab(k: int) -> void:                        # what floor k stands on (k = floors: the roof)
 	var h := k * fh
 	var hole := _hole(k)
+	var well := _well(k)
 	var surf := "stone" if k == 0 or k == floors or fort else String(cfg.get("floor_surface", "wood"))
 	if k == 0:
 		sol.box(o.x, z0 - 1.0, o.z - d, o.x + w, z0, o.z, surf)
 	else:
 		var lo := h - SLAB
-		if hole.size.x <= 0.0:
+		if well.size.x > 0.0:
+			_holed(k, [hole, well], surf)
+		elif hole.size.x <= 0.0:
 			sol.box(o.x + T * 0.5, z0 + lo, o.z - d + T * 0.5, o.x + w - T * 0.5, z0 + h, o.z - T * 0.5, surf)
 		else:
 			for r: Rect2 in [Rect2(T * 0.5, T * 0.5, w - T, hole.position.y - T * 0.5), Rect2(T * 0.5, hole.end.y, w - T, d - T * 0.5 - hole.end.y),
@@ -764,14 +910,14 @@ func _slab(k: int) -> void:                        # what floor k stands on (k =
 			var fu1 := w - T if int(r["i1"]) == nu else int(r["i1"]) * bw
 			var fv0 := T if int(r["j0"]) == 0 else int(r["j0"]) * bh
 			var fv1 := d - T if int(r["j1"]) == nv else int(r["j1"]) * bh
-			_sheet(inn, fu0, fv0, fu1, fv1, h, true, hole, _floor_col(k, r))
+			_sheet(inn, fu0, fv0, fu1, fv1, h, true, hole, _floor_col(k, r), 1.7, well)
 		inn.lit = null
 	if k > 0:
 		var below: Array = rooms[k - 1]
 		var cc := Kit.C(Kit.PLASTER, 0.70, 0.67, 0.61) if not cfg.get("beams", true) else Kit.C(Kit.BOARDS, 0.50, 0.43, 0.34)
 		for r: Dictionary in below:
 			inn.lit = r["light"]
-			_sheet(inn, r["u0"], r["v0"], r["u1"], r["v1"], h - SLAB, false, hole, cc, 2.4)
+			_sheet(inn, r["u0"], r["v0"], r["u1"], r["v1"], h - SLAB, false, hole, cc, 2.4, well)
 			if cfg.get("beams", true):
 				var nb := maxi(1, roundi((float(r["v1"]) - float(r["v0"])) / 1.25))
 				for q in nb:
@@ -780,6 +926,8 @@ func _slab(k: int) -> void:                        # what floor k stands on (k =
 						continue
 					_ibox(r["u0"], bv - 0.06, h - SLAB - 0.13, r["u1"], bv + 0.06, h - SLAB, Kit.C(Kit.BOARDS, 0.32, 0.26, 0.20), Kit.SKIP_TOP | Kit.SKIP_PX | Kit.SKIP_NX)
 		inn.lit = null
+		if well.size.x > 0.0:
+			_well_edges(k, well)
 		if hole.size.x > 0.0:                       # the stairwell's edges
 			inn.lit = rooms[mini(k, floors) - 1][0]["light"]
 			var e := Kit.C(Kit.PLASTER, 0.72, 0.69, 0.63)
@@ -810,12 +958,12 @@ func _ibox(u0: float, v0: float, h0: float, u1: float, v1: float, h1: float, col
 func _stairs(k: int) -> void:                      # the flight from floor k up to floor k + 1
 	var h := k * fh
 	inn.lit = rooms[k][0]["light"]
-	var n := 16
+	var n := 16 if fh < 3.6 else roundi(fh / 0.19)
 	var treads := Kit.C(Kit.BOARDS, 0.44, 0.36, 0.27) if not (cfg.get("stone_stairs", false) or fort) else Kit.C(Kit.CONCRETE, 0.58, 0.54, 0.47)
 	var sides := Kit.C(Kit.PLASTER, 0.72, 0.69, 0.63)
 	for q in n:
-		var v0 := VS + RUN * q / n
-		var v1 := VS + RUN * (q + 1) / n
+		var v0 := VS + run * q / n
+		var v1 := VS + run * (q + 1) / n
 		var hh := h + fh * (q + 0.5) / n
 		var lo := h + fh * q / n
 		inn.quad(P(su0, v1, hh), P(su1, v1, hh), P(su1, v0 - 0.02, hh), P(su0, v0 - 0.02, hh), Vector3.UP, treads)
@@ -826,40 +974,40 @@ func _stairs(k: int) -> void:                      # the flight from floor k up 
 		var under := maxf(h, h + fh * float(q) / n - 0.30) if k > 0 else h
 		inn.face(P(fu, v0, hh), P(fu, v1, hh), P(fu, v1, under), P(fu, v0, under), sides, nn)
 	if k > 0:
-		inn.face(P(su0, VS + 0.42, h), P(su1, VS + 0.42, h), P(su1, VS + RUN, h + fh - 0.30), P(su0, VS + RUN, h + fh - 0.30), sides, Vector3(0, -1, -0.5))
+		inn.face(P(su0, VS + 0.42, h), P(su1, VS + 0.42, h), P(su1, VS + run, h + fh - 0.30), P(su0, VS + run, h + fh - 0.30), sides, Vector3(0, -1, -0.5))
 	else:
-		inn.face(P(su0, VS + RUN, h + fh), P(su1, VS + RUN, h + fh), P(su1, VS + RUN, h), P(su0, VS + RUN, h), sides, Vector3(0, 0, -1))
+		inn.face(P(su0, VS + run, h + fh), P(su1, VS + run, h + fh), P(su1, VS + run, h), P(su0, VS + run, h), sides, Vector3(0, 0, -1))
 	# a handrail up the open side
 	var ru := su1 + 0.03 if stairs_west else su0 - 0.03
-	var ang := atan2(fh, RUN)
-	var len2 := sqrt(fh * fh + RUN * RUN)
-	inn.obox(Transform3D(Basis(Vector3.RIGHT, ang), P(ru, VS + RUN * 0.5, h + fh * 0.5 + 0.88)), Vector3(0.05, 0.05, len2), Kit.C(Kit.WOOD, 0.24, 0.16, 0.10))
+	var ang := atan2(fh, run)
+	var len2 := sqrt(fh * fh + run * run)
+	inn.obox(Transform3D(Basis(Vector3.RIGHT, ang), P(ru, VS + run * 0.5, h + fh * 0.5 + 0.88)), Vector3(0.05, 0.05, len2), Kit.C(Kit.WOOD, 0.24, 0.16, 0.10))
 	for q in 6:
-		var vv := VS + RUN * (q + 0.3) / 6.0
-		var hb := h + fh * (vv - VS) / RUN
+		var vv := VS + run * (q + 0.3) / 6.0
+		var hb := h + fh * (vv - VS) / run
 		_ibox(ru - 0.018, vv - 0.018, hb, ru + 0.018, vv + 0.018, hb + 0.88, Kit.C(Kit.METAL, 0.12, 0.11, 0.10), 3)
 	inn.lit = null
 	# you walk on a smooth ramp
 	var pts := PackedVector3Array()
 	for u: float in [su0, su1]:
 		pts.append(P(u, VS, h))
-		pts.append(P(u, VS + RUN, h + fh))
+		pts.append(P(u, VS + run, h + fh))
 		if k == 0:
-			pts.append(P(u, VS + RUN, h - 0.05))
+			pts.append(P(u, VS + run, h - 0.05))
 			pts.append(P(u, VS, h - 0.05))
 		else:
-			pts.append(P(u, VS + RUN, h + fh - 0.26))
+			pts.append(P(u, VS + run, h + fh - 0.26))
 			pts.append(P(u, VS + 0.36, h))
 	sol.hull(pts, "wood" if not (cfg.get("stone_stairs", false) or fort) else "stone")
-	keep[k].append(Rect2(su0 - 0.1, T, SW + 0.2, VS + RUN - T))
+	keep[k].append(Rect2(su0 - 0.1, T, SW + 0.2, VS + run - T))
 	# the balustrade round the hole upstairs
 	if k + 1 < floors:
 		inn.lit = rooms[k + 1][0]["light"]
 		var h2 := (k + 1) * fh
 		var b0 := su1 if stairs_west else su0 - 0.09
-		_ibox(b0, VS + 0.9, h2, b0 + 0.09, VS + RUN, h2 + 0.92, sides, 1)
-		_ibox(b0 - 0.02, VS + 0.88, h2 + 0.92, b0 + 0.11, VS + RUN + 0.02, h2 + 0.97, Kit.C(Kit.WOOD, 0.24, 0.16, 0.10))
-		sol.box(o.x + b0, z0 + h2, o.z - VS - RUN, o.x + b0 + 0.09, z0 + h2 + 0.95, o.z - VS - 0.9, "concrete")
+		_ibox(b0, VS + 0.9, h2, b0 + 0.09, VS + run, h2 + 0.92, sides, 1)
+		_ibox(b0 - 0.02, VS + 0.88, h2 + 0.92, b0 + 0.11, VS + run + 0.02, h2 + 0.97, Kit.C(Kit.WOOD, 0.24, 0.16, 0.10))
+		sol.box(o.x + b0, z0 + h2, o.z - VS - run, o.x + b0 + 0.09, z0 + h2 + 0.95, o.z - VS - 0.9, "concrete")
 		if k + 1 >= flights:                        # nothing goes up from here: close the low end too
 			_ibox(su0, VS + 0.81, h2, su1, VS + 0.9, h2 + 0.95, sides, 1)
 			sol.box(o.x + su0, z0 + h2, o.z - VS - 0.9, o.x + su1, z0 + h2 + 0.95, o.z - VS - 0.81, "concrete")
@@ -870,6 +1018,7 @@ func _flat_roof() -> void:
 	var h := floors * fh
 	var col: Color = cfg["wall2"] if cfg.has("wall2") and floors > 1 else cfg["wall"]
 	var top := Kit.C(Kit.CONCRETE, 0.66, 0.61, 0.53) if not fort else Kit.C(Kit.CONCRETE, 0.50, 0.46, 0.39)
+	top = cfg.get("terrace", top)
 	var hole := _hole(floors)
 	_sheet(shell, 0.0, 0.0, w, d, h, true, hole, top, 40.0)
 	var pt := 0.24
@@ -880,7 +1029,15 @@ func _flat_roof() -> void:
 		var cuts := [[0.0, ln]] if side in ["S", "N"] else [[pt, ln - pt]]
 		for gp: Array in gaps:
 			if gp[0] == side:
-				cuts = [[0.0, float(gp[1]) - float(gp[2]) * 0.5], [float(gp[1]) + float(gp[2]) * 0.5, ln]]
+				var g0 := float(gp[1]) - float(gp[2]) * 0.5
+				var g1 := float(gp[1]) + float(gp[2]) * 0.5
+				var left := []
+				for c: Array in cuts:
+					if float(c[0]) < g0 and float(c[1]) > g1:
+						left.append_array([[c[0], g0], [g1, c[1]]])
+					else:
+						left.append(c)
+				cuts = left
 				shell.face(fp(f, float(gp[1]) - 1, h, 0), fp(f, float(gp[1]) + 1, h, 0), fp(f, float(gp[1]) + 1, h - 0.3, 0), fp(f, float(gp[1]) - 1, h - 0.3, 0), col, f["N"])
 		for c: Array in cuts:
 			if float(c[1]) - float(c[0]) < 0.1:
@@ -891,7 +1048,7 @@ func _flat_roof() -> void:
 			var np := int((float(c[1]) - float(c[0]) - 1.0) / 2.6)
 			for q in np:
 				var a := lerpf(float(c[0]) + 0.9, float(c[1]) - 0.9, (q + 0.5) / np)
-				if flights == floors and floors >= 2 and ((side == "W" and hall == 0) or (side == "E" and hall == nu - 1)) and a > VS - 0.2 and a < VS + RUN + 0.6:
+				if flights == floors and floors >= 2 and ((side == "W" and hall == 0) or (side == "E" and hall == nu - 1)) and a > VS - 0.2 and a < VS + run + 0.6:
 					continue
 				posts.append({"pos": fp(f, a, h, pt + 0.48), "look": f["N"], "place": nm, "floor": floors, "kind": "roof"})
 			if fort:                                # battlements
@@ -911,7 +1068,7 @@ func _flat_roof() -> void:
 func _stair_hut(h: float) -> void:
 	var col: Color = cfg["wall2"] if cfg.has("wall2") else cfg["wall"]
 	var v0 := VS + 0.76
-	var v1 := VS + RUN + 0.06
+	var v1 := VS + run + 0.06
 	var hh := h + 2.32
 	var ins := Kit.C(Kit.PLASTER, 0.68, 0.65, 0.59)
 	var th := 0.14
@@ -1059,6 +1216,8 @@ func _take(k: int, rc: Rect2, rot: int, wall: bool = true) -> void:
 ## Put something exactly there if it fits (rows of desks, beds, crates).
 func place_at(k: int, u: float, v: float, a: float, b: float, rot: int, gap: float = 0.0) -> bool:
 	var rc := Rect2(u, v, a if rot % 2 == 0 else b, b if rot % 2 == 0 else a)
+	if own and k < floors and not Rect2(T, T, w - T * 2.0, d - T * 2.0).encloses(rc):
+		return false
 	for q: Rect2 in keep[k]:
 		if q.intersects(rc):
 			return false
@@ -1116,14 +1275,18 @@ func make() -> void:
 	if hall >= 0:
 		for k in floors:                             # the hall stays clear
 			var r: Dictionary = rooms[k][0]
-			var hw := float(r["u1"]) - float(r["u0"]) if not cfg.get("open_hall", false) else SW + 1.3
-			keep[k].append(Rect2(float(r["u0"]), T, hw, minf(VS + RUN + 1.8, d - T * 2.0)))
+			var hw := float(r["u1"]) - float(r["u0"]) if not open_floor(k) else SW + 1.3
+			keep[k].append(Rect2(float(r["u0"]), T, hw, minf(VS + run + 1.8, d - T * 2.0)))
 	if roof:
 		_slab(floors)
 		_flat_roof()
 	else:
 		_gable_roof()
 	_front()
+	if g.plinths:
+		_plinth()
+	if own and roof and cfg.has("surround"):
+		_cornice()
 	var rooms_mesh := inn
 	inn = things                                         # (the furniture code draws into `inn`)
 	for k in floors:
@@ -1146,24 +1309,68 @@ func _lamp(k: int, r: Dictionary) -> void:
 	inn.dome(P(c.x, c.y, top - 0.45), Vector3(0.055, 0.055, 0.055), 8, 4, bulb, -PI * 0.5)
 
 
+## Where the ground outside is lower than the floor, the walls go on down to it.
+func _plinth() -> void:
+	var col: Color = cfg["band"] if cfg.has("band") else Kit.C(Kit.CONCRETE, 0.60, 0.57, 0.51)
+	for side: String in ["S", "N", "W", "E"]:
+		var f := _frame(side)
+		var n := nu if side in ["S", "N"] else nv
+		var bl := bw if side in ["S", "N"] else bh
+		for i in n:
+			var lo := 1.0e9
+			for t: float in [0.02, 0.5, 0.98]:
+				var q := _outside(side, (i + t) * bl, 0.05)
+				lo = minf(lo, g.ground(q.x, q.y))
+			if lo < z0 - 0.03:
+				fbox(shell, f, i * bl, (i + 1) * bl, lo - z0 - 0.3, 0.0, 0.0, 0.3, col, 3)
+				_sbox(f, i * bl, (i + 1) * bl, lo - z0 - 0.3, -0.01, 0.0, 0.3, "stone", -1)
+
+
+## A stone moulding under the parapet on the fronts; "grand": bands between the floors and dressed stones up the corners too.
+func _cornice() -> void:
+	var sc: Color = cfg["surround"]
+	var top := floors * fh
+	var grand: bool = cfg.get("grand", false)
+	for side: String in (["S", "N", "W", "E"] if grand else fronts()):
+		var f := _frame(side)
+		var ln := w if side in ["S", "N"] else d
+		fbox(det, f, -0.02, ln + 0.02, top - 0.16, top - 0.02, -0.13, 0.0, sc)
+		fbox(det, f, 0.0, ln, top - 0.30, top - 0.16, -0.06, 0.0, sc)
+		if not grand:
+			continue
+		fbox(shell, f, -0.06, ln + 0.06, top - 0.02, top + 0.10, -0.34, 0.0, sc)
+		for k in range(1, floors):
+			fbox(shell, f, 0.0, ln, k * fh - 0.16, k * fh + 0.06, -0.09, 0.0, sc)
+		for c: float in [0.0, ln - 0.7]:
+			var h := 0.0
+			var q := 0
+			while h < top - 0.5:
+				var wide := 0.7 if q % 2 == 0 else 0.46
+				fbox(det, f, c if c < 0.1 else ln - wide, wide if c < 0.1 else ln, h + 0.01, h + 0.43, -0.05, 0.0, Kit.C(Kit.CONCRETE, 0.66 + 0.04 * sin(q * 2.3), 0.62, 0.54))
+				h += 0.45
+				q += 1
+
+
 ## Signs and awnings on the street side.
 func _front() -> void:
 	var side: String = cfg.get("face", "S")
+	var ff := int(cfg.get("front_floor", 0))
+	var up := ff * fh
 	var f := _frame(side)
 	var n := nu if side in ["S", "N"] else nv
 	var bl := bw if side in ["S", "N"] else bh
 	if cfg.has("awning"):
 		var ac: Color = cfg["awning"]
 		for i in n:
-			var e := _opening(0, side, i)
+			var e := _opening(ff, side, i)
 			if e.is_empty() or not (e["kind"] in ["shop", "wide"]):
 				continue
 			var a0 := i * bl + 0.12
 			var a1 := (i + 1) * bl - 0.12
-			var p0 := fp(f, a0, 2.86, 0.0)
-			var p1 := fp(f, a1, 2.86, 0.0)
-			var q0 := fp(f, a0, 2.40, -1.35)
-			var q1 := fp(f, a1, 2.40, -1.35)
+			var p0 := fp(f, a0, up + 2.86, 0.0)
+			var p1 := fp(f, a1, up + 2.86, 0.0)
+			var q0 := fp(f, a0, up + 2.40, -1.35)
+			var q1 := fp(f, a1, up + 2.40, -1.35)
 			var c := Kit.CK(Kit.STRIPES, ac)
 			det.face(p0, p1, q1, q0, c, Vector3.UP)
 			det.day = Vector2(0.55, 0.0)
@@ -1174,15 +1381,15 @@ func _front() -> void:
 			det.face(q0, q1, q1 + dn, q0 + dn, c, -(f["N"] as Vector3))
 			det.tri(p0, q0, q0 + dn, -(f["A"] as Vector3), c)
 			det.tri(p1, q1, q1 + dn, f["A"], c)
-	if cfg.get("pots", true) and not fort and cfg["wall"].a < 0.001 and rng.randf() < 0.45:
+	if cfg.get("vine", false) or (cfg.get("pots", true) and not fort and not own and cfg["wall"].a < 0.001 and rng.randf() < 0.45):
 		_vine(f, (0.0 if rng.randf() < 0.5 else n * bl), 1.0 if n * bl > 10.0 else 0.8)
 	if cfg.has("sign"):
 		var mid := float(cfg.get("sign_at", 0.5)) * n * bl
 		var txt: String = cfg["sign"]
 		var half := 0.115 * txt.length() + 0.25
-		var hs := fh + 0.08 if floors > 1 or fh > 3.5 else fh + 0.18
+		var hs := up + fh + 0.08 if floors > 1 or fh > 3.5 else up + fh + 0.18
 		if fh > 3.5:
-			hs = 3.55
+			hs = up + 3.55
 		fbox(det, f, mid - half, mid + half, hs, hs + 0.48, -0.06, 0.0, Kit.CK(Kit.PAINT, cfg.get("sign_col", Color(0.12, 0.24, 0.36))))
 		labels.append([txt, fp(f, mid, hs + 0.24, -0.075), f["N"], 0.34])
 

@@ -2,7 +2,9 @@ extends Control
 ## Behind the start screen: pictures from the game itself (scripts/dev/line_poster.gd takes them), drifting slowly and
 ## fading into each other, with sparks rising in front and the left side darkened so the words stay easy to read.
 
+const Version := preload("res://scripts/line/version.gd")
 const DIR := "res://art/start_%d.jpg"
+const ROUGH := [2, 4]          # people close to an explosion: only in the REALISTIC version, and never before somebody has picked it
 const EACH := 11.0
 const FADE := 2.2
 
@@ -17,9 +19,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	clip_contents = true
-	for i in range(1, 9):
-		if ResourceLoader.exists(DIR % i):
-			_pics.append(load(DIR % i))
+	_find()
 	var sky := _shade(PackedColorArray([Color(0.05, 0.07, 0.13), Color(0.27, 0.2, 0.27), Color(0.75, 0.43, 0.3), Color(0.1, 0.1, 0.13)]), PackedFloat32Array([0.0, 0.45, 0.66, 0.67]), Vector2.ZERO, Vector2(0, 1))
 	add_child(sky)
 	if not _pics.is_empty():
@@ -30,6 +30,22 @@ func _ready() -> void:
 	add_child(_shade(PackedColorArray([Color(0.01, 0.012, 0.02, 0.88), Color(0.01, 0.012, 0.02, 0.62), Color(0.01, 0.012, 0.02, 0.12), Color(0.01, 0.012, 0.02, 0.0)]), PackedFloat32Array([0.0, 0.32, 0.62, 1.0]), Vector2.ZERO, Vector2(1, 0)))
 	add_child(_shade(PackedColorArray([Color(0, 0, 0, 0.45), Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.6)]), PackedFloat32Array([0.0, 0.2, 0.72, 1.0]), Vector2.ZERO, Vector2(0, 1)))
 	_sparks()
+
+
+func _find() -> void:
+	_pics.clear()
+	for i in range(1, 9):
+		if ResourceLoader.exists(DIR % i) and (not i in ROUGH or Version.asked and Settings.blood):
+			_pics.append(load(DIR % i))
+
+
+## The other version was picked: other pictures.
+func pictures() -> void:
+	if _a == null:
+		return
+	_find()
+	_a.texture = _pics[_i % _pics.size()]
+	_b.texture = _pics[(_i + 1) % _pics.size()]
 
 
 func _shade(c: PackedColorArray, at: PackedFloat32Array, from: Vector2, to: Vector2) -> TextureRect:

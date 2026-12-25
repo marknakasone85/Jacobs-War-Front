@@ -38,6 +38,10 @@ func _ready() -> void:
 	add_child(level)
 	level.build(plan, int(_arg("quality", "1")))
 	print("built: ", level.stats)
+	if _arg("digest") != "":                                  # a fingerprint of everything built: is it still exactly the same town?
+		_digest()
+		get_tree().quit()
+		return
 	if _arg("time") != "":
 		var parts := []
 		for k in level._part_us.size():
@@ -55,6 +59,45 @@ func _ready() -> void:
 		_shots.call_deferred()
 	else:
 		_check.call_deferred()
+
+
+func _digest() -> void:
+	var geos := {"ground": level._geo_ground, "nature": level._geo_nature, "paths": level._geo_paths}
+	for h in level._houses:
+		for e: Array in [["shell", h.shell], ["inn", h.inn], ["things", h.things], ["det", h.det], ["glass", h.glass]]:
+			geos["%s %s" % [h.nm, e[0]]] = e[1]
+	for k in level._out.big:
+		geos["big %s" % str(k)] = level._out.big[k]
+	for k in level._out.small:
+		geos["small %s" % str(k)] = level._out.small[k]
+	var all := PackedInt64Array()
+	for k: String in geos:
+		var g = geos[k]
+		var one := hash([hash(g.v), hash(g.n), hash(g.c), hash(g.t), hash(g.i)])
+		all.append(one)
+		if _arg("digest") == "each":
+			print("  ", k, " ", one)
+	print("DIGEST meshes %d %d" % [geos.size(), hash(all)])
+	print("DIGEST solids ", level.shape_hash())
+	var hs := []
+	for h in level._houses:
+		hs.append([h.sol.boxes, h.sol.hulls, h.labels, h.lamps_real, h.posts, h.cover_boxes])
+	print("DIGEST house things ", hash(var_to_str(hs)))
+	print("DIGEST outside ", hash(var_to_str([level._out.sol.boxes, level._out.sol.hulls, level._out.walls, level._out.trees, level._out.cover_boxes, level._out.posts])))
+	print("DIGEST places %d %d" % [level.places.size(), hash(var_to_str(level.places))])
+	print("DIGEST posts %d %d" % [level.posts.size(), hash(var_to_str(level.posts))])
+	print("DIGEST covers %d %d" % [level.covers.size(), hash(var_to_str(level.covers))])
+	print("DIGEST spots %d %d" % [level.spots.size(), hash(var_to_str(level.spots))])
+	var nms := []
+	for q in 4000:
+		var p := Vector3(-125.0 + fposmod(q * 61.8034, 250.0), 0.0, -110.0 + fposmod(q * 38.1966 + q / 97.0, 220.0))
+		p.y = level.ground_at(p.x, p.z)
+		nms.append([p.y, level.place_name(p), level.floor_of(p)])
+	print("DIGEST names and heights ", hash(var_to_str(nms)))
+	var kids := []
+	for n: Node in level.find_children("*", "", true, false):
+		kids.append("%s %s %d" % [n.get_class(), str(level.get_path_to(n)) if not str(n.name).begins_with("@") else "", n.collision_layer if n is CollisionObject3D else 0])
+	print("DIGEST nodes %d %d" % [kids.size(), hash(str(kids))])
 
 
 ## The walking map from above, each joined-up piece in its own colour (the beach's piece white), 5 pixels a metre.

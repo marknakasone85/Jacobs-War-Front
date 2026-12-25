@@ -12,7 +12,8 @@ var quality := 2          # 0 low, 1 high, 2 ultra
 var fov := 70.0
 var show_help := true     # the controls bar and tips (H hides them)
 var radio_english := true # the radio speaks real English with the computer's own voices (when it has some)
-var blood := true         # Hold the Line: people bleed (Settings page switch)
+var blood := true         # Hold the Line: on = the REALISTIC version, off = the FAMILY one (scripts/line/version.gd)
+var version_chosen := false          # has anybody on this computer picked one yet?
 var line_help := true     # Hold the Line: tips on the screen (its own switch: the vehicle game's may be off)
 var line_keys := false    # Hold the Line: the list of every button is on the screen (H)
 var args := {}
@@ -100,6 +101,7 @@ const BINDINGS := {
 	"grenade": {"keys": [KEY_G], "joy": [JOY_BUTTON_B]},
 	"animal": {"keys": [KEY_F], "joy": [JOY_BUTTON_DPAD_LEFT]},
 	"answer": {"keys": [KEY_T], "joy": [JOY_BUTTON_DPAD_RIGHT]},
+	"night": {"keys": [KEY_N], "joy": [JOY_BUTTON_RIGHT_SHOULDER]},                # night vision, thermal (where you have them)
 	"melee": {"keys": [KEY_V], "joy": [JOY_BUTTON_LEFT_SHOULDER]},              # the knife (Hold the Line)
 	"line_order": {"keys": [KEY_X]},                                             # send your fire team (controller: the calls button twice)
 	"line_map": {"keys": [KEY_M], "joy": [JOY_BUTTON_BACK]},                    # big map, small map
@@ -160,11 +162,14 @@ func _load() -> void:
 	show_help = bool(c.get_value("controls", "show_help", show_help))
 	radio_english = bool(c.get_value("audio", "radio_english", radio_english))
 	blood = bool(c.get_value("game", "blood", blood))
+	version_chosen = bool(c.get_value("game", "version_chosen", version_chosen))
 	line_help = bool(c.get_value("game", "line_help", line_help))
 	line_keys = bool(c.get_value("game", "line_keys", line_keys))
 
 
 func save() -> void:
+	if has_arg("profile"):          # a test: the settings of whoever plays here stay as they are
+		return
 	var c := ConfigFile.new()
 	c.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
 	c.set_value("controls", "invert_y", invert_y)
@@ -175,6 +180,7 @@ func save() -> void:
 	c.set_value("controls", "show_help", show_help)
 	c.set_value("audio", "radio_english", radio_english)
 	c.set_value("game", "blood", blood)
+	c.set_value("game", "version_chosen", version_chosen)
 	c.set_value("game", "line_help", line_help)
 	c.set_value("game", "line_keys", line_keys)
 	c.save(SAVE_PATH)

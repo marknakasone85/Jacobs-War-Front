@@ -55,6 +55,12 @@ if [[ -z "$BIN" || ! -x "$APP/Contents/MacOS/$BIN" ]]; then
   exit 1
 fi
 
+echo "==> Its own ID, so macOS keeps this game's Wi-Fi permission apart from other Godot games'"
+APP_ID="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")"
+python3 "$PROJECT/tools/own_id.py" "$APP/Contents/MacOS/$BIN" "$APP_ID"
+codesign --force -s - --preserve-metadata=identifier,entitlements,flags,runtime "$APP"
+codesign --verify --deep --strict "$APP"
+
 echo "==> Zipping"
 ditto -c -k --keepParent "$APP" "$ZIP"
 

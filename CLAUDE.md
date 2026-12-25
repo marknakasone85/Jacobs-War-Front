@@ -91,6 +91,14 @@ model for the Wi-Fi code).
     the Esc menu).
 
 ## Version 1.0, "Hold the Line" (branch `hold-the-line`, started 2026-12-25)
+**Two versions, FAMILY and REALISTIC** (the owner, 2026-12-25: "2 versions. It gives us different audiences. That can be like
+a pop-up that's selected at the beginning. And also like during gameplay when you hit escape"): `scripts/line/version.gd`.
+Asked every time the game is opened, changed any time on the start screen or in the Esc menu. It's `Settings.blood` inside:
+on = REALISTIC, off = FAMILY: no blood, whoever is out sits down and vanishes in a puff of dust (`game.vanish`), V is a tap
+without a blade, softer words, colours and start pictures (`backdrop.gd ROUGH`). New text about wounds or blades, and anything
+scary, needs a FAMILY twin. Tests: `scripts/dev/line_gentle.gd`, `scripts/dev/version_show.gd` (the pop-up, with real keys).
+A run with `--profile=` never saves the settings, so tests can't change what the owner picked.
+
 The owner wants this game redone as an **infantry** game (Goat War Front is the vehicle one). Plan and the owner's
 decisions: `HOLD_THE_LINE_PLAN.md`; story, 12 levels, mission 1, radio: `HOLD_THE_LINE_STORY.md`; sounds: `SOUND_LIST.md`,
 `sounds/CREDITS.md`. `main` stays at 0.11 until the owner says to release. **Step 1 is done and the owner played it on

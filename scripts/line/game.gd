@@ -10,15 +10,13 @@ const Fighter := preload("res://scripts/line/fighter.gd")
 const Brain := preload("res://scripts/line/brain.gd")
 const Shots := preload("res://scripts/line/shots.gd")
 const Bank := preload("res://scripts/line/bank.gd")
-const Mission := preload("res://scripts/line/mission.gd")
+const Levels := preload("res://scripts/line/levels.gd")
 const Hud := preload("res://scripts/line/hud.gd")
 const Calls := preload("res://scripts/line/calls.gd")
 const Orders := preload("res://scripts/line/orders.gd")
 const Finds := preload("res://scripts/line/finds.gd")
-const LEVEL := "res://scripts/line/level.gd"
 const STUB := "res://scripts/line/level_stub.gd"
 const VIEW := "res://scripts/line/viewmodel.gd"
-const PLAN := "res://design/harbour_town.json"
 
 var level: Node3D
 var shots: Node3D
@@ -35,7 +33,8 @@ var fighters: Array = []
 var me: Node = null
 var clock := 0.0
 var level_data: Dictionary = {}
-var level_plan: Dictionary = {}     # the town as drawn (the map shows it)
+var level_plan: Dictionary = {}     # the place as drawn (the map shows it)
+var level_info: Dictionary = {}     # its row in levels.gd
 var difficulty := "normal"
 var kit := "rifleman"
 var auto := false                   # a brain plays your soldier (tests)
@@ -80,10 +79,19 @@ var _place_i := 0
 var _shot_t := 0.0
 var _shot_n := 0
 var _down_cam := 0.0
+var _ride_yaw := 0.0
 var _auto_brain = null
 var _seen_shots := 0
 var _paths_left := 2
 var _blaster: Node = null           # whose explosion is breaking walls now
+var see_far := 120.0                # how far anybody can see in this weather (weather.gd)
+var mounts: Array = []              # guns fixed to the ground (mount.gd)
+var mounted: Node = null            # the one you're using
+var weather: Node3D
+var mines: Node3D
+var ice: Array = []                 # slippery patches: [x, y, r] on the plan
+var night: CanvasLayer
+var marked := {}                    # enemy uid -> until when everybody knows where they are
 var hulls: Array = []               # cars and wrecks: brains walk round them
 
 
@@ -129,9 +137,13 @@ func _ready() -> void:
 	bank.name = "Bank"
 	add_child(bank)
 	var t0 := Time.get_ticks_msec()
-	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PLAN))
+	var n := Levels.by_id(Settings.arg("line-level")) if Settings.has_arg("line-level") else int(Profile.data.get("line_level", 1))
+	if not Levels.ready(n, Settings.has_arg("line-level")):
+		n = 1
+	level_info = Levels.row(n)
+	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(level_info["plan"]))
 	level_plan = plan
-	var path := STUB if Settings.has_arg("stub") or not ResourceLoader.exists(LEVEL) else LEVEL
+	var path := STUB if Settings.has_arg("stub") else str(level_info["place"])
 	level = (load(path) as GDScript).new()
 	level.name = "Level"
 	add_child(level)
@@ -149,7 +161,7 @@ func _ready() -> void:
 	if not Settings.has_arg("no-fx") and DisplayServer.get_name() != "headless":
 		fx = (load("res://scripts/battle/effects.gd") as GDScript).new()
 		add_child(fx)
-		fx.biome = "island"
+		fx.biome = str(level_info["biome"])
 	shots = Shots.new()
 	shots.name = "Shots"
 	add_child(shots)
@@ -168,6 +180,18 @@ func _ready() -> void:
 			view.setup("blue")
 			if view.has_signal("grenade_released"):
 				view.connect("grenade_released", _on_released)
+	weather = (load("res://scripts/line/weather.gd") as GDScript).new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(self)
+	mines = (load("res://scripts/line/mines.gd") as GDScript).new()
+	mines.name = "Mines"
+	add_child(mines)
+	mines.setup(self)
+	night = (load("res://scripts/line/night.gd") as GDScript).new()
+	night.name = "Night"
+	add_child(night)
+	night.setup(self)
 	calls = Calls.new()
 	calls.name = "Calls"
 	add_child(calls)
@@ -179,7 +203,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
-	mission = Mission.new()
+	mission = (load(str(level_info["mission"])) as GDScript).new()
 	mission.name = "Mission"
 	add_child(mission)
 	mission.setup(self)
@@ -256,6 +280,38 @@ func can_see(a: Node, b: Node) -> bool:
 		return true
 	_ray.to = b.eye()
 	return space.intersect_ray(_ray).is_empty()
+
+
+## Somebody (a pigeon, a drone, a sensor) sees every enemy within `r` of `p`, through walls too: they show on the map and as
+## red marks in the picture for `secs`.
+func mark_enemies(p: Vector3, r: float, secs: float) -> int:
+	var n := 0
+	for u in foes():
+		if u.active() and u.global_position.distance_to(p) < r:
+			marked[u.uid] = clock + secs
+			n += 1
+	return n
+
+
+func is_marked(u: Node) -> bool:
+	return clock < float(marked.get(u.uid, -1.0))
+
+
+## How well feet hold here: 1 = as always, less on ice.
+func grip(p: Vector3) -> float:
+	if ice.is_empty():
+		return 1.0
+	var q := plan_of(p)
+	for i in ice:
+		if Vector2(q.x - float(i[0]), q.y - float(i[1])).length() < float(i[2]) and absf(p.y - level.ground_at(p.x, p.z)) < 0.6:
+			return 0.12
+	return 1.0
+
+
+## A place in the world -> metres east and north on the plan.
+func plan_of(p: Vector3) -> Vector2:
+	var z: Array = level_plan.get("size", [260, 232])
+	return Vector2(p.x + float(z[0]) * 0.5, float(z[1]) * 0.5 - p.z)
 
 
 func ground_under(p: Vector3) -> Dictionary:
@@ -467,8 +523,8 @@ func help_up(u: Node, hurt: Node, dt: float) -> void:
 ## Somebody who can't get anywhere is put back on the nearest walkable ground (when you're not looking, if possible).
 func free_up(u: Node) -> void:
 	if Settings.has_arg("probe") and u.brain != null:
-		print("STUCK %s at plan(%.1f, %.1f) h=%.2f ground=%.2f %s going to plan(%.1f, %.1f) path=%d/%d on_floor=%s cover=%s" % [u.kit_id, u.global_position.x + 130.0, 116.0 - u.global_position.z,
-			u.global_position.y, level.ground_at(u.global_position.x, u.global_position.z), u.brain.tactic if u.brain else "", u.brain._path_to.x + 130.0, 116.0 - u.brain._path_to.z, u.brain._pi, u.brain._path.size(),
+		print("STUCK %s at plan(%.1f, %.1f) h=%.2f ground=%.2f %s going to plan(%.1f, %.1f) path=%d/%d on_floor=%s cover=%s" % [u.kit_id, plan_of(u.global_position).x, plan_of(u.global_position).y,
+			u.global_position.y, level.ground_at(u.global_position.x, u.global_position.z), u.brain.tactic if u.brain else "", plan_of(u.brain._path_to).x, plan_of(u.brain._path_to).y, u.brain._pi, u.brain._path.size(),
 			str(u.is_on_floor()), str(not u.brain._cover.is_empty())])
 	_ray.from = cam.global_position
 	_ray.to = u.chest()
@@ -531,7 +587,7 @@ func on_armor(u: Node, shooter: int, at: Vector3, from: Vector3, gone: bool) -> 
 			hud.tip("armor", "Your armour is used up. Green boxes have new plates.", 7.0)
 	elif me and shooter == me.uid and u.kit.has("plates"):
 		hud.on_plate()
-		hud.tip("plates", "Bullets hardly get through those plates. Aim for the head: one shot is enough.", 8.0)
+		hud.tip("plates", "Bullets hardly get through those plates. Aim for the head: one shot is enough." if Settings.blood else "Those plates stop nearly everything. Aim for the helmet: one shot and he's out.", 8.0)
 		if gone:
 			hud.note("Armour broken")
 
@@ -553,7 +609,25 @@ func on_dead(u: Node, how: String) -> void:
 	_tidy.call_deferred()
 
 
-## Bodies stay for the eye, but the lists only hold the living and the recent.
+## Somebody picked the other version in the Esc menu. FAMILY: what lies about goes at once (bodies: fighter.gd).
+func version_changed() -> void:
+	if not Settings.blood:
+		shots.clean_up()
+
+
+## With the Blood switch off, whoever is out of the fight disappears in a puff of dust.
+func vanish(u: Node) -> void:
+	if fx and near_camera(u.global_position, 90.0):
+		for i in 7:
+			fx._puff(u.global_position + Vector3(randf_range(-0.3, 0.3), randf_range(0.1, 0.9), randf_range(-0.3, 0.3)), Vector3(randf_range(-0.7, 0.7), randf_range(0.3, 1.1), randf_range(-0.7, 0.7)),
+				Color(0.86, 0.83, 0.77, 0.5), 0.25, 1.1, randf_range(0.6, 1.0), 0.15, 2.0, 0.0, 2.0)
+	fighters.erase(u)
+	if u.brain:
+		u.brain._leave_cover()
+	u.queue_free()
+
+
+## The lists only hold the living and the recent.
 func _tidy() -> void:
 	var bodies := fighters.filter(func(o): return not o.alive)
 	bodies.sort_custom(func(a, b): return a.died_t < b.died_t)
@@ -613,6 +687,7 @@ func on_shot_at(u: Node) -> void:
 
 
 func on_blast(p: Vector3, r: float, who: Node) -> void:
+	mines.on_blast(p, r)
 	mission.on_blast(p, r, who)
 
 
@@ -691,12 +766,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			hud.toggle_pause()
 	elif e.is_action_pressed("crouch"):
 		_crouch_on = not _crouch_on
-	elif e.is_action_pressed("weapon_next") or e.is_action_pressed("weapon_prev"):
+	elif e.is_action_pressed("weapon_next") and not (night.have and e is InputEventJoypadButton) or e.is_action_pressed("weapon_prev"):
 		_want_slot = posmod(_want_slot + 1, me.guns.size())
 	elif e.is_action_pressed("weapon1"):
 		_want_slot = 0
 	elif e.is_action_pressed("weapon2"):
 		_want_slot = mini(1, me.guns.size() - 1)
+	elif e.is_action_pressed("night") and night.have:
+		night.next()
 	elif e.is_action_pressed("line_order"):
 		if mission.step > 0 and me.active():
 			orders.toggle()
@@ -721,7 +798,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				hud.toggle_answers()
 	elif e.is_action_pressed("animal"):
 		mission.on_animal_key()
-	elif e.is_action_pressed("unstuck") and mission.step > 0 and clock > _unstick_t:
+	elif e.is_action_pressed("unstuck") and mission.step > 0 and clock > _unstick_t and me.riding == null:
 		_unstick_t = clock + 8.0
 		me.global_position = mission.checkpoint() + Vector3(0, 0.2, 0)
 		me.velocity = Vector3.ZERO
@@ -788,7 +865,7 @@ func _controls(dt: float) -> void:
 		c["move"] = Vector2.ZERO
 		c["fire"] = false
 		return
-	c["move"] = Vector2(Input.get_axis("left", "right"), Input.get_axis("back", "forward"))
+	c["move"] = Vector2(Input.get_axis("left", "right"), Input.get_axis("back", "forward")) if me.riding == null else Vector2.ZERO
 	c["sprint"] = Input.is_action_pressed("sprint")
 	if c["sprint"] and c["move"].y > 0.4:
 		_crouch_on = false
@@ -812,8 +889,30 @@ func _controls(dt: float) -> void:
 	c["reload"] = Input.is_action_just_pressed("reload")
 	c["grenade"] = Input.is_action_pressed("grenade")
 	c["slot"] = _want_slot
+	if mounted:
+		_on_mount(dt)
+		return
 	_use(dt, Input.is_action_pressed("use"))
 	_knife(dt)
+
+
+## Behind a fixed gun: the mouse turns it, a click fires, E lets go.
+func _on_mount(dt: float) -> void:
+	use_now = {}
+	if not me.active() or Input.is_action_just_pressed("use") or Input.is_action_just_pressed("up") or Input.is_action_pressed("back"):
+		mounted.leave()
+		mounted = null
+		return
+	mounted.use(dt, Input.is_action_pressed("fire"))
+	me.ctl["fire"] = false
+
+
+func take_mount(m: Node) -> void:
+	if m.who == null:
+		mounted = m
+		sight_on = false
+		m.take(me)
+		hud.tip("mount", "The mouse turns it, a click fires, E lets go. Short bursts, or it gets too hot.", 7.0)
 
 
 ## V: a stab with the left hand. It lands a moment after you press, on whoever is right in front of you.
@@ -857,8 +956,11 @@ func _knife(dt: float) -> void:
 	if quiet and u.brain:
 		u.brain.awake = true                  # no time to shout
 	var at: Vector3 = u.chest()
-	shots.bleed_at(at, fwd, 1.2)
-	bank.play("hit/wood", at, 4.0, 0.55)
+	if Settings.blood:
+		shots.bleed_at(at, fwd, 1.2)
+		bank.play("hit/wood", at, 4.0, 0.55)
+	else:
+		bank.play("hit/wood", at, -8.0, 1.5)            # gentle: a tap on the shoulder
 	u.take_hit(9999.0 if quiet else float(G.KNIFE["dmg"]), me.global_position, me.uid, at, "knife")
 
 
@@ -878,7 +980,7 @@ func _in_reach() -> Node:
 	var best: Node = null
 	var bd := float(G.KNIFE["reach"])
 	for u in fighters:
-		if u.team != 0 or not u.active() or u.kit_id in ["e_car", "e_truck"]:
+		if u.team != 0 or not u.active() or u.kit_id in ["e_car", "e_truck", "e_heli", "e_drone"]:
 			continue
 		var to: Vector3 = u.global_position - me.global_position
 		if absf(to.y) > 1.2:
@@ -896,6 +998,13 @@ func _use(dt: float, held: bool) -> void:
 	if not me.active():
 		use_now = {}
 		use_t = 0.0
+		return
+	if me.riding:                             # on a helicopter, a boat, a car: E is whatever it offers now
+		use_now = {"id": "offer", "text": "Hold E: " + me.riding.offer, "secs": 0.6} if me.riding.offer != "" else {}
+		use_t = use_t + dt if held and not use_now.is_empty() else 0.0
+		if use_t >= 0.6:
+			use_t = 0.0
+			me.riding.choose()
 		return
 	var best := {}
 	var bd := 1e9
@@ -1015,6 +1124,7 @@ func _process(dt: float) -> void:
 		if _shot_t <= 0.0:
 			_shot_t = float(Settings.arg("shot-every", "8"))
 			_shot_n += 1
+			RenderingServer.force_draw(false)          # a hidden window hardly gets any drawing time of its own
 			var img := get_viewport().get_texture().get_image()
 			if img:
 				img.save_jpg("%s/%03d_step%d.jpg" % [Settings.arg("line-shots"), _shot_n, mission.step], 0.9)
@@ -1033,21 +1143,25 @@ func _camera(dt: float) -> void:
 			view.visible = false
 		return
 	_down_cam = move_toward(_down_cam, 1.0 if not me.active() else 0.0, dt * 2.2)
-	var p: Vector3 = me.eye()
+	var p: Vector3 = mounted.eye() if mounted else me.eye()
 	var t := clock * 31.0
 	var j := _shake * _shake * 0.05
 	var rot := Vector3(_pitch + deg_to_rad(_kick.x) + sin(t) * j, _yaw + deg_to_rad(_kick.y) + sin(t * 1.3 + 2.0) * j, sin(t * 0.9 + 4.0) * j * 1.4 + _down_cam * 0.55)
 	if auto:
 		rot = Vector3(_pitch, _yaw, _down_cam * 0.55)
-	cam.global_position = cam.global_position.lerp(p, 1.0 if cam.global_position.distance_to(p) > 2.0 else minf(1.0, dt * 26.0))
+	cam.global_position = cam.global_position.lerp(p, 1.0 if cam.global_position.distance_to(p) > 2.0 or me.riding else minf(1.0, dt * 26.0))
+	if me.riding:                             # you turn with it, and lean with it
+		_yaw = wrapf(_yaw + angle_difference(_ride_yaw, me.riding.rotation.y), -PI, PI)
+		_ride_yaw = me.riding.rotation.y
+		rot.z += me.riding.rotation.z * cos(angle_difference(_yaw, me.riding.rotation.y)) * 0.7
 	cam.rotation = rot
 	cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(Settings.fov) * 0.5) / _zoom_now()))
 	if view:
 		var scoped: bool = view.is_scope() and me.ads > 0.93
-		view.visible = me.active() and not scoped
+		view.visible = me.active() and not scoped and mounted == null
 		if me.shot_count != _seen_shots:
 			view.fire()
-		view.update(dt, {"speed": me.speed, "sprint": me.sprinting, "crouch": me.crouch, "aim": me.ads, "air": not me.is_on_floor(), "look": _look_d})
+		view.update(dt, {"speed": me.speed, "sprint": me.sprinting, "crouch": me.crouch, "aim": me.ads, "air": not me.is_on_floor() and me.riding == null, "look": _look_d})
 	stats["shots"] += maxi(0, me.shot_count - _seen_shots)
 	_seen_shots = me.shot_count
 	_look_d = Vector2.ZERO
@@ -1056,7 +1170,7 @@ func _camera(dt: float) -> void:
 func _print_probe() -> void:
 	for h in hulls:
 		if is_instance_valid(h) and h.alive:
-			print("CAR hp=%.0f/%.0f plan(%.1f, %.1f) road=%d/%d speed=%.1f sees=%s | seen by %s | rockets %s" % [h.hp, h.max_hp, h.global_position.x + 130.0, 116.0 - h.global_position.z, h._at, h._road.size(), h.speed,
+			print("CAR hp=%.0f/%.0f plan(%.1f, %.1f) road=%d/%d speed=%.1f sees=%s | seen by %s | rockets %s" % [h.hp, h.max_hp, plan_of(h.global_position).x, plan_of(h.global_position).y, h._at, h._road.size(), h.speed,
 				str(h._target.call_sign) if h._target and is_instance_valid(h._target) else "-", ", ".join(fighters.filter(func(u): return u.team == 1 and u.active() and can_see(u, h)).map(func(u): return u.kit_id)),
 				str(squad().filter(func(u): return u.kit_id == "heavy").map(func(u): return int(u.guns[1]["ammo"]) + int(u.guns[1]["spare"])))])
 	var tac := {}

@@ -62,6 +62,8 @@ var _dead_t := 0.0
 var _anim_skip := 0
 var armor := 0.0                    # plates: they take most of a hit until they're used up
 var max_armor := 0.0
+var riding: Node3D = null          # a helicopter, a boat, a car (carrier.gd): you sit on it and shoot
+var seat := Vector3.ZERO
 var kick := Vector2.ZERO            # recoil to add to the view (the player's camera reads and clears it)
 
 
@@ -151,12 +153,32 @@ func _physics_process(dt: float) -> void:
 			velocity.z *= 0.97
 			move_and_slide()
 		_animate(dt)
-		if _dead_t > 45.0 and not is_player and game.far_from_people(global_position):
+		if not Settings.blood:
+			if _dead_t > 0.85 and not is_player:      # the gentle version: a puff of dust, and nobody lies about
+				game.vanish(self)
+		elif _dead_t > 45.0 and not is_player and game.far_from_people(global_position):
 			game.fighters.erase(self)
 			queue_free()
 		return
 	suppressed = maxf(0.0, suppressed - dt * 0.55)
 	fired_t = maxf(0.0, fired_t - dt)
+	if riding and not is_instance_valid(riding):
+		riding = null
+	if riding:
+		global_position = riding.to_global(seat)
+		velocity = Vector3.ZERO
+		speed = 0.0
+		sprinting = false
+		crouch = 1.0
+		rotation.y = float(ctl["yaw"])
+		if downed:
+			bleed -= dt
+			if bleed <= 0.0 and not is_player:
+				_die(Vector3.ZERO, "bled", false)
+		else:
+			_shoot(dt)
+		_animate(dt)
+		return
 	if downed:
 		velocity.x = move_toward(velocity.x, 0.0, 12.0 * dt)
 		velocity.z = move_toward(velocity.z, 0.0, 12.0 * dt)
@@ -198,6 +220,8 @@ func _move(dt: float) -> void:
 	var want := Vector3(cos(yaw) * mv.x - sin(yaw) * mv.y, 0.0, -sin(yaw) * mv.x - cos(yaw) * mv.y) * spd
 	var on := is_on_floor()
 	var acc := 34.0 if on else 7.0
+	if not game.ice.is_empty() and is_on_floor():
+		acc *= game.grip(global_position)          # on ice your feet do what they like
 	velocity.x = move_toward(velocity.x, want.x, acc * dt)
 	velocity.z = move_toward(velocity.z, want.z, acc * dt)
 	if on:
@@ -337,7 +361,7 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 			dmg = 9999.0                       # you hit the head: one bullet, whatever they wear
 		how = "head"
 	if team == 1:
-		dmg *= float(game.level_data["hurt"] if is_player else game.level_data["squad"])
+		dmg *= float(game.level_data["hurt"] if is_player else game.level_data["squad"]) * (0.5 if riding else 1.0)      # a moving thing is hard to hit
 	last_hit_t = game.clock
 	last_hit_from = from
 	last_shooter = shooter
@@ -396,7 +420,7 @@ func _die(push: Vector3, how: String, blown: bool) -> void:
 	died_t = game.clock
 	downed = false
 	collision_layer = 0
-	velocity = push
+	velocity = push if Settings.blood else push * 0.2               # gentle: they sit down, they don't fly
 	floor_snap_length = 0.0
 	_cap.height = 0.8
 	_cs.position.y = 0.4
@@ -423,9 +447,10 @@ func _animate(dt: float) -> void:
 	_anim["aim_pitch"] = float(ctl["pitch"])
 	_anim["sprint"] = sprinting
 	_anim["crouch"] = crouch if active() else 0.0
-	_anim["downed"] = downed
+	_anim["downed"] = downed or not alive and not Settings.blood          # gentle: out of the fight = he sits down (and is gone a second later)
+	_anim["gentle"] = not Settings.blood
 	_anim["air"] = active() and not is_on_floor() and absf(velocity.y) > 2.0
 	_anim["firing"] = fired_t > 0.0
-	_anim["dead"] = not alive
+	_anim["dead"] = not alive and Settings.blood
 	_anim["weapon"] = str(gun()["g"]["third"])
 	Models.animate_soldier(model, _anim, dt * every)

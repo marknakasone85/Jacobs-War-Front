@@ -2,6 +2,10 @@ extends Node3D
 ## Test scene for the first-person hands and guns (scripts/line/viewmodel.gd) and the soldiers' new poses.
 ##   godot --headless --path . res://scenes/dev/viewmodel_show.tscn -- --check
 ##   (pictures need a window) ... -- --shots=<folder> [--only=rifle,smg] [--views=hip,aim,...] [--fov=75]
+##       --light=town     the harbour's own sunrise instead of the grey studio;  --yaw=90  turn round (where the sun stands)
+## Views: hip aim run crouch wall sideL sideR sideU sideB sideT, and with a number = hundredths of a second after it began:
+##   fire2 (a shot from the hip), sight2 (a shot in the sights), burst20_30 (20 shots, then 0.30 s), floor20 (looking down after
+##   20 shots), throw12, stab17, cycle30; with a number = per cent of the way: reload40, reloade40 (from an empty gun).
 
 const View := preload("res://scripts/line/viewmodel.gd")
 const Hand := preload("res://scripts/line/view_hand.gd")
@@ -11,8 +15,6 @@ const Models := preload("res://scripts/battle/models.gd")
 var cam: Camera3D
 var view: View
 var side_cam: Camera3D
-var fx: Node
-var flash := 0.0                 # set: the game's muzzle flash goes off just before the picture
 
 
 func _arg(n: String, fallback := "") -> String:
@@ -31,6 +33,7 @@ func _ready() -> void:
 	cam.near = 0.05
 	cam.position = Vector3(0, 1.62, 0)
 	add_child(cam)
+	cam.rotation.y = deg_to_rad(float(_arg("yaw", "0")))
 	cam.current = true
 	side_cam = Camera3D.new()
 	side_cam.near = 0.01
@@ -40,16 +43,29 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	view.setup("blue")
 	print("setup %d ms" % (Time.get_ticks_msec() - t0))
+	view.fx.set_process(false)          # here time only moves when _run() says so
 	if _arg("soldiers") != "":
 		_soldiers()
 		return
 	if _arg("check") != "":
 		_check()
 		return
+	# never leave a hidden window behind
+	get_tree().create_timer(float(_arg("limit", "150"))).timeout.connect(func() -> void:
+		print("out of time")
+		_gone())
 	_pictures()
 
 
 func _world() -> void:
+	if _arg("light") == "town":
+		var tl := load("res://scripts/line/town_light.gd") as GDScript
+		var w2 := WorldEnvironment.new()
+		w2.environment = tl.call("environment", 2)
+		add_child(w2)
+		add_child(tl.call("sun", 2))
+		_street()
+		return
 	var env := Environment.new()
 	var sky := Sky.new()
 	var psm := ProceduralSkyMaterial.new()
@@ -74,6 +90,10 @@ func _world() -> void:
 	sun.light_energy = 1.5
 	sun.shadow_enabled = true
 	add_child(sun)
+	_street()
+
+
+func _street() -> void:
 	# a street corner: something behind the gun, and a wall close enough to poke
 	_block(Vector3(0, -0.1, 10), Vector3(60, 0.2, 130), Color(0.42, 0.40, 0.36))
 	_block(Vector3(-7, 3, -14), Vector3(8, 6, 10), Color(0.66, 0.58, 0.46))
@@ -92,6 +112,14 @@ func _block(p: Vector3, s: Vector3, c: Color) -> void:
 	m.material_override = mt
 	m.position = p
 	add_child(m)
+	var body := StaticBody3D.new()
+	body.set_meta("surface", "stone")
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = s
+	cs.shape = bs
+	body.add_child(cs)
+	m.add_child(body)
 
 
 var bad := 0
@@ -321,15 +349,25 @@ func _pictures() -> void:
 				_run(0.75, _st({"speed": 6.2, "sprint": true}))
 			elif v == "crouch":
 				_run(0.6, _st({"crouch": 1.0}))
-			elif v.begins_with("fire"):          # fire, fire30 = with the game's own flash, size 0.30
-				_run(0.5, _st())
-				if v != "fire":
-					if fx == null:
-						fx = (load("res://scripts/battle/effects.gd") as GDScript).new()
-						add_child(fx)
-					flash = float(v.trim_prefix("fire")) / 100.0
+			elif v.begins_with("fire") or v.begins_with("sight"):
+				var how := _st({"aim": 1.0}) if v.begins_with("sight") else _st()
+				_run(0.6, how)
 				view.fire()
-				_run(0.035, _st())
+				view.update(0.001, how)
+				_run(float(v.trim_prefix("fire").trim_prefix("sight")) / 100.0, how)
+			elif v.begins_with("burst") or v.begins_with("floor"):
+				_run(0.5, _st())
+				var nums := v.substr(5).split("_")
+				var every := 60.0 / float(({"rifle": 680, "smg": 850, "mg": 620, "sniper": 45, "shotgun": 72, "pistol": 320, "launcher": 40} as Dictionary)[w])
+				for i in int(nums[0]):
+					view.fire()
+					_run(every, _st())
+				_run(float(nums[1]) / 100.0 if nums.size() > 1 else 1.2, _st())
+				if v.begins_with("floor"):
+					side_cam.look_at_from_position(cam.global_transform * Vector3(0.5, -0.75, 0.5), cam.global_transform * Vector3(1.3, -1.62, -0.25), Vector3.UP)
+					side_cam.fov = 50.0
+					side_cam.current = true
+					view.visible = false
 			elif v == "wall":                    # nose against a wall
 				_run(0.5, _st())
 				cam.position = Vector3(-7, 1.62, -8.6)
@@ -356,13 +394,21 @@ func _pictures() -> void:
 				var dv: Vector3 = {"sideL": Vector3(-0.42, 0.10, 0.12), "sideR": Vector3(0.42, 0.10, 0.05), "sideU": Vector3(-0.10, -0.40, 0.10), "sideB": Vector3(0.05, 0.12, 0.42), "sideT": Vector3(-0.16, 0.0, 0.03)}.get(v, Vector3(-0.4, 0, 0))
 				var aim: Vector3 = Vector3(0, -0.02, -0.12) if v != "sideT" else Vector3(0, -0.02, -0.05)
 				side_cam.look_at_from_position(g * (aim + dv), g * aim, Vector3.UP)
+				side_cam.fov = 75.0
 				side_cam.current = true
 			await _shot("%s/%s_%s.png" % [dir, w, name_])
+			view.visible = true
 			cam.current = true
 			cam.position = Vector3(0, 1.62, 0)
 			cam.fov = base
 	print("done")
-	get_tree().quit()
+	_gone()
+
+
+## Leave at once: a hidden window sometimes hangs in the engine's own goodbye (shaders still being made), and it must not stay.
+func _gone() -> void:
+	await get_tree().create_timer(0.3).timeout
+	OS.kill(OS.get_process_id())
 
 
 ## Pictures of the soldiers' new poses and the masked enemy.
@@ -452,15 +498,12 @@ func _soldiers() -> void:
 	cam.fov = 75.0 / 1.5
 	await _shot(dir + "/far80_sights.png")
 	print("done")
-	get_tree().quit()
+	_gone()
 
 
+## The scene draws the picture itself: a hidden window behind a full-screen game is never drawn by the system.
 func _shot(path: String) -> void:
 	for i in 3:
 		await get_tree().process_frame
-	if flash > 0.0:
-		await get_tree().process_frame
-		fx.muzzle_flash(view.muzzle(), flash)
-		flash = 0.0
-	await RenderingServer.frame_post_draw
+		RenderingServer.force_draw(false, 0.016)
 	get_viewport().get_texture().get_image().save_png(path)
