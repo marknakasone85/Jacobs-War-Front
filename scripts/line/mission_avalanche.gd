@@ -14,6 +14,7 @@ var _gens := [true, true]
 var _snow_slide: Node3D
 var _door_shut := true
 var _dish_up := true
+var _caught := 0                   # how often the avalanche was faster than you
 var _legs := [false, false]
 var _way := PackedVector3Array()
 var _way_i := 0
@@ -339,9 +340,10 @@ func _start_slide() -> void:
 		_snow_slide.queue_free()
 	_snow_slide = Slide.new()
 	game.add_child(_snow_slide)
-	var y0: float = game.plan_of(game.me.global_position).y + RUN_LEAD + 8.0
+	auto_runs = true
+	var y0: float = game.plan_of(game.me.global_position).y + RUN_LEAD + 8.0 + 5.0 * _caught
 	var z: Array = plan["size"]
-	var fast: float = {"easy": 4.6, "normal": 5.2, "hard": 5.7}[game.difficulty]
+	var fast: float = {"easy": 4.6, "normal": 5.2, "hard": 5.7}[game.difficulty] * pow(0.9, _caught)          # every time it catches you it comes a little slower
 	_snow_slide.setup(game, y0, game.plan_of(_spot("cabin")).y - 14.0, 20.0, float(z[0]) - 20.0, fast)
 	say("sniper", "Uh. The mountain is moving.", "h1", Vector3.INF, 1.0)
 	say("medic", "RUN!", "h2", Vector3.INF, 1.0)
@@ -360,6 +362,7 @@ func _run_step(_dt: float, me: Vector3) -> void:
 	progress_text = "The avalanche is %d m behind you" % maxi(0, int(gap))
 	if gap < 0.0 and level.floor_of(me) < 0:
 		# buried: from the top again, a little slower this time
+		_caught += 1
 		game.hud.fade()
 		var i := 0
 		for u in [game.me] + game.squad():

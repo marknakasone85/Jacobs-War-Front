@@ -240,7 +240,7 @@ func _make() -> void:
 		man.global_position = p
 		var to: Vector3 = _pet.to_global(_w["pet"] if i < 2 else (_w["head"] as Vector3) * Vector3(1, 1, 0.6)) - p
 		man.rotation.y = atan2(-to.x, -to.z) if i < 2 else lerp_angle(yaw, atan2(-to.x, -to.z), 0.55)
-		var st := {"speed": 0.0, "aim": 0.0, "slung": true, "weapon": "rifle", "kneel": small and i < 2, "crouch": 0.0}
+		var st := {"speed": 0.0, "aim": 0.0, "slung": true, "weapon": "rifle", "kneel": small and i < 2 and lift < 0.8, "crouch": 0.0}
 		_men.append({"node": man, "st": st, "kit": k, "yaw": man.rotation.y, "v": 0.0})
 	for q in _men + []:
 		_layers(q["node"])

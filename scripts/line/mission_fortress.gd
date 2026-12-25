@@ -1,0 +1,562 @@
+extends "res://scripts/line/mission_base.gd"
+## Mission 13, The Fortress: everybody you helped comes to help you. The gorillas take the first gate, Lotus and Duchess the
+## second, Flash opens the third from the inside. Then Scorn himself, alive, in zip ties. And then the end the owner asked for:
+## the squad holds the landing pad, hundreds come to overrun it, and it IS overrun, until the jets come: "hold the line. This is
+## the harbour, and we brought friends." They leave by helicopter with Scorn between them.
+
+const Troop := preload("res://scripts/line/troop.gd")
+const Horde := preload("res://scripts/line/horde.gd")
+const Strike := preload("res://scripts/line/airstrike.gd")
+const MANY := {"easy": 60, "normal": 80, "hard": 100}          # on each of the mountain roads
+
+var troop: Node3D
+var _friends: Array = []           # animals that came along: {node, kind, st, home}
+var _scorn: Node3D
+var _bird: Node3D
+var _horde: Node3D
+var _film: Array = []              # what the camera shows: [seconds, from, to, zoom]
+var _film_t := 0.0
+var _said_t := 0.0
+var _strikes := 0
+var _air: Array = []
+
+
+func _set_up() -> void:
+	_check = _spot("beach")
+	for d in level.spots.get("drums", []):
+		game.shots.add_drum(d)
+	for c in level.spots.get("crates", []):
+		_ammo_box(c)
+	for b in level.spots.get("bananas", []):
+		game.finds.add("banana", b)
+	for p in plan.get("aa", []):
+		add_mount("aa", _pt(p.slice(0, 2)), float(p[2]), PI)
+	for p in plan.get("mounts", []):
+		add_mount("hmg", _pt(p.slice(0, 2)), float(p[2]), 1.5)
+	troop = Troop.new()
+	game.add_child(troop)
+	var homes := []
+	for i in 6:
+		homes.append(_by(_spot("beach"), Vector3(-8 + i * 2.6, 0, 5)))
+	troop.setup(game, homes)
+	troop.wall_down.connect(_wall_fell)
+	for q in [["elephant", "lotus"], ["duchess", "duchess"], ["saint_bernard", "bruno"], ["llama", "carmen"], ["kangaroo", "matilda"], ["polar_bear", "snowball"], ["barnaby", "barnaby"]]:
+		var kind: String = q[0] if Animals.kinds().has(q[0]) else {"duchess": "camel", "barnaby": "donkey"}.get(q[0], "")
+		var s = level.spots.get(q[1], null)
+		if kind == "" or not s is Vector3:
+			continue
+		var n: Node3D = Animals.build(kind, 1)
+		game.add_child(n)
+		n.global_position = s
+		n.rotation.y = PI
+		_friends.append({"node": n, "kind": kind, "name": q[1], "st": {"speed": 0.0}, "way": PackedVector3Array(), "i": 0, "v": 0.0})
+
+
+func _ride() -> void:
+	put_us(_by(_spot("beach")), 0.0)
+	say("hq", "All call signs, Home Plate. This is his island. He knows you're coming, and he thinks you're alone.", "r1")
+	say("hq", "Look behind you.", "r2")
+	say("heavy", "Is that Tumbo? He brought everybody!", "r3")
+	_begin.call_deferred(1)
+
+
+# ---------------------------------------------------------------- the steps
+func _step(n: int) -> void:
+	match n:
+		1:
+			_troop_on()
+			title = "The first gate"
+			hint = "Look at the wall and press F. Tumbo has been looking forward to this."
+			_ring(1)
+			_weak_marks(0)
+			aim_name = "First wall"
+		2:
+			_check = _by(_spot("ring2"))
+			title = "The second gate"
+			hint = "Helicopters! Get to an anti-air gun. The gate needs somebody heavier than you."
+			_ring(2)
+			_air = [add_heli(_spot("ring2"), _spot("ring2") + Vector3(150, 40, -80), 46.0, 22.0)]
+			if game.difficulty != "easy":
+				_air.append(add_heli(_spot("ring2"), _spot("ring2") + Vector3(-160, 46, -60), 56.0, 27.0))
+			aim_name = "Anti-air gun"
+			say("sniper", "Two birds coming round the mountain!", "b1", _spot("ring2") + Vector3(60, 25, -40), 0.9)
+		3:
+			_check = _by(_spot("ring3"))
+			title = "The third gate"
+			hint = "No way through and no way over. But somebody is already inside."
+			_ring(3)
+			aim = _spot("gate3")
+			aim_name = "Third gate"
+			say("engineer", "Solid steel. We'd need somebody on the inside. Somebody nobody ever notices.", "c1", _spot("gate3"))
+		4:
+			_check = _by(_spot("ring3"))
+			title = "Get Scorn"
+			hint = "The control room, at the very top of the stairs."
+			aim = _spot("scorn")
+			aim_name = "Control room"
+			_houses("keep", 6, _spot("ring3"), ["e_armor", "e_storm", "e_rifle", "e_mg", "e_armor"])
+			_guards("keep", ["e_armor", "e_storm", "e_armor", "e_storm"])
+			game.uses.append({"id": "scorn", "pos": _spot("scorn"), "r": 2.6, "text": "Hold E: zip ties", "secs": 1.6, "mark": "Magnus Scorn", "job": "hold E there"})
+		5:
+			_check = _by(_spot("pad"))
+			title = "To the landing pad"
+			hint = "Up to the top terrace. The helicopter needs a few minutes."
+			aim = _spot("pad")
+			aim_name = "Landing pad"
+			_come(8, _from("stairs"), _spot("pad"), ["e_storm", "e_rifle", "e_armor"])
+		6:
+			_check = _by(_spot("pad"))
+			title = "Hold the line"
+			hint = "Everything he has left is on its way up. Hold the landing pad."
+			_hold = 5.0
+			_wave = 1
+			_phase = 0
+
+
+func _ring(k: int) -> void:
+	_guards("ring%d" % k, ["e_rifle", "e_storm", "e_armor", "e_rifle", "e_mg", "e_rocket"])
+	_houses("ring%d" % k, 2, _spot("beach"), ["e_rifle", "e_sniper", "e_storm", "e_mg"])
+
+
+func _troop_on() -> void:
+	troop.friends = true
+	for a in troop.apes:
+		if a["job"] != "ride":
+			a["job"] = "follow"
+			a["st"]["sit"] = false
+
+
+func _weak_marks(r: int) -> void:
+	for w in (level.get("weak") if level.get("weak") is Array else []):
+		if int(w["ring"]) == r and not bool(w["broken"]):
+			game.uses.append({"id": "weak_" + str(w["id"]), "pos": (w["pos"] as Vector3) + Vector3(0, 1.4, 0), "r": 0.0, "text": "", "secs": 1.0, "mark": "Weak wall", "job": "look at it, press F"})
+
+
+func _wall_fell(id: String) -> void:
+	game.uses = game.uses.filter(func(u): return not str(u["id"]).begins_with("weak_"))
+	if step == 1:
+		game.hud.banner("The first wall is down!", "Everybody through!")
+		say("heavy", "Knock knock, Mr. Scorn.", "a3", Vector3.INF, 0.7)
+		_begin(2)
+	elif id != "":
+		pass
+
+
+func _skipped(n: int) -> void:
+	_troop_on()
+	if n >= 2:
+		for w in (level.get("weak") if level.get("weak") is Array else []):
+			if not bool(w["broken"]):
+				level.break_wall(str(w["id"]))
+				w["broken"] = true
+	if n >= 3 and level.has_method("open_gate"):
+		level.open_gate("gate2")
+	if n >= 4 and level.has_method("open_gate"):
+		level.open_gate("gate3")
+	if n >= 5:
+		_catch(false)
+
+
+func _run(dt: float, me: Vector3) -> void:
+	_animals(dt)
+	match step:
+		1:
+			var best := Vector3.INF
+			for w in (level.get("weak") if level.get("weak") is Array else []):
+				if int(w["ring"]) == 0 and not bool(w["broken"]) and (best == Vector3.INF or me.distance_to(w["pos"]) < me.distance_to(best)):
+					best = w["pos"]
+			aim = best + Vector3(0, 1.4, 0) if best != Vector3.INF else _spot("ring2")
+			if best == Vector3.INF:
+				_begin(2)
+		2:
+			_second(me)
+		3:
+			_third(me)
+		4:
+			counter = "Floor %d" % (level.floor_of(me) + 1) if level.has_method("floor_of") and level.floor_of(me) >= 0 else ""
+		5:
+			counter = "%d m to the pad" % int(me.distance_to(aim))
+			if me.distance_to(aim) < 9.0:
+				_begin(6)
+		6:
+			_last_stand(dt, me)
+
+
+# ---- 2: helicopters, then two very heavy friends
+func _second(me: Vector3) -> void:
+	_air = _air.filter(func(h): return is_instance_valid(h) and h.alive)
+	if _phase == 0:
+		tasks = [["Shoot down the helicopters", _air.is_empty(), "anti-air gun: hold E to use it"], ["Open the second gate", false, ""]]
+		aim = _air[0].global_position if not _air.is_empty() else _spot("gate2")
+		if _air.is_empty() or _t > 200.0:
+			_phase = 1
+			_t = 0.0
+			for f in _friends:
+				if f["name"] in ["lotus", "duchess"]:
+					f["way"] = level.path((f["node"] as Node3D).global_position, _spot("gate2") + Vector3(3.0 if f["name"] == "lotus" else -3.0, 0, 5))
+					f["i"] = 0
+			title = "Make room for Lotus and Duchess"
+			hint = "They're coming up the road, and they aren't stopping for a gate."
+			game.hud.banner(title, hint)
+			say("medic", "Lotus and Duchess are coming through! MOVE!", "b2", _spot("gate2"), 0.9)
+	elif _phase == 1:
+		tasks = [["Shoot down the helicopters", true, ""], ["Open the second gate", false, "keep clear of it"]]
+		aim = _spot("gate2")
+		aim_name = "Second gate"
+		var there: bool = _friends.all(func(f): return not f["name"] in ["lotus", "duchess"] or int(f["i"]) >= f["way"].size())
+		if there and _t > 3.0 or _t > 45.0:
+			_phase = 2
+			_t = 0.0
+			if level.has_method("open_gate"):
+				level.open_gate("gate2")
+			var p := _spot("gate2")
+			game.bank.play("break/metal", p, 10.0, 0.5)
+			game.bank.play("big/howitzer_short", p, -4.0, 0.7)
+			game.shake(p, 16.0)
+			troop._dust(p + Vector3(0, 1.5, 0), 30, 2.2, Color(0.62, 0.58, 0.5, 0.6))
+			game.hud.banner("The second gate is flat!", "Lotus didn't even slow down.")
+			_begin(3)
+
+
+# ---- 3: Flash
+func _third(me: Vector3) -> void:
+	if _phase == 0:
+		counter = "%d m to the gate" % int(me.distance_to(aim))
+		if me.distance_to(aim) < 12.0 and _t > 6.0:
+			_phase = 1
+			_t = 0.0
+			say("sniper", "Did you hear that? Like a very... slow... slide whistle.", "c2", _spot("gate3"))
+			game.bank._sets.merge((load("res://scripts/line/sloth_sounds.gd") as GDScript).all(), true)
+			game.bank.play("sloth/up", _spot("gate3"), 10.0)
+	elif _phase == 1:
+		counter = ""
+		if _t > 1.8 and not _said.has("slap3"):
+			_said["slap3"] = true
+			game.bank.play("sloth/slap", _spot("gate3"), 18.0)
+			game.shake(_spot("gate3"), 9.0)
+		if _t > 3.6:
+			_phase = 2
+			if level.has_method("open_gate"):
+				level.open_gate("gate3")
+			game.bank.play("door/metal_open", _spot("gate3"), 6.0, 0.7)
+			var n: Node3D = Animals.build("flash" if Animals.kinds().has("flash") else "sloth", 0)
+			game.add_child(n)
+			n.global_position = _by(_spot("gate3"), Vector3(1.5, 0, -3.0))
+			_friends.append({"node": n, "kind": "flash", "name": "flash", "st": {"speed": 0.0, "wave": true}, "way": PackedVector3Array(), "i": 0, "v": 0.0})
+			game.hud.banner("Flash opened the gate!", "The gatekeeper is seeing stars.")
+			say("engineer", "How long has he been in there?", "c3")
+			say("medic", "Since level seven, I think.", "c4")
+			_begin(4)
+
+
+# ---- 4: Magnus Scorn
+func _used(u: Dictionary) -> void:
+	if str(u["id"]) != "scorn":
+		return
+	game.uses.erase(u)
+	_catch(true)
+	_begin(5)
+
+
+func _catch(loud: bool) -> void:
+	_scorn = (load("res://scripts/line/captive.gd") as GDScript).new()
+	game.add_child(_scorn)
+	_scorn.setup(game, "scorn", _by(_spot("scorn")))
+	if not loud:
+		return
+	game.bank.play("reload/pistol", _spot("scorn"), 6.0, 0.7)
+	game.hud.banner("You have Magnus Scorn!", "Alive, and in zip ties. Now get him out of here.")
+	game.calls.say("Scorn", "You took five kings. Kings are cheap. I have an army.", 5, "", 0.0, _spot("scorn"))
+	say("heavy", "Five kings, one bald man. Good day at work.", "s2")
+	say("hq", "I don't believe it. All call signs: get him to the landing pad. Your ride is coming.", "s3", _spot("pad"), 0.7)
+
+
+# ---- 6: hold the line
+func _last_stand(dt: float, me: Vector3) -> void:
+	_said_t += dt
+	match _phase:
+		0:                                     # the first waves are like every wave before
+			_phase = 1
+			_t = 0.0
+			_hold = 5.0
+			say("hq", "Four minutes to the helicopter. Hold that pad.", "p1", Vector3.INF, 0.7)
+			_come(9, _from("stairs"), _spot("pad"), ["e_rifle", "e_storm", "e_rifle"])
+			_come(5, _from("west"), _spot("pad"), ["e_storm", "e_armor"])
+		1:
+			_pad_state(dt, me, "Wave 1")
+			if _left() <= 1 and _t > 8.0 or _t > 100.0:
+				_phase = 2
+				_t = 0.0
+				supply(_spot("pad"), "padcrate")
+				_come(9, _from("west"), _spot("pad"), ["e_armor", "e_rifle", "e_storm"])
+				_come(9, _from("east"), _spot("pad"), ["e_rifle", "e_rocket", "e_storm"])
+				say("sniper", "Both sides! Same as always. ...What's that noise?", "p2", _from("west"), 0.8)
+		2:
+			_pad_state(dt, me, "Wave 2")
+			if _left() <= 3 and _t > 10.0 or _t > 110.0:
+				_phase = 3
+				_t = 0.0
+				_horde = Horde.new()
+				game.add_child(_horde)
+				_horde.setup(game, level.spots.get("horde_ways", []), int(MANY[game.difficulty]))
+				title = "Hold the line"
+				hint = ""
+				counter = ""
+				_shoot_film([[4.2, _cam_of(0), _horde_at(0), 50.0], [3.6, _cam_of(1), _horde_at(1), 46.0]])
+				say("sniper", "The mountain. It's opening. There are... I can't count them.", "p3", _horde_at(0), 1.0)
+				say("medic", "That's not a wave. That's all of them.", "p4")
+				game.calls.say("Scorn", "I told you. An army.", 5, "", 0.0)
+		3:                                     # more than anybody can stop
+			counter = "%d of them" % _horde.left()
+			_shoot_at_horde()
+			if _t > 12.0 and _left() < 10 and not _said.has("x1"):
+				_said["x1"] = true
+				_come(12, _from("stairs"), _spot("pad"), ["e_storm", "e_rifle", "e_armor"])
+			if _t > 20.0 and not _said.has("x2"):
+				_said["x2"] = true
+				say("heavy", "I'm out of ammo! No I'm not! ...Now I am!", "p5", Vector3.INF, 1.0)
+				_come(10, _from("west"), _spot("pad"), ["e_storm", "e_rifle"])
+			progress = clampf(1.0 - _horde.front() * 1.02, 0.0, 1.0)
+			progress_text = "The line"
+			if _horde.front() > 0.86 or _t > 48.0:
+				_phase = 4
+				_t = 0.0
+				progress = -1.0
+				counter = ""
+				title = "OVERRUN"
+				hint = ""
+				game.hud.banner("OVERRUN", "They're through on every side.")
+				game.calls.say(HQ, "All call signs... Home Plate is overr...", 5, "", 0.0)
+				game.bank.play_flat("weather/siren", -6.0, 0.7)
+				_horde.pace = 0.35
+				_strikes = 0
+		4:                                     # static. A crackle. And then:
+			_shoot_at_horde()
+			if _t > 4.6 and not _said.has("f0"):
+				_said["f0"] = true
+				Sfx.music_sting("capture")
+				game.calls.say("The harbour", "Hold the line. This is the harbour, and we brought friends.", 5, "", 0.0)
+				title = "HOLD THE LINE"
+				game.hud.banner("HOLD THE LINE", "")
+			if _t > 8.5:
+				_phase = 5
+				_t = 0.0
+				_air_support()
+		5:
+			_after_film(dt)
+		6:
+			counter = "%d m to the helicopter" % int(me.distance_to(aim))
+		7:
+			if _t > 11.0:
+				_finish()
+
+
+func _pad_state(dt: float, me: Vector3, what: String) -> void:
+	var c := _spot("pad")
+	counter = "%s: %d left" % [what, _left()]
+	aim = c if _left() > 3 else _nearest_foe(c)
+	aim_name = ""
+	_flush(dt, _left())
+	if me.distance_to(c) > 34.0:
+		game.hud.tip("padback", "Get back to the landing pad! They want it.", 5.0)
+
+
+## Your bullets count against the army as well: where you shoot into it, some of them fall.
+func _shoot_at_horde() -> void:
+	if game.me.fired_t <= 0.0 or Engine.get_physics_frames() % 6 != 0:
+		return
+	var q := PhysicsRayQueryParameters3D.create(game.cam.global_position, game.cam.global_position - game.cam.global_basis.z * 260.0, 1)
+	var h: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(q)
+	if not h.is_empty():
+		game.stats["kills"] += _horde.fall(h["position"], 2.2)
+
+
+func _horde_at(i: int) -> Vector3:
+	var w: Array = level.spots.get("horde_ways", [])
+	if w.is_empty():
+		return _spot("pad")
+	var a: Array = Array(w[i % w.size()])
+	return a[a.size() / 3]
+
+
+func _cam_of(i: int) -> Vector3:
+	var c: Array = level.spots.get("cams", [])
+	return c[i % c.size()] if not c.is_empty() else _spot("pad") + Vector3(0, 14, 24)
+
+
+# ---- the jets, wave after wave, and the camera wherever it's best
+func _shoot_film(cuts: Array) -> void:
+	_film = cuts
+	_film_t = 0.0
+
+
+func _air_support() -> void:
+	game.playing = false                       # you watch this one
+	_horde.pace = 0.8
+	var ways: Array = level.spots.get("horde_ways", [])
+	var cuts := []
+	for i in ways.size():
+		var w: Array = Array(ways[i])
+		var a: Vector3 = w[int(w.size() * 0.30)]
+		var b: Vector3 = w[w.size() - 1].lerp(w[w.size() - 2], 0.75)
+		get_tree().create_timer(0.3 + i * 4.3, true, true).timeout.connect(func() -> void:
+			var s := Strike.new()
+			game.add_child(s)
+			s.run(game, a, b, 10, func(p: Vector3, r: float) -> void:
+				_strikes += _horde.fall(p, r)
+				game.stats["kills"] += 0))
+		cuts.append([4.3, _cam_of(i), a.lerp(b, 0.5), [52.0, 40.0, 34.0, 46.0][i % 4]])
+	for u in game.foes():
+		if u.brain:
+			u.brain.scare(_spot("pad"), 20.0)
+	cuts.append([5.0, _cam_of(9), _spot("pad"), 46.0])
+	_shoot_film(cuts)
+	var voices := [["The rooftops", "This is the rooftops. Trams are running late, jets aren't."], ["Avalanche Station", "Avalanche Station here. Your mountain needs some work. Let us help."], ["The rangers", "Rangers. The zebras say hello."], ["The village", "The village on stilts. Everybody with a boat is out here. Look at the sea."]]
+	for i in voices.size():
+		get_tree().create_timer(1.5 + i * 4.0, true, true).timeout.connect(func() -> void: game.calls.say(voices[i][0], voices[i][1], 5, "", 0.0))
+
+
+func _after_film(_dt: float) -> void:
+	var ways: int = level.spots.get("horde_ways", []).size()
+	if _t < 4.3 * ways + 5.2:
+		return
+	for u in game.foes():                       # nobody feels like fighting any more
+		if u.brain:
+			u._die(Vector3.ZERO, "gave up", false)
+	if _horde.left() > 0:
+		for w in level.spots.get("horde_ways", []):
+			for p in w:
+				_horde.fall(p, 30.0)
+	game.playing = true
+	_phase = 6
+	_t = 0.0
+	say("sniper", "Splash. Splash ALL of them.", "z1")
+	say("heavy", "Who... who was that?", "z2")
+	say("hq", "Everybody. That was everybody. Your ride is landing, all call signs.", "z3", _spot("pickup"))
+	game.calls.say("Scorn", "...", 5, "", 0.0)
+	title = "Get on the helicopter"
+	hint = "Bring Scorn. The animals have already taken the good seats."
+	aim = _spot("pickup")
+	aim_name = "Helicopter"
+	game.hud.banner("The line held.", "Get on the helicopter.")
+	var p := _spot("pickup")
+	_bird = carrier("heli", p + Vector3(120, 50, 140))
+	_bird.go([p + Vector3(120, 50, 140), p + Vector3(20, 14, 26), p + Vector3(0, 6.0, 0), p + Vector3(0, 0.9, 0)], 17.0)
+	_bird.arrived.connect(func() -> void:
+		offer_ride(_bird, p, "get on, with Scorn", "Helicopter", _away), CONNECT_ONE_SHOT)
+
+
+func _away() -> void:
+	_phase = 7
+	_t = 0.0
+	title = ""
+	hint = ""
+	counter = ""
+	aim = Vector3.INF
+	if _scorn:
+		_scorn.board(_bird, Vector3(0.0, 0.05, 0.4))
+	var p: Vector3 = _bird.global_position
+	_bird.go([p, p + Vector3(0, 16, 0), p + Vector3(60, 30, 70), p + Vector3(190, 60, 220), p + Vector3(420, 90, 460)], 15.0)
+	say("medic", "Everybody's here. Everybody's fine. I'm almost disappointed.", "z5")
+	say("hq", "Thank you, all call signs. Go home.", "z6")
+
+
+## The camera belongs to the film while there is one.
+func camera(dt: float) -> bool:
+	if _film.is_empty():
+		return super.camera(dt)
+	_film_t += dt
+	var c: Array = _film[0]
+	var k := clampf(_film_t / float(c[0]), 0.0, 1.0)
+	var from: Vector3 = c[1]
+	var to: Vector3 = c[2]
+	game.cam.global_position = from + (to - from) * 0.05 * k + Vector3(sin(_film_t * 9.0), cos(_film_t * 7.0), 0) * 0.03 * game._shake
+	game.cam.look_at(to + Vector3(0, 1.5, 0), Vector3.UP)
+	game.cam.fov = lerpf(float(c[3]), float(c[3]) * 0.86, k)
+	if _film_t >= float(c[0]):
+		_film.pop_front()
+		_film_t = 0.0
+		if _film.is_empty():
+			game.cam.fov = Settings.fov
+	return true
+
+
+# ---- the animals that came along
+func _animals(dt: float) -> void:
+	for f in _friends:
+		var n: Node3D = f["node"]
+		if not game.near_camera(n.global_position, 120.0) and f["way"].is_empty():
+			continue
+		var way: PackedVector3Array = f["way"]
+		var want := 0.0
+		if int(f["i"]) < way.size():
+			var to := way[int(f["i"])] - n.global_position
+			to.y = 0.0
+			if to.length() < 1.2:
+				f["i"] = int(f["i"]) + 1
+			else:
+				want = 6.0
+				n.global_position += to.normalized() * float(f["v"]) * dt
+				var g: Dictionary = game.ground_under(n.global_position + Vector3(0, 1.0, 0))
+				if not g.is_empty():
+					n.global_position.y = lerpf(n.global_position.y, g["position"].y, minf(1.0, dt * 10.0))
+				n.rotation.y = lerp_angle(n.rotation.y, atan2(-to.x, -to.z), minf(1.0, dt * 4.0))
+		f["v"] = move_toward(float(f["v"]), want, dt * 5.0)
+		f["st"]["speed"] = float(f["v"])
+		Animals.animate(n, f["st"], dt)
+
+
+func _animal_key() -> void:
+	var t: String = troop.order(troop.look())
+	if t != "":
+		game.hud.note(t)
+
+
+func f_hint() -> String:
+	if troop == null or not troop.friends or troop.wild_t > 0.0 or not _film.is_empty():
+		return ""
+	var w: Dictionary = troop.look()
+	if w.is_empty():
+		return ""
+	return "F: " + str({"wall": "break the wall", "truck": "turn it over", "tree": "shake the tree", "soldier": "send the gorillas"}[w["kind"]]) + (" (a banana first)" if troop.rest_t > 0.0 and troop.bananas > 0 else "")
+
+
+func f_line() -> String:
+	return "F: gorillas %s   bananas %d" % ["going wild" if troop.wild_t > 0.0 else ("resting %d s" % ceili(troop.rest_t) if troop.rest_t > 0.0 else "ready"), troop.bananas] if troop and troop.friends else ""
+
+
+func goodbye() -> String:
+	return ""                                  # they come along: the wall map does the goodbyes
+
+
+# ---------------------------------------------------------------- the test player's plans
+var _ape_t := 0.0
+
+
+func _auto() -> Vector3:
+	_ape_t -= game.get_physics_process_delta_time()
+	if _ape_t <= 0.0 and troop.friends and troop.wild_t <= 0.0:
+		var best := {}
+		var bd := 45.0
+		for c in troop._things():
+			var d: float = game.me.global_position.distance_to(c["pos"]) * (0.2 if c["kind"] == "wall" and step == 1 else 1.0)
+			if d < bd and (c["kind"] != "wall" or step == 1):
+				bd = d
+				best = c
+		if not best.is_empty():
+			_ape_t = 3.0
+			troop.order(best)
+	match step:
+		1:
+			return _by(aim - Vector3(0, 1.4, 0), Vector3(0, 0, 5))
+		2:
+			return _by(_spot("ring2"))
+		3:
+			return _by(_spot("gate3"), Vector3(0, 0, 5))
+		4:
+			return _spot("scorn")
+		5:
+			return _spot("pad")
+		6:
+			return _spot("pickup") if _phase == 6 else _by(_spot("pad"), Vector3(-3, 0, 2))
+	return Vector3.INF

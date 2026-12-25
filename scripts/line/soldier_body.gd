@@ -509,6 +509,10 @@ const GRIP_R := [-0.30, 1.20, 0.66, 0.24, 1.10, 1.32, 1.13, 0.02, 1.10, 1.27, 1.
 const GRIP_L := [-0.05, 1.02, 1.03, 0.08, 0.50, 1.07, 1.03, 0.02, 0.70, 1.02, 0.93, -0.05, 0.75, 1.02, 0.93, -0.1, 0.16, -0.02, -0.10, -0.10, 0.70]
 
 
+## An open, relaxed hand.
+const OPEN := [0.03, 0.14, 0.08, 0.030, 0.04, 0.16, 0.10, 0.005, 0.05, 0.18, 0.11, -0.010, 0.07, 0.20, 0.12, -0.025, 0.10, -0.12, 0.12, 0.16, 0.0]
+
+
 ## Hand space (view_hand.gd: fingers -Z, back of the hand +Y) to the hand bone's (fingers -Y, back of the hand outwards).
 static func _on_bone(p: Vector3) -> Vector3:
 	return Vector3(p.y, p.z, p.x)
@@ -521,28 +525,37 @@ static func bone_for(t: Transform3D, left: bool) -> Transform3D:
 
 
 static func hands(b, k: Dictionary) -> void:
-	var g := R.bind_pose()
-	for left: bool in [false, true]:
+	for left: bool in [true, false]:
 		var from: int = b.v.size()
-		var ix0: Array = b.mark()
-		_hand(b, PackedFloat32Array(GRIP_L if left else GRIP_R), k, g[R.HAND_R])
-		if left:
-			# made on the right arm like the other one, then turned over
-			for i in range(from, b.v.size()):
-				b.v[i] = (b.v[i] as Vector3) * Vector3(-1, 1, 1)
-				b.n[i] = (b.n[i] as Vector3) * Vector3(-1, 1, 1)
-				b.tg[i * 4] = -b.tg[i * 4]
-				b.tg[i * 4 + 3] = -b.tg[i * 4 + 3]
-			var sw := R.swaps()
-			for i in range(from * 4, b.bn.size()):
-				b.bn[i] = sw[b.bn[i]]
-			for level in 3:
-				var ix: PackedInt32Array = b.ix[level]
-				for i in range(int(ix0[level]), ix.size(), 3):
-					var q := ix[i + 1]
-					ix[i + 1] = ix[i + 2]
-					ix[i + 2] = q
-				b.ix[level] = ix
+		_one(b, left, GRIP_L if left else GRIP_R, k)
+		# the same hand open: the mesh melts from one to the other (soldier_move.gd _grip)
+		var o := M.Buf.new()
+		_one(o, left, OPEN, k)
+		b.morphs.append(["OpenL" if left else "OpenR", from, o.v, o.n, o.tg])
+
+
+static func _one(b, left: bool, ps: Array, k: Dictionary) -> void:
+	var from: int = b.v.size()
+	var ix0: Array = b.mark()
+	_hand(b, PackedFloat32Array(ps), k, R.bind_pose()[R.HAND_R])
+	if not left:
+		return
+	# made on the right arm like the other one, then turned over
+	for i in range(from, b.v.size()):
+		b.v[i] = (b.v[i] as Vector3) * Vector3(-1, 1, 1)
+		b.n[i] = (b.n[i] as Vector3) * Vector3(-1, 1, 1)
+		b.tg[i * 4] = -b.tg[i * 4]
+		b.tg[i * 4 + 3] = -b.tg[i * 4 + 3]
+	var sw := R.swaps()
+	for i in range(from * 4, b.bn.size()):
+		b.bn[i] = sw[b.bn[i]]
+	for level in 3:
+		var ix: PackedInt32Array = b.ix[level]
+		for i in range(int(ix0[level]), ix.size(), 3):
+			var q := ix[i + 1]
+			ix[i + 1] = ix[i + 2]
+			ix[i + 2] = q
+		b.ix[level] = ix
 
 
 static func _hand(b, ps: PackedFloat32Array, k: Dictionary, on: Transform3D) -> void:

@@ -21,8 +21,71 @@ const S_CLOTH := Color(1.0, 1.0, 1.0)
 static func sling_at(id: String, pack: float) -> Transform3D:
 	var back := 0.185 + pack
 	if id == "at_rocket":
-		return Transform3D(Basis(Vector3.BACK, -0.50) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.10, 0.30, back + 0.075))
+		# the tube lies on his back, its grips outwards
+		return Transform3D(Basis(Vector3.BACK, -0.50) * Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.BACK, PI), Vector3(0.08, 0.30, back + 0.100))
 	return Transform3D(Basis(Vector3.BACK, 0.62) * Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.BACK, PI * 0.5), Vector3(0.02, 0.24, back))
+
+
+## Where the gun from the hands goes when both hands are to be free (on the chest bone). other: something hangs there already,
+## so this one crosses it.
+static func back_at(id: String, pack: float, other: bool) -> Transform3D:
+	if id == "at_rocket":
+		return sling_at(id, pack)
+	var t := sling_at("", pack)
+	if other:
+		t = Transform3D(Basis(Vector3.BACK, -0.70) * Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.BACK, -PI * 0.5), Vector3(-0.055, 0.13 if pack > 0.03 else 0.24, (0.300 if pack > 0.03 else 0.250) + pack))
+	return t
+
+
+## The strap it hangs on: a loop over one shoulder and under the other arm, laid round whatever he wears, once for every
+## outfit. arr: the arrays of his mesh; side: -1 over the left shoulder, 1 over the right.
+static func sling_strap(arr: Array, side: float) -> ArrayMesh:
+	const N := 36
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var bn: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var bw: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var c := Vector3(-0.005 * side, 1.275, 0.015)
+	var e1 := Vector3(0.66 * side, 0.75, 0.0).normalized()
+	var e2 := Vector3(0, 0, 1)
+	var nr := e1.cross(e2)
+	var far := PackedFloat32Array()
+	far.resize(N)
+	for i in v.size():
+		var p := v[i] - c
+		if absf(p.dot(nr)) > 0.030:
+			continue
+		var on_ := 0.0
+		for k in 4:
+			var q := bn[i * 4 + k]
+			if q == R.SPINE or q == R.HIPS:
+				on_ += bw[i * 4 + k]
+		if on_ < 0.5:
+			continue
+		var x := p.dot(e1)
+		var y := p.dot(e2)
+		var j := int(round(atan2(y, x) / TAU * N + N)) % N
+		far[j] = maxf(far[j], sqrt(x * x + y * y))
+	for i in N:
+		if far[i] < 0.05:                       # nothing measured just here
+			far[i] = maxf(far[(i + 1) % N], far[(i - 1 + N) % N])
+	for r in 3:                                  # it's pulled tight: straight over the hollows
+		var o := far.duplicate()
+		for i in N:
+			far[i] = maxf(o[i], (o[(i + 1) % N] + o[(i - 1 + N) % N]) * 0.5 / cos(TAU / N))
+	var b := M.Buf.new()
+	b.mat(M.WEB, DARK.lightened(0.06), 0.9)
+	b.lods([4, 2], [4, 4])
+	var path := PackedVector3Array()
+	var ups := PackedVector3Array()
+	for i in N + 2:
+		var a := TAU * i / N
+		var d := e1 * cos(a) + e2 * sin(a)
+		path.append(c + d * (far[i % N] + 0.0035))
+		ups.append(d)
+	b.skin = func(p: Vector3, _i: int, _j: int) -> void:
+		b.two(R.HIPS, R.SPINE, smoothstep(0.965, 1.16, p.y))
+	b.strap(path, ups, 0.034, 0.0032, false, true)
+	return b.finish("strap", [0.016, 0.052])
 
 
 # ================================================================= pieces

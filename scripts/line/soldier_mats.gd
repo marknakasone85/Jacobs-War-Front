@@ -28,6 +28,7 @@ uniform vec3 team_col : source_color = vec3(0.10, 0.30, 0.80);
 uniform vec3 dust_col : source_color = vec3(0.62, 0.52, 0.37);
 uniform float dusty = 1.0;
 uniform float dim = 0.80;
+instance uniform vec2 gaze = vec2(0.0);       // where the eyes look, in iris widths
 
 varying vec3 opos;
 varying vec4 mat;
@@ -131,6 +132,7 @@ void fragment() {
 		spec = 0.3;
 	} else if (kind == 8) {
 		// an eye: uv is the place on the ball, seen from the front, in iris widths
+		uv -= gaze;
 		float r = length(uv);
 		vec3 white = vec3(0.60, 0.56, 0.52) * (1.0 - 0.25 * smoothstep(1.2, 2.4, r));
 		float streak = 0.7 + 0.6 * texture(grit_tex, vec2(atan(uv.y, uv.x) * 0.8, r * 0.05)).r;
@@ -139,7 +141,7 @@ void fragment() {
 		base = mix(iris, white, smoothstep(0.94, 1.06, r));
 		base *= smoothstep(0.34, 0.44, r);
 		// the upper lid throws a shadow, and the sky is always in it
-		base *= 1.0 - 0.45 * smoothstep(0.2, 1.3, uv.y);
+		base *= 1.0 - 0.45 * smoothstep(0.2, 1.3, uv.y + gaze.y);
 		rough = 0.08;
 		spec = 0.6;
 		float glint = 1.0 - smoothstep(0.10, 0.17, length(uv - vec2(-0.34, 0.42)));

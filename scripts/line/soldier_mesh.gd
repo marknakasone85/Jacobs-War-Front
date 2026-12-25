@@ -43,6 +43,7 @@ class Buf extends RefCounted:
 	var l0 := true
 	var hole := Callable()              # func(p) -> bool: squares whose four corners are all in it are left out
 	var xf := Transform3D.IDENTITY
+	var morphs := []                    # other shapes of a part: [name, first point, points, normals, tangents]
 
 	# ---------------------------------------------------------------- state
 	func mat(k: int, cl := Color.WHITE, ro := 0.85, fo := 0.0, me := 0.0) -> void:
@@ -502,5 +503,28 @@ class Buf extends RefCounted:
 			lod[edge1] = ix[1]
 		if ix[2].size() > 0:
 			lod[edge2] = ix[2]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lod,
+		var shapes := []
+		if not morphs.is_empty():
+			mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+			for q: Array in morphs:
+				mesh.add_blend_shape(q[0])
+				var s := []
+				s.resize(Mesh.ARRAY_MAX)
+				var vv := v.duplicate()
+				var nn := n.duplicate()
+				var tt := tg.duplicate()
+				var at: int = q[1]
+				var mv: PackedVector3Array = q[2]
+				var mn: PackedVector3Array = q[3]
+				var mt: PackedFloat32Array = q[4]
+				for i in mv.size():
+					vv[at + i] = mv[i]
+					nn[at + i] = mn[i]
+				for i in mt.size():
+					tt[at * 4 + i] = mt[i]
+				s[Mesh.ARRAY_VERTEX] = vv
+				s[Mesh.ARRAY_NORMAL] = nn
+				s[Mesh.ARRAY_TANGENT] = tt
+				shapes.append(s)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, shapes, lod,
 			(Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))

@@ -33,6 +33,7 @@ var strikes: Array = []           # shells on their way: {pos, r, t, all}
 var crates: Array = []            # green ammo boxes
 var gates: Array = []             # shut gates for the map: [[x0, y0], [x1, y1]] in the plan
 var animal: Node3D                # the level's helper
+var auto_runs := false             # the test player runs for it and doesn't stop to shoot
 var animal_name := ""
 var animal_kind := ""
 var farewell: Node3D = null        # the goodbye at the end (farewell.gd), while it runs
@@ -330,8 +331,12 @@ func _slide(dt: float) -> void:
 
 
 func _slide_down(u: Dictionary) -> void:
+	if _sliders.any(func(s): return s["who"] == game.me):          # you're on it already (somebody keeps holding E)
+		return
 	var wait := 0.0
 	for w in [game.me] + game.squad():
+		if _sliders.any(func(s): return s["who"] == w):
+			continue
 		if w == game.me or w.active() and w.brain and w.brain.order == Vector3.INF and w.global_position.distance_to(game.me.global_position) < 60.0:
 			_sliders.append({"who": w, "a": u["a"], "b": u["b"], "s": 0.0, "v": 3.0, "wait": wait})
 			wait += 1.1

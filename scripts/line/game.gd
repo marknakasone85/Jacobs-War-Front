@@ -1112,7 +1112,7 @@ func _auto_step(dt: float) -> void:
 		me.ctl["jump"] = false
 		me.ctl["reload"] = int(me.gun()["ammo"]) < 8 and not b.sees
 		me.ctl["crouch"] = b.sees and me.global_position.distance_to(b.known) > 9.0
-		if b.sees and me.global_position.distance_to(b.known) < 60.0:
+		if b.sees and me.global_position.distance_to(b.known) < 60.0 and not mission.auto_runs:
 			b._stop()
 		elif goal != Vector3.INF:
 			if me.global_position.distance_to(goal) > 1.0:
@@ -1126,7 +1126,7 @@ func _auto_step(dt: float) -> void:
 	b._aim(dt)
 	# E on whatever is there
 	for u in uses:
-		if (u["pos"] as Vector3).distance_to(me.global_position + Vector3(0, 0.8, 0)) < float(u["r"]) and not b.sees:
+		if (u["pos"] as Vector3).distance_to(me.global_position + Vector3(0, 0.8, 0)) < float(u["r"]) and (not b.sees or mission.auto_runs):
 			use_t += dt
 			if use_t >= float(u["secs"]):
 				use_t = 0.0

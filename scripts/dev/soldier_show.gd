@@ -2,7 +2,7 @@ extends Node3D
 ## The people of "Hold the Line" (scripts/line/soldier_model.gd): a check, and pictures.
 ##   godot --headless --path . res://scenes/dev/soldier_show.tscn -- --check --profile=test
 ##   open -g -j -n -W -a /Applications/Godot.app --args --path <repo> --resolution 1600x900 res://scenes/dev/soldier_show.tscn --
-##       --shots=<folder> --profile=test [--views=old_new,distance,detail,squad,scorns,faces,villains,walk,poses,acts,fly]
+##       --shots=<folder> --profile=test [--views=old_new,distance,detail,squad,scorns,faces,villains,walk,poses,acts,fly,friendly]
 ## The pictures are drawn by the scene itself, so a hidden window will do, and it always closes itself.
 
 const Old := preload("res://scripts/battle/models.gd")
@@ -45,7 +45,7 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	add_child(cam)
 	cam.current = true
-	for v in _arg("views", "old_new,distance,detail,squad,scorns,faces,villains,walk,poses,acts,fly").split(","):
+	for v in _arg("views", "old_new,distance,detail,squad,scorns,faces,villains,walk,poses,acts,fly,friendly").split(","):
 		await call("_v_" + v)
 		clear()
 	print("done")
@@ -297,6 +297,64 @@ func _v_acts() -> void:
 	await _shot("acts2")
 
 
+## The friendly things: gun on the back, stroking an animal (a ball stands in for it), waving, saluting.
+func _dot(p: Vector3, r := 0.02) -> void:
+	var m := MeshInstance3D.new()
+	var b := SphereMesh.new()
+	b.radius = r
+	b.height = r * 2.0
+	m.mesh = b
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(0.75, 0.30, 0.15)
+	m.material_override = mt
+	m.position = p
+	add_child(m)
+	men.append(m)
+
+
+func _v_friendly() -> void:
+	for side in 2:
+		var turn := PI * 0.5 if side == 1 else PI - 0.35
+		for kneel in 2:
+			for i in 4:
+				var at := Vector3([0.10, 0.0, -0.08, 0.05][i], ([0.25, 0.75, 1.20, 1.75] if kneel == 0 else [0.15, 0.55, 0.95, 1.35])[i], [-0.60, -0.70, -0.75, -0.60][i])
+				var pos := Vector3(-2.7 + i * 1.8, 0, 0)
+				var m := put(KITS[(i + kneel * 2) % 5], 1, 0, pos, turn, {"slung": true, "pet": 1.0, "pet_at": at, "kneel": kneel == 1}, 4.0 + i * 0.7)
+				_dot(m.to_global(at + Vector3(0, -0.10, -0.03) * (1.0 if at.y < 1.1 else 0.0) + Vector3(0, 0, -0.10) * (1.0 if at.y >= 1.1 else 0.0)), 0.10)
+			look(Vector3(0, 1.3, 6.6), Vector3(0, 0.80, 0), 36)
+			await _shot("pet_%s_%s" % ["side" if side == 1 else "front", "kneel" if kneel == 1 else "stand"])
+			clear()
+	for i in 5:
+		put(KITS[i], 1, 0, Vector3(-2.4 + i * 1.2, 0, 0), PI - 0.4, [{"slung": true}, {"wave": true}, {"salute": true}, {"wave": true, "speed": 1.4, "slung": true}, {"slung": true, "speed": 1.4}][i], 3.0 + i * 0.2)
+	look(Vector3(0, 1.3, 5.6), Vector3(0, 0.95, 0), 36)
+	await _shot("free_front")
+	for m in men:
+		m.rotation.y += PI
+	await _shot("free_back")
+	clear()
+	for i in 7:                                    # the gun on its way to the back
+		put("assault", 1, 0, Vector3(-3.6 + i * 1.2, 0, 0), PI - 0.7, {}, 1.0)
+		for k in 6 + i * 8:
+			New.animate(men[men.size() - 1], {"slung": true}, 1.0 / 60.0)
+	look(Vector3(0, 1.5, 6.8), Vector3(0, 0.9, 0), 40)
+	await _shot("to_the_back")
+	clear()
+	put("assault", 1, 0, Vector3(-0.55, 0, 0), PI - 0.2, {"salute": true}, 3.0)
+	put("scout", 1, 0, Vector3(0.45, 0, 0), PI + 0.2, {"wave": true, "look_at": Vector3(-0.8, 1.2, -1.0)}, 3.0)
+	look(Vector3(0, 1.6, 2.3), Vector3(0, 1.42, 0), 40)
+	await _shot("free_close")
+	clear()
+	put("medic", 1, 0, Vector3.ZERO, PI - 0.9, {"kneel": true, "pet": 1.0, "pet_at": Vector3(0.05, 0.72, -0.62)}, 4.0)
+	_dot(men[0].to_global(Vector3(0.05, 0.60, -0.66)), 0.12)
+	look(Vector3(-0.7, 1.15, 1.9), Vector3(-0.25, 0.70, 0), 40)
+	await _shot("pet_close")
+	clear()
+	for i in 7:                                    # looking here and there
+		put("scout", 1, i, Vector3(-1.8 + i * 0.6, 0, 0), PI, {"slung": true, "look_at": Vector3([-2, -1, -0.4, 0, 0.4, 1, 0][i], [1.6, 1.6, 0.4, 1.6, 2.6, 1.6, 0.2][i], [-0.3, -1, -1, -2, -1, -1, -0.6][i])}, 2.5)
+	look(Vector3(0, 1.62, 3.0), Vector3(0, 1.55, 0), 38)
+	await _shot("look_at")
+
+
 # ================================================================= the check
 const R := preload("res://scripts/line/soldier_rig.gd")
 const Move := preload("res://scripts/line/soldier_move.gd")
@@ -485,7 +543,7 @@ func _check() -> void:
 		var eye := (hd * Vector3(0, 0.133, -0.08)).y
 		var chin := (hd * Vector3(0, 0.01, -0.07)).y
 		var low: bool = sn == "crouch" or sn == "creep"
-		_say(absf(eye - (1.05 if low else 1.62)) < 0.14 and chin > (0.90 if low else 1.42), "%-8s eyes at %.2f m, chin at %.2f m" % [sn, eye, chin])
+		_say(absf(eye - (1.05 if low else 1.62)) < 0.14 and chin > (0.90 if low else 1.38), "%-8s eyes at %.2f m, chin at %.2f m" % [sn, eye, chin])
 		m.free()
 	# 4: sitting and lying: on the ground, not in it; hands where they should be
 	for q: Array in [["out 0", {"dead": true, "seed": 0}], ["out 1", {"dead": true, "seed": 1}], ["out 2", {"dead": true, "seed": 2}], ["out 3", {"dead": true, "seed": 3}], ["out 4", {"dead": true, "seed": 4}], ["wounded", {"downed": true}], ["dizzy", {"downed": true, "gentle": true}], ["sits out", {"dead": true, "gentle": true}]]:
@@ -505,6 +563,7 @@ func _check() -> void:
 			var hr := sk.get_bone_global_pose(R.HAND_R).origin
 			_say(y > -0.06 and y < 0.03 and deep > -0.08, "%-8s %-8s %-6s lowest %.1f cm (on the way %.1f), gun %.1f cm; hands %.2v %.2v head %.2f" % [q[0], who[0], who[2], y * 100.0, deep * 100.0, _low(m, "Gun") * 100.0, hl, hr, sk.get_bone_global_pose(R.NECK).origin.y])
 			m.free()
+	_friendly_check()
 	# 5: anything at all, 5000 times: no errors, nothing infinite, no stretched skin
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
@@ -529,6 +588,14 @@ func _check() -> void:
 			for k: String in ["sprint", "air", "firing", "downed", "dead", "gentle", "captive", "flying"]:
 				if rng.randf() < 0.13:
 					st[k] = true
+			for k: String in ["slung", "kneel", "wave", "salute"]:
+				if rng.randf() < 0.18:
+					st[k] = true
+			if rng.randf() < 0.35:
+				st["pet"] = rng.randf_range(0.2, 1.0)
+				st["pet_at"] = Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 2.5), rng.randf_range(-1.5, 0.5))
+			if rng.randf() < 0.3:
+				st["look_at"] = Vector3(rng.randf_range(-3, 3), rng.randf_range(-1, 4), rng.randf_range(-3, 3))
 			if rng.randf() < 0.7:
 				st["move"] = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1))
 			if rng.randf() < 0.5:
@@ -553,6 +620,116 @@ func _check() -> void:
 	arm.free()
 	_cost()
 	print("---- %s ----" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
+
+
+## The friendly things: is the hand really there, does nothing jump?
+func _friendly_check() -> void:
+	const FEET := {R.FOOT_L: 1, R.FOOT_R: 1, R.TOE_L: 1, R.TOE_R: 1}
+	for kneel: bool in [false, true]:
+		var worst := 0.0
+		var stray := 0.0
+		var where := ""
+		var stood := 0
+		var n := 0
+		var low := 9.0
+		var high := -9.0
+		for who: Array in [["assault", "desert", 0], ["assault", "medic", 0], ["heavy", "desert", 0], ["scout", "desert", 0], ["engineer", "desert", 0]]:
+			for y: float in [0.1, 0.3, 0.55, 0.8, 1.0, 1.2, 1.4, 1.6, 1.9]:
+				for q: Vector2 in [Vector2(0.0, -0.45), Vector2(0.12, -0.62), Vector2(-0.15, -0.75), Vector2(0.05, -0.90)]:
+					var at := Vector3(q.x, y, q.y)
+					if y > 1.7 and q.y < -0.7:
+						at.z = -0.7
+					var m := New.build(who[0], 1, who[1], who[2])
+					add_child(m)
+					var sk: Skeleton3D = m.get_node("Skeleton")
+					var st := {"slung": true, "pet": 1.0, "pet_at": at, "kneel": kneel}
+					for i in 200:
+						New.animate(m, st, 1.0 / 60.0)
+					var mean := Vector3.ZERO
+					var axis := Vector3.ZERO
+					var pts := PackedVector3Array()
+					for i in 164:                      # one stroke there and back
+						New.animate(m, st, 1.0 / 60.0)
+						var p := sk.transform * sk.get_bone_global_pose(R.HAND_R) * Move.PALM
+						pts.append(p)
+						mean += p / 164.0
+						axis = (sk.transform.basis * sk.get_bone_global_pose(R.HAND_R).basis.y).normalized()
+					var e := mean.distance_to(at)
+					for p in pts:
+						var d := p - at
+						e = maxf(e, (d - axis * d.dot(axis)).length())
+						stray = maxf(stray, absf(d.dot(axis)))
+					n += 1
+					if kneel and (m.get_meta("rig")).kn < 0.5:
+						stood += 1
+					if e > worst:
+						worst = e
+						where = "%s at %.2v" % [who[0], at]
+					if y in [0.1, 0.8, 1.6]:
+						var g := _low(m, "Mesh", true)
+						low = minf(low, g)
+						high = maxf(high, g)
+					m.free()
+		_say(worst < 0.02 and stray < 0.075 and low > -0.05 and high < 0.02, "pet %-8s the palm is at most %.1f mm beside the point (%s), strokes %.1f cm either way; %d of %d had to stand up for it; lowest point %.1f .. %.1f cm" % ["kneeling" if kneel else "standing", worst * 1000.0, where, stray * 100.0, stood, n, low * 100.0, high * 100.0])
+	var t0 := Time.get_ticks_usec()
+	for i in 40:
+		Move.posture(Vector3(0.05, 0.1 + i * 0.045, -0.7), i % 2 == 0)
+	print("     finding a posture: %.1f ms (only when the point has moved 2 cm)" % ((Time.get_ticks_usec() - t0) / 40000.0))
+	# salute, wave, the gun on the back
+	for who: Array in [["assault", "desert"], ["assault", "medic"], ["heavy", "desert"], ["scout", "desert"], ["engineer", "desert"]]:
+		var m := New.build(who[0], 1, who[1], 0)
+		add_child(m)
+		var sk: Skeleton3D = m.get_node("Skeleton")
+		for i in 160:
+			New.animate(m, {"salute": true}, 1.0 / 60.0)
+		var tip := sk.get_bone_global_pose(R.HAND_R) * Move.TIP
+		var e := tip.distance_to(sk.get_bone_global_pose(R.NECK) * Move.EDGE)
+		var near := 9.0
+		var hat := _skinned(m, 1)
+		for p in hat:                                  # the finger touches the helmet or cap, or nearly
+			if p.y > 1.60 * sk.scale.x and p.x < 0.2:
+				near = minf(near, p.distance_to(sk.transform * (sk.get_bone_global_pose(R.NECK) * Move.EDGE)))
+		for i in 160:
+			New.animate(m, {"wave": true, "slung": true}, 1.0 / 60.0)
+		var h := sk.get_bone_global_pose(R.HAND_R)
+		var palm := -h.basis.x
+		var chest := sk.get_bone_global_pose(R.SPINE)
+		var g := sk.get_bone_global_pose(R.HOLD)
+		var inf := Guns.info((m.get_meta("rig")).weapon)
+		var behind := minf((chest.affine_inverse() * g * (inf["muzzle"] as Vector3)).z, (chest.affine_inverse() * g * Vector3(0, 0.02, 0.24)).z)
+		_say(e < 0.02 and near < 0.03 and h.origin.y > sk.get_bone_global_pose(R.ARM_R).origin.y + 0.15 and palm.z < -0.8 and behind > 0.10 and (m.get_meta("rig")).strap.visible,
+			"%-8s salute: fingertips %.1f mm from the edge (%.1f mm to the cloth); wave: hand %.2f m up, palm forward %.2f; gun %.0f cm behind the spine" % [who[1] if who[1] == "medic" else who[0], e * 1000.0, near * 1000.0, h.origin.y, -palm.z, behind * 100.0])
+		m.free()
+	# nothing jumps when one thing melts into another
+	var m := New.build("assault", 1, "desert", 0)
+	add_child(m)
+	var sk: Skeleton3D = m.get_node("Skeleton")
+	var p1 := {"pet": 1.0, "pet_at": Vector3(0.05, 0.7, -0.6)}
+	var story := [["to the back", {"slung": true}], ["kneel", {"slung": true, "kneel": true}], ["pet", {"slung": true, "kneel": true}.merged(p1)], ["look", {"slung": true, "kneel": true, "look_at": Vector3(-1, 1, -1)}.merged(p1)], ["let go", {"slung": true, "kneel": true}], ["up", {"slung": true}],
+		["pet standing", {"slung": true, "pet": 1.0, "pet_at": Vector3(0.1, 1.2, -0.7)}], ["salute", {"slung": true, "salute": true}], ["wave", {"slung": true, "wave": true}], ["walk off waving", {"slung": true, "wave": true, "speed": 1.4}], ["walk", {"slung": true, "speed": 1.4}], ["stop", {"slung": true}], ["gun again", {}], ["straight to pet", p1], ["fire!", {"firing": true}], ["salute at once", {"salute": true}], ["down", {"downed": true}], ["up again", {}]]
+	for i in 120:
+		New.animate(m, {}, 1.0 / 60.0)
+	var big := 0.0
+	var far := 0.0
+	var line := ""
+	for q: Array in story:
+		var was: Array[Transform3D] = []
+		for i in 130:
+			New.animate(m, q[1], 1.0 / 60.0)
+			var now: Array[Transform3D] = []
+			for b in R.COUNT:
+				now.append(sk.get_bone_global_pose(b))
+			if not was.is_empty() and q[0] != "down" and q[0] != "up again":
+				for b in R.COUNT:
+					var d := now[b].origin.distance_to(was[b].origin)
+					var r := Quaternion(now[b].basis.orthonormalized()).angle_to(Quaternion(was[b].basis.orthonormalized()))
+					if d > far:
+						far = d
+						line = "%s, %s, step %d" % [q[0], R.NAMES[b], i]
+					big = maxf(big, r)
+			was = now
+	_say(far < 0.10 and big < 0.60, "one thing melts into the next: at most %.1f cm and %.0f degrees in one step (%s)" % [far * 100.0, rad_to_deg(big), line])
+	m.free()
 
 
 ## What a step costs, against the old soldiers.

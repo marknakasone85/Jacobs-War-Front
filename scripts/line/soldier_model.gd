@@ -135,7 +135,10 @@ static func build(cls: String, team: int, look: String, seed_ := 0) -> Node3D:
 	var size: float = w["size"]
 	sk.scale = Vector3.ONE * size
 	var a := Move.bind(root, sk, gun, slung, w["kit"], team, seed_, made["pack"], size)
+	a.mesh = mesh
 	root.set_meta("take", _take)
+	root.set_meta("strap", _strap)
+	root.set_meta("back", Gear.back_at)
 	root.set_meta("tie", _tie)
 	root.set_meta("tris", made["tris"])
 	_take(a, CARRY[w["kit"]][0])
@@ -173,6 +176,23 @@ static func _take(a: Move.Rig, id: String) -> void:
 static func animate(model: Node3D, st: Dictionary, delta: float) -> void:
 	if model != null:
 		Move.animate(model.get_meta("rig"), st, delta)
+
+
+## The strap the gun hangs on while his hands are free, made the first time it's needed.
+static func _strap(a: Move.Rig) -> void:
+	var side := 1.0 if a.slung.visible else -1.0
+	var key := "strap|%s|%d" % [a.mesh.mesh.resource_name, side]
+	if not _guns.has(key):
+		_guns[key] = Gear.sling_strap(a.mesh.mesh.surface_get_arrays(0), side)
+	if a.strap == null:
+		a.strap = MeshInstance3D.new()
+		a.strap.name = "Strap"
+		a.strap.skin = _skin
+		a.strap.material_override = a.mesh.material_override
+		a.strap.layers = a.mesh.layers
+		a.sk.add_child(a.strap)
+		a.strap.skeleton = NodePath("..")
+	a.strap.mesh = _guns[key]
 
 
 ## The white strap round the wrists of somebody you've caught.
