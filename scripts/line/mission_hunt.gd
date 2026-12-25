@@ -42,10 +42,147 @@ var _start_t := 0.0
 var _say_t := 0.0
 
 
+# ---------------------------------------------------------------- with friends (wire.gd)
+## The host runs the hunt. The others have the same place and the same monster (beast.gd), and are told the rest. What a hunt_<id>.gd
+## has to keep to:
+##   _place()             runs on every computer: nothing by chance in it that you could bump into or shoot at
+##   _each(dt)            the host's own every step (not _physics_process); _each_seen(dt) is what every computer does by itself
+##   all_do("_bell", [2, "ring"])      something changes that everybody sees: its name in more_shows()
+##   more_shared()        names of variables that the screen needs
+##   never game.me for the hunt: `me` in _hunting(), near_you(p), by(), game.held(id), our_packs()
+var film_on := false
+var film_n := 0                    # which picture of the film
+var film_text := ""
+var film_name := false
+var film_secs := 1.0
+var film_fov := 55.0
+var me_seen := false               # your own soldier stands in the picture
+var _was_on := false
+var _was_n := -1
+var _lens: Node3D                  # where the host's camera is during a film
+var _red_n := 0
+var _met := {}                     # wave -> what it does, for friends who say that it got them
+var reds: Array:                   # what's red on the ground, for the others
+	get: return _reds_out()
+	set(v): _reds_in(v)
+
+
+func _only_seen() -> bool:
+	return game.wire != null and not game.wire.host
+
+
+func shared() -> Array:
+	return ["reds", "_tag", "tricks", "film_on", "film_n", "film_text", "film_name", "film_secs", "film_fov", "me_seen", "_start_t"] + more_shared()
+
+
+func more_shared() -> Array:
+	return []
+
+
+func shows() -> Array:
+	return ["now"] + more_shows()
+
+
+func more_shows() -> Array:
+	return []
+
+
+func near_you(p: Vector3) -> Node:
+	return nearest_of_us(p) if game.wire else game.me
+
+
+func _each(_dt: float) -> void:
+	pass
+
+
+func _each_seen(_dt: float) -> void:
+	pass
+
+
+func _reds_out() -> Array:
+	var out := []
+	for d in dangers:
+		if not d.has("id"):
+			_red_n += 1
+			d["id"] = _red_n
+		var o := {"id": d["id"], "kind": str(d["kind"]), "what": str(d.get("what", "")), "pos": (d["pos"] as Vector3).snappedf(0.1)}
+		for k in ["hole", "half", "wide", "to", "speed", "stay", "all"]:
+			if d.has(k):
+				o[k] = snappedf(float(d[k]), 0.01)
+		if d.has("dir"):
+			o["dir"] = (d["dir"] as Vector3).snappedf(0.01)
+		var t: float = game.clock - (float(d["r"]) - 2.0) / float(d["speed"]) if str(d["kind"]) == "wave" else game.clock + float(d["t"])
+		if absf(float(d.get("when", -99.0)) - t) > 0.07:
+			d["when"] = snappedf(t, 0.01)
+		o["when"] = d["when"]
+		if str(d["kind"]) != "wave":
+			o["r"] = snappedf(float(d["r"]), 0.05)
+		out.append(o)
+	return out
+
+
+func _reds_in(v: Array) -> void:
+	var was := {}
+	for d in dangers:
+		was[d.get("id", 0)] = d
+	dangers = []
+	for o in v.slice(0, 40):
+		if not o is Dictionary or not o.get("pos") is Vector3 or not o.get("when") is float or not o.get("id") is int or not o.get("kind") in ["circle", "ring", "fan", "lane", "wave"]:
+			continue
+		var d: Dictionary = was.get(o["id"], {"hit": {}, "r": 2.0, "t": 0.0, "stay": 0.0, "all": 1.0, "half": 0.4, "wide": 3.0, "hole": 0.0, "dir": Vector3.FORWARD, "speed": 10.0, "to": 20.0})
+		d.merge(o, true)
+		dangers.append(d)
+	_tick_reds()
+
+
+func _tick_reds() -> void:
+	for d in dangers.duplicate():
+		if str(d["kind"]) == "wave":
+			d["r"] = 2.0 + maxf(0.0, game.clock - float(d["when"])) * float(d["speed"])
+			if float(d["r"]) > float(d["to"]):
+				dangers.erase(d)
+		else:
+			d["t"] = float(d["when"]) - game.clock
+
+
+## A friend's computer, every step.
+func _follow(dt: float) -> void:
+	super(dt)
+	_tick_reds()
+	_line_t = maxf(0.0, _line_t - dt)
+	for d in dangers.duplicate():
+		if str(d["kind"]) == "wave":
+			_ripple(d, dt)
+	if film_n != _was_n:
+		_was_n = film_n
+		_film_t = 0.0
+	if film_on != _was_on:
+		_was_on = film_on
+		game.off_mount()
+		game.sight_on = false
+		if not film_on:
+			game.cam.fov = Settings.fov
+	if game.me and game.me.model and game.me.model.visible != (film_on and me_seen):
+		game.me.model.visible = film_on and me_seen
+	_each_seen(dt)
+
+
+## A friend says that a wave has got him: his own computer knows best when he jumped.
+func wave_met(u: Node, id: int) -> void:
+	var m: Dictionary = _met.get(id, {})
+	if m.is_empty() or (m["hit"] as Dictionary).has(u.uid) or game.clock - float(m["t"]) > 4.0 or not is_instance_valid(m["who"]) or not u.active():
+		return
+	m["hit"][u.uid] = true
+	m["who"].hurt(u, float(m["dmg"]), m["pos"], float(m["push"]), "wave")
+
+
 func _set_up() -> void:
 	row = Beasts.row(Beasts.picked())
 	title = ""
+	_lens = Node3D.new()
+	game.add_child(_lens)
 	_place()
+	mover("film", _lens)
 	if Settings.has_arg("auto-skill"):          # the test player shoots like a beginner: --auto-skill=5 is five times as far off
 		(func() -> void: game._auto_brain._skill = float(Settings.arg("auto-skill"))).call_deferred()
 
@@ -65,6 +202,8 @@ func _own_beast() -> Beast:
 	b.phase_over.connect(_phase_over)
 	b.beaten.connect(_beaten)
 	b.kit = {"name": str(row["name"])}
+	if game.wire:
+		game.wire.cast("beast", b)
 	return b
 
 
@@ -103,7 +242,7 @@ func inside(d: Dictionary, p: Vector3, more := 0.0) -> bool:
 
 
 func inside_all(d: Dictionary) -> Array:
-	return ([game.me] + game.squad()).filter(func(u): return u.alive and not u.downed and u.riding == null and inside(d, u.global_position, 0.2))
+	return ([game.me] + game.squad()).filter(func(u): return u.alive and not u.downed and u.riding == null and inside(d, u.global_position, 0.2 if u.peer <= 1 else -0.3))          # (a friend's place comes a moment late: he may already be out)
 
 
 ## The danger somebody at `p` is in now, {} = none.
@@ -162,12 +301,17 @@ func burn(p: Vector3, secs: float) -> void:
 	fires.append({"pos": p, "t": secs})
 	if game.fx:
 		game.fx.wreck_fire(p, 0.75, secs)
+	if game.wire:
+		game.wire.tell("fire", [p, 0.75, float(secs)])
 
 
 ## Rings that run outwards through the ground: whoever has both feet on it when one goes by gets it. Your team jumps too, mostly.
 func _ripple(d: Dictionary, dt: float) -> void:
 	var c: Vector3 = d["pos"]
-	d["r"] = float(d["r"]) + float(d["speed"]) * dt
+	if not _only_seen():
+		d["r"] = float(d["r"]) + float(d["speed"]) * dt
+		if game.wire and d.has("id") and not _met.has(d["id"]):
+			_met[d["id"]] = {"t": game.clock + float(d["stay"]), "dmg": d["dmg"], "push": d["push"], "pos": c, "who": d["who"], "hit": d["hit"]}
 	var r := float(d["r"])
 	if game.fx and randf() < dt * 40.0 and game.near_camera(c, 80.0):
 		var a := randf() * TAU
@@ -175,7 +319,7 @@ func _ripple(d: Dictionary, dt: float) -> void:
 		q.y = level.ground_at(q.x, q.z) + 0.2
 		game.fx._puff(q, Vector3(cos(a) * 2.0, 1.6, sin(a) * 2.0), Color(0.75, 0.72, 0.68, 0.5), 0.5, 1.8, 0.9, 0.3, 2.0, 0.0, 2.0)
 	for u in [game.me] + game.squad():
-		if not u.active() or u.riding or (d["hit"] as Dictionary).has(u.uid) or absf(u.global_position.y - c.y) > FAR:
+		if not u.active() or u.riding or (d["hit"] as Dictionary).has(u.uid) or absf(u.global_position.y - c.y) > FAR or game.wire and game.wire.not_mine(u):          # (a friend's own computer sees whether he jumps)
 			continue
 		var o: float = Vector2(u.global_position.x - c.x, u.global_position.z - c.z).length() - r
 		if o > 0.0 and o < float(d["speed"]) * 0.28 and (u != game.me or game.auto) and not (d["hit"] as Dictionary).has(-u.uid):
@@ -187,11 +331,13 @@ func _ripple(d: Dictionary, dt: float) -> void:
 		if absf(o) < 0.7:
 			d["hit"][u.uid] = true
 			if u.is_on_floor() or u.global_position.y - level.ground_at(u.global_position.x, u.global_position.z) < 0.12:
-				if is_instance_valid(d["who"]):
+				if _only_seen():
+					game.wire.ask("wave", [int(d["id"])])
+				elif is_instance_valid(d["who"]):
 					d["who"].hurt(u, float(d["dmg"]), c, float(d["push"]), "wave")
 			elif u == game.me:
 				game.hud.note("Jumped it!")
-	if r >= float(d["to"]):
+	if r >= float(d["to"]) and not _only_seen():
 		dangers.erase(d)
 
 
@@ -222,6 +368,8 @@ func play_film(shots: Array, then: Callable) -> void:
 	_film_t = 0.0
 	_film_all = 0.0
 	_film_then = then
+	film_on = true
+	me_seen = false
 	game.playing = false
 	game.off_mount()
 	game.sight_on = false
@@ -233,7 +381,7 @@ func play_film(shots: Array, then: Callable) -> void:
 
 
 func filming() -> bool:
-	return not _film.is_empty()
+	return film_on if _only_seen() else not _film.is_empty()
 
 
 func film() -> bool:
@@ -258,9 +406,12 @@ func _stand_round(p: Vector3, side: Vector3, look: Vector3) -> void:
 		u.ctl["yaw"] = atan2(-d.x, -d.z)
 		u.ctl["pitch"] = clampf(atan2(d.y - 1.6, Vector2(d.x, d.z).length()), -0.3, 0.45)
 		u.rotation.y = u.ctl["yaw"]
+		if u.is_player and u != game.me:
+			u.set_meta("turn", u.ctl["yaw"])
 		i += 1
 	if game.me.model:
 		game.me.model.visible = true
+	me_seen = true
 
 
 func _next_shot() -> void:
@@ -270,15 +421,28 @@ func _next_shot() -> void:
 		_cut()
 		return
 	var s: Dictionary = _film[_film_i]
+	film_n += 1
+	film_text = str(s.get("text", ""))
+	film_name = s.has("name")
+	film_secs = float(s["secs"])
 	if s.has("run"):
+		_loud(true)
 		(s["run"] as Callable).call()
+		_loud(false)
 
 
 func _cut() -> void:
+	_loud(true)
+	_cut_it()
+	_loud(false)
+
+
+func _cut_it() -> void:
 	for i in range(_film_i + 1, _film.size()):          # skipped: whatever they'd have done still happens
 		if _film[i].has("run"):
 			(_film[i]["run"] as Callable).call()
 	_film = []
+	film_on = false
 	game.playing = true
 	game.cam.fov = Settings.fov
 	var then := _film_then
@@ -288,6 +452,10 @@ func _cut() -> void:
 
 
 func skip_film() -> void:
+	if _only_seen():
+		if filming():
+			game.wire.skip()
+		return
 	if filming() and _film_all > 0.7:
 		_cut()
 
@@ -297,6 +465,10 @@ func camera(dt: float) -> bool:
 		return super.camera(dt)
 	_film_t += dt
 	_film_all += dt
+	if _only_seen():
+		game.cam.global_transform = _lens.global_transform
+		game.cam.fov = clampf(film_fov, 10.0, 110.0)
+		return true
 	var s: Dictionary = _film[_film_i]
 	var k := clampf(_film_t / float(s["secs"]), 0.0, 1.0)
 	var e := k * k * (3.0 - 2.0 * k)
@@ -311,6 +483,8 @@ func camera(dt: float) -> bool:
 	if at_p.distance_to(p) > 0.1:
 		cam.look_at(at_p)
 	cam.fov = float(s.get("fov", 55.0))
+	_lens.global_transform = cam.global_transform
+	film_fov = snappedf(cam.fov, 0.5)
 	if s.has("each"):
 		(s["each"] as Callable).call(dt, k)
 	if k >= 1.0:
@@ -326,6 +500,18 @@ func _unhandled_input(e: InputEvent) -> void:
 
 # ---------------------------------------------------------------- every step
 func _physics_process(dt: float) -> void:
+	if _only_seen():
+		super._physics_process(dt)
+		return
+	_host_step(dt)
+	if step > 0 and not done:
+		_loud(true)
+		_each(dt)
+		_loud(false)
+		_each_seen(dt)
+
+
+func _host_step(dt: float) -> void:
 	if Settings.has_arg("hunt-stop") and step >= int(Settings.arg("hunt-stop")):          # tests: one phase only
 		print("HUNT stopped at step %d t=%.0f %s %s attacks %s felled %s" % [step, game.clock - _start_t, str(game.stats), str(beast.damage), str(beast.seen_acts), str(beast.felled)])
 		done = true
@@ -333,7 +519,9 @@ func _physics_process(dt: float) -> void:
 		Settings.quit_game()
 		return
 	if not done and step > 0:
+		_loud(true)
 		_dangers(dt)
+		_loud(false)
 		_line_t = maxf(0.0, _line_t - dt)
 	if Settings.has_arg("probe") and is_instance_valid(beast):
 		_say_t -= dt
@@ -371,9 +559,9 @@ func _more_big(dt: float) -> void:
 				game.calls.say(s.call_sign, ["Found another rocket!", "One more rocket! Tell me when he's open!"][randi() % 2], 2, "rocket", 25.0)
 	_crate_t -= dt
 	var g: Dictionary = game.me.guns[0]
-	if _crate_t <= 0.0 and int(g["ammo"]) + int(g["spare"]) < int(g["g"]["mag"]) * 3:
+	if _crate_t <= 0.0 and (int(g["ammo"]) + int(g["spare"]) < int(g["g"]["mag"]) * 3 or game.people().size() > 1):          # (what a friend has left, only his own computer knows)
 		_crate_t = 50.0
-		supply(_by(game.me.global_position, Vector3(randf_range(-7, 7), 0, randf_range(-7, 7))))
+		supply(_by(game.people().pick_random().global_position, Vector3(randf_range(-7, 7), 0, randf_range(-7, 7))))
 
 
 ## Your team shouts something that's only true right now: it comes before small talk, and never too late.
@@ -384,14 +572,29 @@ func shout(role: String, text: String, at_p := Vector3.INF, still := Callable(),
 
 ## One sentence under its name for a while.
 func now(text: String, secs: float, hot := false) -> void:
+	if game.wire and (text != line or _line_t < secs - 0.7):
+		tell_all("now", [text, float(secs), hot])
 	line = text
 	_line_t = secs
 	line_hot = hot
 
 
+## The same, only on one person's screen.
+func now_for(u: Node, text: String, secs: float, hot := false) -> void:
+	if u == game.me:
+		line = text
+		_line_t = secs
+		line_hot = hot
+	elif game.wire and u.is_player:
+		game.wire.tell_to(u.peer, "did", ["mission", "now", [text, float(secs), hot]])
+
+
 # ---------------------------------------------------------------- starting again
 func give_up(all := false) -> void:
-	if not game.me.downed:
+	if game.wire and not all:            # with friends: only you start again, unless everybody is down
+		super.give_up(false)
+		return
+	if not game.me.downed and not all:
 		return
 	dangers.clear()
 	fires.clear()
@@ -414,6 +617,11 @@ func goodbye() -> String:
 func _finish() -> void:
 	if done:
 		return
+	if game.wire:
+		game.wire.tell_news()
+		game.wire.finish()
+		if _only_seen() and game.me and game.me.model:
+			game.me.model.visible = false
 	done = true
 	won = true
 	game.playing = false
@@ -484,14 +692,13 @@ func paint_film(hud: Node, sz: Vector2) -> void:
 	var bar := sz.y * 0.085
 	draw.draw_rect(Rect2(0, 0, sz.x, bar), Color(0, 0, 0, 0.95))
 	draw.draw_rect(Rect2(0, sz.y - bar, sz.x, bar), Color(0, 0, 0, 0.95))
-	var s: Dictionary = _film[_film_i]
-	if s.has("name"):
-		var a := smoothstep(0.1, 0.6, _film_t) * (1.0 - smoothstep(float(s["secs"]) - 0.4, float(s["secs"]), _film_t))
+	if film_name:
+		var a := smoothstep(0.1, 0.6, _film_t) * (1.0 - smoothstep(film_secs - 0.4, film_secs, _film_t))
 		hud._txt(Vector2(sz.x * 0.5, sz.y * 0.68), str(row["name"]).to_upper(), 66, Color(GOLD, a), HORIZONTAL_ALIGNMENT_CENTER)
 		hud._txt(Vector2(sz.x * 0.5, sz.y * 0.68 + 40), str(row["title"]), 26, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
-	elif s.has("text"):
+	elif film_text != "":
 		var a2 := smoothstep(0.1, 0.5, _film_t)
-		hud._txt(Vector2(sz.x * 0.5, sz.y - bar * 0.36), str(s["text"]), 24, Color(INK, a2), HORIZONTAL_ALIGNMENT_CENTER)          # (the radio is over it)
+		hud._txt(Vector2(sz.x * 0.5, sz.y - bar * 0.36), film_text, 24, Color(INK, a2), HORIZONTAL_ALIGNMENT_CENTER)          # (the radio is over it)
 	hud._txt(Vector2(sz.x - 24, sz.y - bar * 0.4), "Space: skip", 16, Color(INK, 0.7), HORIZONTAL_ALIGNMENT_RIGHT)
 
 

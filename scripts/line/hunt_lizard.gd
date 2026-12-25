@@ -26,6 +26,10 @@ var _far_t := 0.0
 var _told := {}
 
 
+func more_shows() -> Array:
+	return ["_tank", "_chute", "_stick_beeper", "_let_birds_go"]
+
+
 func _place() -> void:
 	_check = at(94, 146.2)
 	for d in [[78, 63.5], [171, 80], [172, 138], [57, 131], [157, 169]]:
@@ -76,7 +80,7 @@ func _tanks_for(n: int) -> void:
 	for t in beast.tanks.duplicate():          # the ones he can't reach any more are only drums now
 		beast.tanks.erase(t)
 	for q in TANKS[n]:
-		_tank(at(q[0], q[1]))
+		all_do("_tank", [at(q[0], q[1])])
 
 
 func _tanks_left() -> int:
@@ -84,7 +88,7 @@ func _tanks_left() -> int:
 
 
 ## Never without: Home Plate sends more by parachute.
-func _more_tanks(dt: float) -> void:
+func _tanks_fall(dt: float) -> void:
 	for c in _chutes.duplicate():
 		var n: Node3D = c["node"]
 		var to: Vector3 = c["to"]
@@ -93,8 +97,12 @@ func _more_tanks(dt: float) -> void:
 		if n.global_position.y <= to.y:
 			_chutes.erase(c)
 			n.queue_free()
-			_tank(to)
+			if not _only_seen():
+				all_do("_tank", [to])
 			game.bank.play("break/metal", to, 0.0, 0.8)
+
+
+func _more_tanks(dt: float) -> void:
 	var none: bool = beast.starving > 6.0 and _chutes.is_empty()
 	if step < 2 or step > 4 or _tanks_left() + _chutes.size() >= 2 and not none:
 		_tank_t = 5.0
@@ -105,7 +113,7 @@ func _more_tanks(dt: float) -> void:
 	_tank_t = 7.0
 	if none:                           # nothing he can get at: right in front of him, then
 		beast.starving = 0.0
-		_chute(_by_the_quay() if beast.sea else beast.ways.near(beast.global_position + beast.look() * 11.0))
+		all_do("_chute", [_by_the_quay() if beast.sea else beast.ways.near(beast.global_position + beast.look() * 11.0)], false)
 		return
 	var list: Array = TANKS[step - 1].duplicate()
 	list.shuffle()
@@ -113,7 +121,7 @@ func _more_tanks(dt: float) -> void:
 		var p := at(q[0], q[1])
 		if game.shots.drums.any(func(o): return (o["pos"] as Vector3).distance_to(p) < 3.0) or p.distance_to(beast.global_position) < 9.0:
 			continue
-		_chute(p)
+		all_do("_chute", [p], false)
 		return
 
 
@@ -142,7 +150,7 @@ func _chute(p: Vector3) -> void:
 	game.add_child(n)
 	n.global_position = p + Vector3(0, 42, 0)
 	_chutes.append({"node": n, "to": p})
-	if not _told.has("bait"):
+	if not _told.has("bait") and not _only_seen():
 		_told["bait"] = true
 		say("hq", "He's run out of tanks. I'm sending you some more. Yes, it's bait.", "bait", p)
 
@@ -260,20 +268,21 @@ func _later_on(secs: float, what: Callable) -> void:
 	_then = what
 
 
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
-	if step == 0 or done:
-		return
+func _each(dt: float) -> void:
 	if _then_t >= 0.0:
 		_then_t -= dt
 		if _then_t < 0.0:
 			var c := _then
 			_then = Callable()
 			c.call()
-	_snore(dt)
-	_fly_birds(dt)
 	_more_tanks(dt)
 	_run_away(dt)
+
+
+func _each_seen(dt: float) -> void:
+	_snore(dt)
+	_fly_birds(dt)
+	_tanks_fall(dt)
 	_beep(dt)
 
 
@@ -286,7 +295,7 @@ func _snore(dt: float) -> void:
 		return
 	_snore_t = 4.2
 	var p := beast.eye()
-	Sfx.play3d("monster_whoosh", p, 2.0, 0.42)
+	Sfx.play3d("monster_whoosh", p, 2.0, 0.42)          # (every computer hears its own)
 	var d: float = game.me.global_position.distance_to(p)
 	game._shake = maxf(game._shake, clampf(0.34 - d * 0.004, 0.0, 0.3))
 	if game.fx:
@@ -336,11 +345,11 @@ func _way_in(_dt: float, me: Vector3, q: Vector2) -> void:
 	if _nose != Vector3.ZERO:
 		if me.distance_to(_nose) < 8.0:
 			say("medic", "Nobody sneeze.", "n6", Vector3.INF, 0.0)
-		if not _eye_open and str(game.use_now.get("id", "")) == "beeper" and game.use_t > 0.7:
+		if not _eye_open and game.held("beeper") > 0.7:
 			_eye_open = true
 			beast.ask("lid", 0.12, 0.35)
 			game.hud.map.shrink()
-		elif _eye_open and beast.mood == "sleep" and game.use_t < 0.1 and str(game.use_now.get("id", "")) != "beeper":
+		elif _eye_open and beast.mood == "sleep" and game.held("beeper") < 0.1:
 			_wake()                                   # you ran for it: too late
 
 
@@ -364,7 +373,7 @@ func _used(u: Dictionary) -> void:
 	if str(u["id"]) == "beeper":
 		game.uses.erase(u)
 		tasks[1][1] = true
-		_stick_beeper()
+		all_do("_stick_beeper")
 		beast.ask("lid", 0.1, 0.2)
 		game.bank.play_flat("hit/metal", -4.0, 1.6)
 		game.playing = false
@@ -416,7 +425,7 @@ func _wake() -> void:
 	var h := beast.eye()
 	var b := beast.global_position
 	var ball: Vector3 = beast.eyeball(1.0)
-	if ball.distance_to(game.me.global_position) > beast.eyeball(-1.0).distance_to(game.me.global_position):
+	if ball.distance_to(lead.global_position) > beast.eyeball(-1.0).distance_to(lead.global_position):
 		ball = beast.eyeball(-1.0)
 	var away: Vector3 = (ball - (beast.eyeball(1.0) + beast.eyeball(-1.0)) * 0.5).normalized()
 	away = (away + (h - ball).normalized() * 0.55).normalized()
@@ -428,14 +437,14 @@ func _wake() -> void:
 			put_us(_checks(1), PI)
 			beast.ask("lie", 0.0, 2.6)
 			beast.ask("curl", 0.0, 2.0)
-			_let_birds_go(b, 9)
-			Sfx.play3d("monster_emerge", b, 2.0, 0.9)},
+			all_do("_let_birds_go", [b, 9], false)
+			game.big_sound("monster_emerge", b, 2.0, 0.9)},
 		{"secs": 3.7, "from": b + Vector3(7.0, 1.4, -17.5), "to": b + Vector3(5.5, 1.2, -16.0), "at": func() -> Vector3: return beast.eye() - Vector3(0, 2.6, 0), "fov": 62.0, "name": true, "run": func() -> void:
 			beast.ask("lie", 0.0, 0.3)
 			beast.roar()}],
 		func() -> void:
 			_wake_quietly()
-			beast.target = game.me
+			beast.target = lead
 			_begin(2))
 
 

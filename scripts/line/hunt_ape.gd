@@ -29,6 +29,32 @@ var _after := []                   # [seconds, what]
 var _hat: Node3D
 
 
+func more_shows() -> Array:
+	return ["_bell", "_send_wheel", "_tram_goes", "_drop_tram", "_no_tram", "_ding", "_put_hat", "_bells_away"]
+
+
+func more_shared() -> Array:
+	return ["_tram_is"]
+
+
+## Something happens to a bell, for everybody: "ring" (so many seconds), "smash", "mend".
+func _bell(i: int, what: String, secs := 0.0) -> void:
+	if i < 0 or i >= bells.size():
+		return
+	match what:
+		"ring":
+			bells[i].ring(secs)
+		"smash":
+			bells[i].smash()
+		"mend":
+			bells[i].mend()
+
+
+## (beast_ape.gd, when he comes down on one)
+func smash_bell(b: Node) -> void:
+	all_do("_bell", [bells.find(b), "smash"])
+
+
 func _place() -> void:
 	_check = at(78, 128.6)
 	for d in [[60.5, 88.4], [104.5, 97.0], [168.5, 89.0], [146.8, 57.7], [131.6, 31.5]]:
@@ -47,7 +73,7 @@ func _place() -> void:
 			game.add_child(b)
 			b.setup(game, "bell_%d_%d" % [n, i])
 			b.global_position = level.near(at(BELLS[n][i][0], BELLS[n][i][1]))
-			b.rotation.y = randf() * TAU
+			b.rotation.y = fposmod(i * 2.4 + n, TAU)          # (not by chance: you can shoot at it)
 			b.set_meta("zone", n)
 			b.rung.connect(_rung)
 			bells.append(b)
@@ -123,7 +149,7 @@ func _skipped(n: int) -> void:
 		_ready_to_fight()
 		beast.phase = mini(3, n - 1)
 		beast.hp = beast.max_hp * (1.0 - (beast.phase - 1) / 3.0)
-		_tram.visible = false
+		all_do("_no_tram")
 		var l := _roofs(mini(3, n - 1))
 		beast.sit_on(l[1], PI)
 
@@ -196,20 +222,12 @@ func _soon(secs: float, what: Callable) -> void:
 	_after.append([secs, what])
 
 
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
-	if step == 0 or done:
-		return
+func _each(dt: float) -> void:
 	for q in _after.duplicate():
 		q[0] = float(q[0]) - dt
 		if float(q[0]) <= 0.0:
 			_after.erase(q)
 			(q[1] as Callable).call()
-	_roll(dt)
-	if _tram_is == "lap" and _tram.visible:
-		_in_his_lap()
-	elif _tram_is == "falls":
-		_tram_falls(dt)
 	if beast.mood == "sleep" or step == 1 and not filming():
 		_drum_t -= dt
 		if _drum_t <= 0.0:                 # you hear him long before you see him
@@ -220,9 +238,17 @@ func _physics_process(dt: float) -> void:
 		_mend[b] = float(_mend[b]) - dt
 		if float(_mend[b]) <= 0.0:
 			_mend.erase(b)
-			b.mend()
+			all_do("_bell", [bells.find(b), "mend"])
 			_bell_job(b)
 	_hint_t -= dt
+
+
+func _each_seen(dt: float) -> void:
+	_roll(dt)
+	if _tram_is == "lap" and _tram.visible:
+		_in_his_lap()
+	elif _tram_is == "falls":
+		_tram_falls(dt)
 
 
 func _hunting(_dt: float, me: Vector3) -> void:
@@ -234,7 +260,7 @@ func _hunting(_dt: float, me: Vector3) -> void:
 			say("sniper", "That's not a drum. That's a chest.", "d2")
 		if q.y < 101.0 and not _told.has("wheel"):
 			_told["wheel"] = true
-			_send_wheel()
+			all_do("_send_wheel", [], false)
 			say("engineer", "That was a wheel. A tram wheel.", "d3", at(84, 92))
 			say("heavy", "So we've found some of it.", "d4")
 		if q.y < 90.5 and q.x < 76.0 or q.y < 88.0 and me.distance_to(at(66, 84)) < 14.0:
@@ -307,7 +333,7 @@ func _meet_him() -> void:
 		{"secs": 3.4, "from": at(63, 82) + Vector3(0, 1.3, 0), "to": at(64.5, 83.5) + Vector3(0, 1.4, 0), "at": b + Vector3(0, 3.4, 0), "fov": 50.0, "text": "There's the tram.", "run": func() -> void:
 			beast.ask("shake", 1.0, 0.3)
 			for i in 6:
-				_soon(0.7 + i * 0.36, func() -> void: _ding(1.2))},
+				_soon(0.7 + i * 0.36, func() -> void: all_do("_ding", [1.2], false))},
 		{"secs": 3.0, "from": b + front * 11.0 + side * 3.5 + Vector3(0, 3.0, 0), "to": b + front * 9.8 + side * 2.6 + Vector3(0, 4.0, 0), "at": func() -> Vector3: return b + Vector3(0, 5.2, 0), "fov": 58.0, "text": "The bell. He can't stand the bell.", "run": func() -> void:
 			beast.ask("shake", 0.0, 0.1)
 			beast.ask("sit", 0.0, 0.8)
@@ -315,19 +341,18 @@ func _meet_him() -> void:
 			beast.ask("lid", 0.8, 0.3)
 			game.bank.play("ape/hoot", b + Vector3(0, 6, 0), 8.0, 0.6)
 			for i in 5:
-				_soon(i * 0.34, func() -> void: _ding(1.2))
-			_tram_v = front * 6.5 + Vector3(0, 5.0, 0)
-			_tram_is = "falls"},
+				_soon(i * 0.34, func() -> void: all_do("_ding", [1.2], false))
+			all_do("_tram_goes", [front * 6.5 + Vector3(0, 5.0, 0)], false)},
 		{"secs": 4.3, "from": b + front * 9.5 - side * 3.0 + Vector3(0, 0.4, 0), "to": b + front * 8.2 - side * 2.2 + Vector3(0, 0.7, 0), "at": func() -> Vector3: return b + Vector3(0, 5.6, 0), "fov": 66.0, "name": true, "run": func() -> void:
 			put_us(at(CHECKS[0][0], CHECKS[0][1]), 0.0)
 			beast.ask("ears", 0.0, 0.3)
 			beast.ask("lid", 0.05, 0.2)
 			beast.ask("sit", 0.0, 0.1)
-			_drop_tram()
+			all_do("_drop_tram")
 			beast.roar()}],
 		func() -> void:
 			_ready_to_fight()
-			beast.target = game.me
+			beast.target = lead
 			_begin(2))
 
 
@@ -347,13 +372,23 @@ func _ding(pitch: float) -> void:
 	_dinger.play()
 
 
+func _tram_goes(v: Vector3) -> void:
+	_tram_v = v
+	_tram_is = "falls"
+
+
+func _no_tram() -> void:
+	_tram.visible = false
+
+
 func _tram_falls(dt: float) -> void:
 	_tram_v.y -= 11.0 * dt
 	_tram.global_position += _tram_v * dt
 	_tram.rotation += Vector3(0.5, 0.2, 0.8) * dt
 	var p := _tram.global_position
 	if p.y < level.ground_at(p.x, p.z) + 1.4:
-		_drop_tram()
+		if not _only_seen():
+			all_do("_drop_tram")
 
 
 ## It comes down in Tram Street, on its side.
@@ -365,7 +400,7 @@ func _drop_tram() -> void:
 	var p := at(70.0, 95.6)
 	_tram.global_position = p + Vector3(0, 1.15, 0)
 	_tram.rotation = Vector3(0.0, PI * 0.5 + 0.16, 1.48)
-	Sfx.play3d("monster_slam", p, 4.0)
+	game.big_sound("monster_slam", p, 4.0)
 	game.bank.play("break/metal", p, 9.0, 0.6)
 	game.shake(p, 10.0)
 	if game.fx:
@@ -407,14 +442,15 @@ func _rung(b: Node) -> void:
 	if step < 2 or step > 4:
 		return
 	if beast.hear(b):
-		b.ring(beast.stun_t)
+		all_do("_bell", [bells.find(b), "ring", beast.stun_t], false)
 		job_gone(b.id)
 		tricks += 1
-		game.hud.coin(25, "ding!")
+		for u in game.people():
+			game.reward(u.uid, 25, "ding!")
 		now("HE CAN'T STAND IT! SHOOT THE SCAR ON HIS CHEST!", beast.stun_t, true)
 		shout("heavy", ["Ha! Does that hurt? Good! Shoot the scar!", "Ding dong! Give him everything!", "His hands are full! Now! The scar!", "That's music to MY ears! Fire!"][randi() % 4], beast.chest(), func() -> bool: return beast.mood == "stun")
 	elif beast.later == b:
-		b.ring(5.0)
+		all_do("_bell", [bells.find(b), "ring", 5.0], false)
 	elif beast.deaf_t > 0.0 and beast.mood == "fight":
 		now("HE'S TOO ANGRY TO HEAR IT. IN A MOMENT AGAIN", 3.0)
 
@@ -463,9 +499,7 @@ func _beaten() -> void:
 func _goodbye() -> void:
 	game.calls._queue.clear()
 	dangers.clear()
-	for b in bells:
-		b.ringing = 0.0
-		b.visible = b.global_position.distance_to(at(108, 14)) > 13.0          # (not in the picture, and he's had enough of them)
+	all_do("_bells_away")
 	beast._stop_act()
 	beast._hop = {}
 	beast.mood = "film"
@@ -486,11 +520,11 @@ func _goodbye() -> void:
 	play_film([
 		{"secs": 4.4, "from": b + f * 12.5 + side * 5.5 + Vector3(0, 1.8, 0), "to": b + f * 11.5 + side * 4.5 + Vector3(0, 2.0, 0), "at": b + Vector3(0, 3.6, 0), "fov": 56.0, "text": "He's not angry any more. He's tired.", "run": func() -> void:
 			line_up.call()
-			Sfx.play3d("monster_slam", b, 1.0)
+			game.big_sound("monster_slam", b, 1.0)
 			game.shake(b, 6.0)
 			game.bank.play("ape/grunt", b + Vector3(0, 5, 0), 8.0, 0.55)},
 		{"secs": 4.2, "from": b + f * 7.0 - side * 3.2 + Vector3(0, 5.2, 0), "to": b + f * 6.2 - side * 2.6 + Vector3(0, 5.4, 0), "at": func() -> Vector3: return beast._hit_at("Head") + Vector3(0, 0.3, 0), "fov": 50.0, "text": "He borrowed a helmet. He isn't giving it back.", "run": func() -> void:
-			_put_hat()
+			all_do("_put_hat")
 			game.bank.play("ape/grunt", b + Vector3(0, 5, 0), 6.0, 0.8)},
 		{"secs": 5.2, "from": b + f * 10.0 + side * 6.0 + Vector3(0, 2.6, 0), "to": b + f * 14.0 + side * 8.0 + Vector3(0, 5.0, 0), "at": b + Vector3(0, 3.2, 0), "fov": 52.0, "text": "Shhh.", "run": func() -> void:
 			beast.ask("sleepy", 1.0, 2.0)
@@ -509,6 +543,12 @@ func _goodbye() -> void:
 
 
 ## The gunner's helmet: on him it's a very small hat.
+func _bells_away() -> void:
+	for b in bells:
+		b.ringing = 0.0
+		b.visible = b.global_position.distance_to(at(108, 14)) > 13.0          # (not in the picture, and he's had enough of them)
+
+
 func _put_hat() -> void:
 	if _hat:
 		return

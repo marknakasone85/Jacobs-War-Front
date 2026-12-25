@@ -141,7 +141,11 @@ func shows() -> Array:
 
 func all_do(what: String, args := [], keep := true) -> void:
 	tell_all(what, args, keep)
+	if game.wire:                    # everything in it happens on every computer by itself: nothing in it is told once more
+		game.wire.mute += 1
 	callv(what, args)
+	if game.wire:
+		game.wire.mute = maxi(0, game.wire.mute - 1)
 
 
 ## The same, only on the others' computers. keep = false: whoever comes in later doesn't need it (something you watch, not something that stays).
@@ -293,6 +297,11 @@ func _b_key() -> bool:
 ## True while B isn't for now (packs on a bridge you're still standing on): the screen doesn't ask for it then.
 func b_waits() -> bool:
 	return false
+
+
+## A friend's computer: B is the mission's business now (and not for a bomb pack of your own): the host is asked.
+func b_talks() -> bool:
+	return b_waits()
 
 
 ## True while the camera shows something: only the picture, the words and the radio, no buttons and no map.
@@ -1301,9 +1310,9 @@ func on_animal_key(who: Node = null) -> void:
 ## B: the level's own charges first. Your own packs go off from game.gd.
 func blow_gate(who: Node = null) -> bool:
 	if game.wire and not game.wire.host:
-		if charges or b_waits():
+		if charges or b_talks():
 			game.wire.ask("b", [])
-		return charges or b_waits()
+		return charges or b_talks()
 	user = who
 	_loud(true)
 	var did := _b_key()

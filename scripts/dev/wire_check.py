@@ -45,7 +45,10 @@ for n in range(1, 14):
     TESTS["level%d" % n] = ["level %d from the beginning to the end" % n, 2400, HOST + " --people=2 --line-level=%d" % n, [JOIN], [0]]
 for n, k in [(2, 5), (3, 5), (4, 3), (5, 4), (6, 5), (7, 6), (8, 4), (9, 4), (10, 4), (11, 4), (12, 5), (13, 5)]:          # late into every level: what has happened there is there for him, too
     TESTS["late%d" % n] = ["somebody comes in late, level %d" % n, 90, HOST + " --people=1 --line-level=%d --line-step=%d" % (n, k), [JOIN], [24]]
-QUICK = [t for t in TESTS if t != "full" and not t.startswith(("level", "whole"))]
+for n in range(1, 9):
+    TESTS["hunt%d" % n] = ["hunt %d from the beginning to the end" % n, 1500, HOST + " --people=2 --line-level=1 --line-mode=hunt --hunt=%d" % n, [JOIN], [0]]
+    TESTS["latehunt%d" % n] = ["somebody comes in late, hunt %d" % n, 80, HOST + " --people=1 --line-level=1 --line-mode=hunt --hunt=%d --line-step=3" % n, [JOIN], [20]]
+QUICK = [t for t in TESTS if t != "full" and not t.startswith(("level", "whole", "hunt"))]
 bad = 0
 
 
@@ -144,6 +147,24 @@ def things(h, f):
         ok("animals and everything that drives are in the same places", all(v < 4.5 for v in far.values()) and lost < m * 0.05 + 3, "%s; %d of %d missing" % (", ".join("%s %.1f m" % x for x in list(far.items())[:9]), lost, m))
 
 
+def monster(h, f):
+    """The monster, what's red on the ground and the films: the same on both screens."""
+    get = lambda x: {int(m[0]): m[1:] for m in re.findall(r"^WIREB \w+ t=(\d+) mood=(\w*) act=(\w*) phase=(\d) hp=(\d+) open=(\d) reds=(\d+) film=(\d) at=\((-?\d+), (-?\d+), (-?\d+)\)(.*)$", x.text, re.M)}
+    a, b = get(h), get(f)
+    both = [k for k in a if k in b]
+    n = max(1, len(both))
+    ok("both see the monster", len(both) > 5, "%d moments" % len(both))
+    for i, words, share in [(0, "it's in the same mood", 0.9), (1, "it does the same", 0.85), (2, "the same phase", 0.95), (4, "its weak spot is open at the same time", 0.88), (6, "the films run on both screens", 0.9), (10, "and the rest of it (tank, bells, sand...)", 0.85)]:
+        same = sum(1 for k in both if a[k][i] == b[k][i])
+        ok(words, same >= n * share - 2, "%d of %d moments" % (same, n))
+    same = sum(1 for k in both if abs(int(a[k][3]) - int(b[k][3])) <= 3)
+    ok("its bar is as long", same >= n * 0.9 - 1, "%d of %d moments, give or take 3 percent" % (same, n))
+    same = sum(1 for k in both if abs(int(a[k][5]) - int(b[k][5])) <= 1)
+    ok("as much red on the ground", same >= n * 0.88 - 1, "%d of %d moments, %d with red" % (same, n, sum(1 for k in both if a[k][5] != "0")))
+    off = sorted(sum((int(a[k][j]) - int(b[k][j])) ** 2 for j in (7, 8, 9)) ** 0.5 for k in both) or [99]
+    ok("it stands where the host sees it", off[len(off) // 2] < 1.8, "%.1f m in the middle, %.1f m at the most" % (off[len(off) // 2], off[-1]))
+
+
 def errors(name, logs):
     e = sum(l.count("SCRIPT ERROR") for l in logs)
     ok("no errors", e == 0, "%d" % e if e else "")
@@ -204,7 +225,7 @@ def run(name, port):
         if name == "crash" and now >= 34 and not killed:
             killed = True
             procs[0].kill()
-        if (name.startswith(("level", "whole")) or name == "ending") and all("WIRE the results" in Log(x).text for x in paths):
+        if (name.startswith(("level", "whole", "hunt")) or name == "ending") and all("WIRE the results" in Log(x).text for x in paths):
             over += 1
             if over > 6:          # both have seen the end: that's all
                 break
@@ -237,10 +258,21 @@ def judge(name, h, f, fs):
         ok("the level ends for both", h.has("MISSION DONE") and f.has("MISSION DONE") and h.has("WIRE the results") and f.has("WIRE the results"), " ".join(re.findall(r"MISSION DONE t=\d+", h.text)))
         r = f.last() or {"kills": 0, "shots": 0, "hits": 0, "downs": 0}
         ok("the friend has fought, too", r["kills"] > 0 and r["hits"] > 0, "%d shots, %d hits, %d enemies, %d times down" % (r["shots"], r["hits"], r["kills"], r["downs"]))
-    if name in ["flight", "wire", "guns", "flags", "force"] or name.startswith("late") and name != "late":
+    if name in ["flight", "wire", "guns", "flags", "force"] or name.startswith("late") and name != "late" and not "hunt" in name:
         compare(h, f)
         smooth(f)
         things(h, f)
+    if "hunt" in name:
+        compare(h, f)
+        smooth(f)
+        things(h, f)
+        monster(h, f)
+        if name.startswith("hunt"):
+            steps = lambda x: sorted({r["step"] for r in x.rows.values() if r["step"] > 0})
+            ok("the friend saw every step", steps(h) == steps(f), "%s and %s" % (steps(h), steps(f)))
+            ok("the hunt ends for both", all(x.has(" WON t=") and x.has("WIRE the results") for x in (h, f)), " ".join(re.findall(r"MISSION DONE t=\d+", h.text)))
+            r = f.last() or {"shots": 0, "hits": 0, "downs": 0}
+            ok("the friend has hit it", r["hits"] > 0, "%d shots, %d hits, %d times down" % (r["shots"], r["hits"], r["downs"]))
     if name.startswith("whole"):
         compare(h, f)
         smooth(f)

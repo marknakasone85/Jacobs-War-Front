@@ -159,12 +159,26 @@ static func ready(n: int) -> bool:
 	return n >= 1 and n <= ROWS.size() and (ROWS[n - 1] as Dictionary).has("attacks") and ResourceLoader.exists(story(n))
 
 
+## The ones friends can hunt together (every one that wire_check.sh has seen to its end), and what a number from the lobby becomes.
+const TOGETHER := [1, 2, 3, 4, 7]
+
+static func with_friends(n: int, testing := false) -> bool:
+	return ready(n) and (testing or n in TOGETHER)
+
+
+static func together(n: Variant, testing := false) -> int:
+	var k := int(n) if typeof(n) in [TYPE_INT, TYPE_FLOAT] else 1
+	return k if with_friends(k, testing) else 1
+
+
 static func story(n: int) -> String:
 	return "res://scripts/line/hunt_%s.gd" % str(row(n)["id"])
 
 
 ## The hunt to play now, 0 = none: another mode, or it isn't made yet.
 static func picked() -> int:
+	if is_instance_valid(Net.wire):          # with friends the host has picked it
+		return int(Net.battle_cfg.get("hunt", 1)) if str(Net.battle_cfg.get("fight", "story")) == "hunt" else 0
 	if Settings.arg("line-mode", str(Profile.data.get("line_mode", "story"))) != "hunt":
 		return 0
 	var n := int(Settings.arg("hunt", str(Profile.data.get("line_hunt", 1))))

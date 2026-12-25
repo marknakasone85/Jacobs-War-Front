@@ -21,6 +21,16 @@ var _pile_top := Vector3.ZERO
 var _gone_quiet := false
 
 
+func more_shows() -> Array:
+	return ["_no_van_here", "_van_goes"]
+
+
+## (nobody bumps into it any more: the claw has it)
+func _van_goes() -> void:
+	if is_instance_valid(_van_body):
+		_van_body.queue_free()
+
+
 func _place() -> void:
 	_check = at(239.5, 190.0)
 	for d in [[152.6, 180.4], [214.0, 198.6], [101.0, 131.6], [124.4, 101.6], [104.4, 47.0], [132.6, 24.6], [146.4, 46.8]]:
@@ -41,6 +51,10 @@ func _place() -> void:
 	_van.global_position = at(VAN[0], VAN[1])
 	_van.rotation.y = 0.35
 	_van_body = _solid_for(_van, "van")
+	mover("van", _van)
+	mover("claw", beast.claw)
+	if game.wire:                     # whoever hangs in the claw rides on it (wire.gd "sit")
+		carriers.append(beast.seat)
 	for p in PILES:
 		_pile(p)
 	_robot_voice.call_deferred()
@@ -130,7 +144,7 @@ func _ride() -> void:
 func _skipped(n: int) -> void:
 	_check = at(239.5, 190.0) if n <= 1 else at(CHECKS[mini(n, 4) - 2][0], CHECKS[mini(n, 4) - 2][1])
 	if n >= 2:
-		_no_van_here()
+		all_do("_no_van_here")
 		_ready_to_work()
 		beast.phase = mini(3, n - 1)
 		beast.hp = beast.max_hp * (1.0 - (beast.phase - 1) / 3.0)
@@ -217,10 +231,7 @@ func _soon(secs: float, what: Callable) -> void:
 	_after.append([secs, what])
 
 
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
-	if step == 0 or done:
-		return
+func _each(dt: float) -> void:
 	for q in _after.duplicate():
 		q[0] = float(q[0]) - dt
 		if float(q[0]) <= 0.0:
@@ -279,13 +290,12 @@ func _meet_it() -> void:
 			beast.ask("droop", 0.0, 0.8)
 			beast.ask("brow", 0.5, 0.8)
 			beast.glow = 0.5
-			Sfx.play3d("crane_servo", beast.eye(), 6.0, 0.7)
+			game.big_sound("crane_servo", beast.eye(), 6.0, 0.7)
 			_soon(0.8, func() -> void: beast.announce("PLEASE STAND CLEAR.", 5))},
 		{"secs": 4.2, "from": v + Vector3(-3.0, 1.2, 12.5), "to": v + Vector3(-3.6, 1.5, 13.4), "at": func() -> Vector3: return v.lerp(_van.global_position, 0.6) + Vector3(-3.6, 4.4, 0), "fov": 72.0, "text": "That's our van.", "run": func() -> void:
 			beast.put(at(228, 194.5), -PI * 0.5)
 			beast.take_up(_van, 3.6, 2.7)
-			if is_instance_valid(_van_body):
-				_van_body.queue_free()
+			all_do("_van_goes")
 			_soon(1.95, func() -> void: game.bank.play("break/metal", v + Vector3(0, 2, 0), 6.0, 0.9))},
 		{"secs": 4.4, "from": pile + Vector3(2.0, -5.5, 14.5), "to": pile + Vector3(3.4, -4.2, 13.4), "at": func() -> Vector3: return pile.lerp(beast.eye(), 0.45) + Vector3(0, 0.4, 0), "fov": 66.0, "text": "Neatly.", "run": func() -> void:
 			beast.put(c, PI * 0.5)
@@ -297,19 +307,19 @@ func _meet_it() -> void:
 			beast.ask("brow", 0.2, 0.3)
 			_soon(3.0, func() -> void:
 				game.bank.play("hit/metal", pile, 6.0, 0.6)
-				Sfx.play3d("crane_chime", pile, 0.0, 1.2))},
+				game.big_sound("crane_chime", pile, 0.0, 1.2))},
 		{"secs": 3.9, "from": c + Vector3(-16.0, 1.3, 7.5), "to": c + Vector3(-15.0, 1.5, 6.6), "at": func() -> Vector3: return beast.eye() + Vector3(0, -2.4, 0), "fov": 66.0, "name": true, "run": func() -> void:
-			_no_van_here()
+			all_do("_no_van_here")
 			beast.film_over()
 			put_us(at(CHECKS[0][0], CHECKS[0][1]), -PI * 0.5)
 			beast.ask("brow", -0.9, 0.5)
 			beast.roar()
 			beast.announce("MORE CARGO DETECTED.", 5)}],
 		func() -> void:
-			_no_van_here()
+			all_do("_no_van_here")
 			beast.put(c, PI * 0.5)
 			_ready_to_work()
-			beast.target = game.me
+			beast.target = lead
 			_begin(2))
 
 
@@ -370,9 +380,10 @@ func on_light() -> void:
 
 func on_pressed(_i: int, who: Node, n: int) -> void:
 	tricks += 1
-	game.hud.coin(25, "click!")
-	if who and who == game.me:
-		game.hud.note("Leg %d is off" % n)
+	for u in game.people():
+		game.reward(u.uid, 25, "click!")
+	if who:
+		game.note_for(who.uid, "Leg %d is off" % n)
 
 
 func on_core(fresh: bool) -> void:
@@ -382,21 +393,22 @@ func on_core(fresh: bool) -> void:
 
 
 func on_grabbed(who: Node) -> void:
-	if who == game.me:
-		now("YOU'RE CARGO NOW. YOU CAN STILL SHOOT!", 4.0, true)
+	if who.is_player:
+		now_for(who, "YOU'RE CARGO NOW. YOU CAN STILL SHOOT!", 4.0, true)
+	if who == game.me and game.people().size() == 1:
 		shout("medic", "It's got you! Hang on! Shoot it in the eye!", Vector3.INF, func() -> bool: return beast.cargo != null)
 	else:
 		shout("medic", "It's got %s! It's picked up %s!" % [who.call_sign, who.call_sign], who.global_position, func() -> bool: return beast.cargo != null)
 
 
 func on_look(who: Node) -> void:
-	if who == game.me:
-		now("IT'S LOOKING AT YOU. SHOOT ITS LAMPS!", 3.2, true)
+	if who.is_player:
+		now_for(who, "IT'S LOOKING AT YOU. SHOOT ITS LAMPS!", 3.2, true)
 
 
 # ---------------------------------------------------------------- between the phases
 func give_up(all := false) -> void:
-	if is_instance_valid(beast):
+	if is_instance_valid(beast) and (game.wire == null or all):
 		beast.let_go()
 	super.give_up(all)
 
@@ -439,7 +451,7 @@ func _goodbye() -> void:
 	dangers.clear()
 	beast.let_go()
 	beast._stop_act()
-	beast._clear_boxes()
+	beast.everywhere("_no_boxes")
 	beast.film_over()
 	beast.mood = "film"
 	beast.downed = true
@@ -474,7 +486,7 @@ func _goodbye() -> void:
 			beast.ask("brow", 0.3, 0.6)
 			_soon(3.3, func() -> void:
 				game.bank.play("hit/metal", there, 2.0, 0.7)
-				Sfx.play3d("crane_chime", there, 0.0, 1.2))},
+				game.big_sound("crane_chime", there, 0.0, 1.2))},
 		{"secs": 6.4, "from": b + f * 20.0 - side * 7.0 + Vector3(0, 2.4, 0), "to": b + f * 18.0 - side * 5.6 + Vector3(0, 2.6, 0), "at": func() -> Vector3: return b + Vector3(0, lerpf(8.5, 3.4, smoothstep(0.0, 1.0, float(beast._pose.get("fold", 0.0)))), 0), "fov": 60.0, "text": "And it folds up, like a deckchair.", "run": func() -> void:
 			_van.global_position = there
 			beast.film_over()
@@ -482,13 +494,13 @@ func _goodbye() -> void:
 			beast.ask("droop", 0.0, 1.0)
 			beast.ask("fold", 1.0, 3.6)
 			beast.ask("tired", 1.0, 5.0)
-			Sfx.play3d("crane_down", b + Vector3(0, 6, 0), 5.0, 0.7)
+			game.big_sound("crane_down", b + Vector3(0, 6, 0), 5.0, 0.7)
 			beast.announce("THANK YOU FOR YOUR PATIENCE.", 5)
 			_soon(3.5, func() -> void:
-				Sfx.play3d("monster_step", b, 3.0)
+				game.big_sound("monster_step", b, 3.0)
 				game.shake(b, 5.0)
 				for i in 4:
-					beast._steam_from(i, 10))
+					beast.everywhere("_steam_from", [i, 10]))
 			for i in 4:
 				_soon(4.2 + i * 0.4, func() -> void:
 					beast.lamp_hp[3 - i] = 0.0

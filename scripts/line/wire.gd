@@ -63,11 +63,12 @@ const TELLS := {"welcome": [TYPE_DICTIONARY], "ride": [], "born": [TYPE_ARRAY], 
 	"news": [TYPE_DICTIONARY], "did": [S, S, TYPE_ARRAY], "glass": [I, V3], "boom": [V3, F, F, I, I, B], "fly": [I, I, S, V3, V3, F], "landed": [I], "pack": [I, V3, V3], "pack_gone": [V3], "fire": [V3, F, F],
 	"find": [I, S, V3], "found": [I], "got": [S], "refill": [B], "hurt": [V3, F], "armor": [B], "plate": [B], "hit": [B, B], "kill": [I, S, S], "truck": [I], "fell": [I], "drum": [], "helped": [I],
 	"radio": [S, S, I, V3, F], "banner": [S, S, B], "tip": [S, S, F], "note": [S], "fade": [F], "shake": [V3, F], "sound": [S, V3, F, F], "sound2": [S, F, F], "movers": [TYPE_ARRAY], "finish": [],
-	"sit": [I, I, V3], "mounted": [I], "slide": [V3, V3, F], "mark": [V3, F, F], "seen": [TYPE_ARRAY], "cast": [S, TYPE_DICTIONARY]}
+	"sit": [I, I, V3], "mounted": [I], "slide": [V3, V3, F], "mark": [V3, F, F], "seen": [TYPE_ARRAY], "cast": [S, TYPE_DICTIONARY],
+	"sfx": [S, V3, F, F], "push": [V3], "coin": [I, S, S], "beast_hit": [I]}
 ## What a friend may ask for.
 const ASKS := {"hello": [TYPE_DICTIONARY], "shot": [I, V3, TYPE_PACKED_VECTOR3_ARRAY, F], "throw": [I, S, V3, V3], "stab": [I], "use": [S, V3], "help": [I], "take": [I], "plant": [V3, V3], "b": [], "f": [],
 	"answer": [S], "order": [S, V3, V3, I], "jump": [], "fall": [F], "again": [], "restart": [], "skip": [],
-	"choose": [], "off": [], "mark": [V3, F, F], "seen": [TYPE_ARRAY]}
+	"choose": [], "off": [], "mark": [V3, F, F], "seen": [TYPE_ARRAY], "wave": [I]}
 
 var game: Node
 var host := false
@@ -294,6 +295,7 @@ func _process(_dt: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	loud = 0
+	mute = 0
 	if host:
 		_host_step(dt)
 	else:
@@ -358,7 +360,7 @@ func _friend_step(dt: float) -> void:
 		_report()
 	if game.mission.step > 0:          # (on the way in every computer moves them by itself)
 		for nm in _movers:
-			if nm != "animal":
+			if nm != "animal" and is_instance_valid(_movers[nm]):
 				show_mover(nm, _movers[nm])
 	if not _casts.is_empty():
 		_play_casts(dt)
@@ -683,7 +685,7 @@ func tell_to(pid: int, what: String, args: Array, early := false) -> void:
 
 ## Something of the place has changed. It's kept, for whoever comes in later.
 func did(part: String, what: String, args: Array, keep := true) -> void:
-	if not host or not live or alike:          # (what's there from the start, every computer builds by itself)
+	if not host or not live or alike or mute > 0:          # (what's there from the start, every computer builds by itself)
 		return
 	if keep:
 		_history.append([part, what, args])
@@ -698,7 +700,7 @@ func tip_for(id: int, key: String, text: String, secs: float) -> void:
 
 ## The mission says or plays something. true: it was only for one friend (who pressed the key), don't show it here.
 func pass_on(what: String, args: Array) -> bool:
-	if not host or loud <= 0:
+	if not host or loud <= 0 or mute > 0:
 		return false
 	var u = game.mission.user
 	if what in ["note", "tip", "sound2"] and is_instance_valid(u):
@@ -769,10 +771,11 @@ func boom_over() -> void:
 
 
 var _hush := false
+var mute := 0                      # what runs now runs on every computer by itself: nothing is passed on (mission_base.all_do)
 
 ## The ground shakes for everybody (an explosion says so by itself).
 func shook(p: Vector3, r: float) -> void:
-	if host and not _hush:
+	if host and not _hush and mute == 0:
 		tell("shake", [p, float(r)])
 
 
@@ -949,7 +952,7 @@ func _play_casts(dt: float) -> void:
 func _scan() -> void:
 	var here := {}
 	for u in game.fighters + game.hulls:
-		if is_instance_valid(u) and not u.is_queued_for_deletion():
+		if is_instance_valid(u) and not u.is_queued_for_deletion() and not "by_itself" in u:          # (a monster is there on every computer: beast.gd)
 			here[u.uid] = u
 	for id in here:
 		var u: Node = here[id]
@@ -1433,6 +1436,8 @@ func got_ask(pid: int, e: int, what: String, args: Array) -> void:
 		"skip":
 			if m.step == 0 and started:
 				m.skip()
+			elif m.has_method("skip_film"):
+				m.skip_film()
 			return
 		"again":
 			if _may(f, what, 0.5):
@@ -1510,6 +1515,9 @@ func got_ask(pid: int, e: int, what: String, args: Array) -> void:
 			for g in game.mounts:
 				if is_instance_valid(g) and g.who == u:
 					g.who = null
+		"wave":
+			if m.has_method("wave_met"):
+				m.wave_met(u, args[0])
 		"mark":
 			if _may(f, what, 0.8) and args[1] <= 60.0 and args[2] <= 20.0:
 				game.mark_enemies(args[0], args[1], args[2])
@@ -1959,6 +1967,16 @@ func _told(what: String, a: Array) -> void:
 				game.on_armor(me, 0, me.chest(), me.chest() + Vector3.FORWARD, a[0])
 		"plate":
 			game.on_plate(a[0])
+		"beast_hit":
+			if is_instance_valid(game.mission.get("beast")):
+				game.mission.beast.felt(clampi(a[0], 0, 2))
+		"coin":
+			game.reward(me.uid if me else 0, clampi(a[0], 0, 200), a[1].substr(0, 20), a[2])
+		"push":
+			if me:
+				me.velocity = (a[0] as Vector3).limit_length(25.0)
+		"sfx":
+			Sfx.play3d(a[0], a[1], clampf(a[2], -60.0, 12.0), clampf(a[3], 0.2, 3.0))
 		"hit":
 			game.stats["hits"] += 1
 			game.hud.on_hit(a[0], a[1])
@@ -2215,6 +2233,9 @@ func _do(part: String, what: String, args: Array, late := false) -> void:
 			on = game.shots if what in ["add_drum", "drum_gone"] else null
 		"finds":
 			on = game.finds if what == "drop" else null
+		"beast":
+			var b = game.mission.get("beast")
+			on = b if is_instance_valid(b) and what in b.shows() else null
 		"breakables":
 			on = game.level.get("breakables") if what in ["go", "rattle"] else null
 		"level", "weather", "mines":
@@ -2370,6 +2391,9 @@ func end_buttons(v: Control, hud: Node) -> void:
 	if host:
 		if not game.mission.get("quick") and n < game.Levels.ROWS.size() and game.Levels.with_friends(n + 1, Net.battle_cfg.get("test", false) == true):
 			hud._button(v, "Everybody on to level %d: %s" % [n + 1, game.Levels.row(n + 1)["name"]], func() -> void: _on_to(n + 1))
+		var prey: int = game.Beasts.picked()
+		if prey > 0 and prey < game.Beasts.ROWS.size() and game.Beasts.with_friends(prey + 1, Net.battle_cfg.get("test", false) == true):
+			hud._button(v, "Everybody on to the next monster: %s" % game.Beasts.ROWS[prey]["name"], func() -> void: _on_to(n, prey + 1))
 		hud._button(v, "Everybody plays this one again", func() -> void: _on_to(n))
 		hud._button(v, "Everybody back to the lobby", func() -> void: Net.return_to_lobby())
 	else:
@@ -2379,11 +2403,16 @@ func end_buttons(v: Control, hud: Node) -> void:
 	_sure(v, hud, "Stop the game" if host else "Leave the game", "Sure? Press again" + (": it stops for everybody" if host else " to leave"), func() -> void: Net.leave(true))
 
 
-func _on_to(n: int) -> void:
-	Profile.data["line_level"] = n
+func _on_to(n: int, prey := 0) -> void:
+	if prey > 0:
+		Profile.data["line_hunt"] = prey
+	elif game.Beasts.picked() == 0:
+		Profile.data["line_level"] = n
 	Profile.save()
 	var c: Dictionary = Net.lobby_cfg.duplicate()
 	c["level"] = n
+	if prey > 0:
+		c["hunt"] = prey
 	Net.play_next(c)
 
 
@@ -2538,5 +2567,15 @@ func _probe(_dt: float) -> void:
 		" ".join(us.map(func(u): return "%d:%s%s:%s%s" % [u.uid, u.kit_id.left(3), "*" if u.is_player else "", str(Vector2(u.global_position.x, u.global_position.z).round()), "!" if u.downed else ""])),
 		str(me.uid) if me else "-", int(me.hp) if me else 0, game.stats["kills"], game.stats["downs"], game.stats["shots"], game.stats["hits"]])
 	print("WIRED %s t=%d %s" % ["HOST" if host else "FRIEND", int(_probe_t) - 2, _digest()])
+	var bst = game.mission.get("beast")
+	if is_instance_valid(bst):
+		var own := []
+		for n in bst.shares():
+			var v = bst.get(n)
+			if v is float or v is Vector2 or n in ["hears", "hears_id"]:          # (they change all the time, and the friend sees them a moment later)
+				continue
+			own.append("%s=%s" % [n, str(v.map(func(x): return x > 0.0 if x is float else x)) if v is Array else str(v)])
+		print("WIREB %s t=%d mood=%s act=%s phase=%d hp=%d open=%d reds=%d film=%d at=(%d, %d, %d) %s" % ["HOST" if host else "FRIEND", int(_probe_t) - 2, bst.mood, bst.action, bst.phase, roundi(bst.hp / bst.max_hp * 100.0),
+			1 if bst.open_t > 0.0 else 0, game.mission.dangers.size(), 1 if game.mission.filming() else 0, roundi(bst.global_position.x), roundi(bst.global_position.y), roundi(bst.global_position.z), " ".join(own)])
 	print("WIREQ %s t=%d jerks=%d/%d snaps=%d delay=%.3f late=%.3f kb=%.1f refused=%d back=%d holds=%d calls=%d sent=%.1f got=%.1f answer=%.3f" % ["HOST" if host else "FRIEND", int(_probe_t) - 2, q["jerks"], q["moves"], q["snaps"], _clock.delay, Net.now - _heard, q["bytes"] / 1024.0, q["refused"], q["back"], q["holds"], game.calls.lines.size(),
 		q["sent"] / 1024.0, q["got"] / 1024.0, q["answer"] / maxf(1.0, q["answers"])])

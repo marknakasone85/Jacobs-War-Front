@@ -24,6 +24,14 @@ const LAYER := 4 | 1024
 const TALL := 1.45                # how high up a person its legs can push
 
 # what a fighter has
+## With friends (wire.gd): it lives on the host's computer. The others have one too, built by the same _place(), that only looks like it:
+## _state() tells what it does, play_one() shows that. What a beast_<id>.gd has to keep to (CONTRACT.md has it with examples):
+##   shares()             names of its variables that its looks need ("rise", "sea"): they're the same on every computer
+##   _seen(dt)            everything you see or hear that goes on for a while (a flame, a rumble): runs on every computer, every step
+##   everywhere("_burst", [p])   everything you see once (sparks, a splash): runs on every computer; its name must be in shows()
+##   game.big_sound / game.sound / game.shake / dust() / lob() / wave() / hurt() / smash() look after the others by themselves
+##   never game.me: near_you() is whoever of you is nearest, is_you(uid) says if a person did it
+var by_itself := true
 var game: Node
 var uid := 0
 var team := 0
@@ -136,7 +144,8 @@ func setup(g: Node, r: Dictionary) -> void:
 	hard = Beasts.HARD[g.difficulty]
 	kit = {"name": str(r["name"])}
 	call_sign = str(r["name"])
-	max_hp = float(r["hp"]) * float(hard["hp"])
+	max_hp = float(r["hp"]) * float(hard["hp"]) * (1.0 + 0.4 * (Net.players.size() - 1) if g.wire else 1.0)          # (more of you: it lasts longer)
+	copy = only_seen()
 	hp = max_hp
 	collision_layer = LAYER
 	collision_mask = 0
@@ -335,8 +344,185 @@ func open_up(secs: float) -> void:
 	open_t = maxf(open_t, secs)
 
 
+func only_seen() -> bool:
+	return game.wire != null and not game.wire.host
+
+
+func near_you() -> Node:
+	return game.mission.nearest_of_us(global_position) if game.wire else game.me
+
+
+func is_you(id: int) -> bool:
+	return game.me != null and id == game.me.uid or game.wire != null and game.is_person(id)
+
+
+## Runs a function that's only looks on every computer.
+func everywhere(what: String, args := []) -> void:
+	if only_seen():
+		return
+	if game.wire:
+		game.wire.did("beast", what, args, false)
+		game.wire.mute += 1
+	callv(what, args)
+	if game.wire:
+		game.wire.mute = maxi(0, game.wire.mute - 1)
+
+
+func shows() -> Array:
+	return ["_dust", "_bang_look", "_lob_seen"] + more_shows()
+
+
+## Yours, in beast_<id>.gd.
+func more_shows() -> Array:
+	return []
+
+
+func shares() -> Array:
+	return []
+
+
+func _seen(_dt: float) -> void:
+	pass
+
+
+## An explosion that's only looks (fx.explosion), for everybody.
+func bang_look(p: Vector3, size: float, kind := "he", ground := "ground") -> void:
+	if game.fx or game.wire:
+		everywhere("_bang_look", [p, size, kind, ground])
+
+
+func _bang_look(p: Vector3, size: float, kind: String, ground: String) -> void:
+	if game.fx:
+		game.fx.explosion(p, Vector3.UP, size, kind, ground)
+
+
+## The red that belongs to what it's doing now.
+func red() -> Dictionary:
+	if not only_seen():
+		return _danger
+	for d in game.mission.dangers:
+		if str(d.get("what", "")) == action:
+			return d
+	return {}
+
+
+# ---------------------------------------------------------------- what the others' computers are told
+var _marks := {}
+
+## A moment on the clock that doesn't tremble.
+func _mark(k: String, t: float) -> float:
+	if absf(float(_marks.get(k, -99.0)) - t) > 0.07:
+		_marks[k] = snappedf(t, 0.01)
+	return _marks[k]
+
+
+func cast() -> Array:
+	return [[self, _state() if not only_seen() else {}]]
+
+
+func _state() -> Dictionary:
+	var want := {}
+	for k in _want:
+		want[k] = [snappedf(float(_want[k]), 0.01), snappedf(float(_rate.get(k, 1.6)), 0.05)]
+	var off := 0
+	for i in _hits.size():
+		off |= (1 << i) if _hits[i]["off"] else 0
+	var own := {}
+	for n in shares():
+		var v = get(n)
+		own[n] = snappedf(v, 0.02) if v is float else (v.duplicate(true) if v is Array or v is Dictionary else v)
+	var c: float = game.clock
+	var o := {"mood": mood, "phase": phase, "action": action, "want": want, "off": off, "own": own, "hp": snappedf(hp, 10.0), "max": max_hp, "down": downed, "look": look_at_me, "glow": glow, "speed": speed,
+		"to": int(target.uid) if is_instance_valid(target) else 0, "hop": hopping(), "tricked": tricked,
+		"open": _mark("open", c + open_t) if open_t > 0.0 else 0.0, "stun": _mark("stun", c + stun_t) if mood == "stun" else 0.0, "hurt": _mark("hurt", c - _hurt_t) if _hurt_t < 3.0 else 0.0,
+		"spot": aim_spot, "rumble": snappedf(_rumble_db, 0.5) if _rumble_t > 0.0 else -99.0}
+	if action != "":
+		o.merge({"began": _mark("act", c - act_t), "wind": act_wind, "time": act_time, "len": act_len, "point": act_point.snappedf(0.25)})
+	return o
+
+
+var _was_at := Vector3.INF
+var _hop_seen := false
+
+## A friend's computer: looks like the host's.
+func play_one(_i: int, d: Dictionary, dt: float) -> void:
+	if not d.has("mood") or not d["want"] is Dictionary or not d["own"] is Dictionary:
+		return
+	var c: float = game.clock
+	yaw = rotation.y
+	if _was_at == Vector3.INF or global_position.distance_to(_was_at) > 6.0:
+		_lay_rope()
+	_was_at = global_position
+	mood = str(d["mood"])
+	phase = clampi(int(d["phase"]), 1, 3)
+	if str(d["action"]) != action:
+		action = str(d["action"])
+		act = (row["attacks"] as Dictionary).get(action, {})
+	if action != "" and d.has("began"):
+		act_t = c - float(d["began"])
+		act_wind = float(d["wind"])
+		act_time = float(d["time"])
+		act_len = float(d["len"])
+		act_point = d["point"]
+	for k in d["want"]:
+		if d["want"][k] is Array and d["want"][k].size() == 2:
+			_want[k] = float(d["want"][k][0])
+			_rate[k] = float(d["want"][k][1])
+	for i in _hits.size():
+		var no: bool = int(d["off"]) >> i & 1 == 1
+		if _hits[i]["off"] != no:
+			_hits[i]["off"] = no
+			(_hits[i]["cs"] as CollisionShape3D).set_deferred("disabled", no)
+	hp = float(d["hp"])
+	max_hp = maxf(1.0, float(d["max"]))
+	downed = d["down"] == true
+	tricked = d["tricked"] == true
+	look_at_me = d["look"] == true
+	glow = float(d["glow"])
+	speed = float(d["speed"])
+	velocity = look() * speed
+	target = game.by_uid(int(d["to"]))
+	_hop_seen = d["hop"] == true
+	open_t = maxf(0.0, float(d["open"]) - c)
+	stun_t = maxf(0.0, float(d["stun"]) - c)
+	_hurt_t = c - float(d["hurt"]) if float(d["hurt"]) > 0.0 else 9.0
+	aim_spot = d["spot"] if d["spot"] is Vector3 else Vector3.INF
+	for n in shares():
+		if d["own"].has(n) and typeof(d["own"][n]) == typeof(get(n)):
+			set(n, d["own"][n])
+	_drag_rope()
+	_pose_now(dt)
+	_shove(dt)
+	_fly(dt)
+	if float(d["rumble"]) > -90.0:
+		Sfx.loop3d("beast_rumble", "burrow_rumble", global_position + Vector3(0, 1, 0), float(d["rumble"]))
+	_seen(dt)
+
+
+## What your shot did, on your own screen: 0 its hide, 1 a weak spot that's shut, 2 where it counts.
+func felt(what: int) -> void:
+	game.stats["hits"] += 1
+	if what > 0:
+		game.stats["heads"] += 1 if what == 2 else 0
+		game.hud.on_hit(what == 2, false)
+	else:
+		game.hud.on_plate()
+
+
+func _feels(id: int, what: int) -> void:
+	if game.me != null and id == game.me.uid:
+		felt(what)
+	elif game.wire and game.wire.host and game.is_person(id):
+		game.wire.tell_to(game.by_uid(id).peer, "beast_hit", [what])
+
+
+func _aloud(on: bool) -> void:
+	if game.wire:
+		game.wire.loud = maxi(0, game.wire.loud + (1 if on else -1))
+
+
 func voice(what: String, db := 0.0, pitch := 1.0) -> void:
-	Sfx.play3d(what, eye(), db, pitch)
+	game.big_sound(what, eye(), db, pitch)
 
 
 # ---------------------------------------------------------------- getting hurt
@@ -366,8 +552,14 @@ func counts(h: Dictionary) -> bool:
 
 
 func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String) -> void:
-	if not alive or dmg <= 0.0:
+	if not alive or dmg <= 0.0 or only_seen():
 		return
+	_aloud(true)                          # (what comes of it is for everybody)
+	_take(dmg, from, shooter, at, how)
+	_aloud(false)
+
+
+func _take(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String) -> void:
 	last_hit_t = game.clock
 	last_hit_from = from
 	last_shooter = shooter
@@ -390,25 +582,22 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 		k = float(row["bang"]) * (1.6 if full else 1.0)
 	elif how == "knife":
 		k = 0.4
-	var mine: bool = game.me != null and shooter == game.me.uid
+	var mine: bool = is_you(shooter)
 	if not mine:
 		k *= float(hard["team"])
 	_lose(dmg * k, "bang" if how == "blast" else ("me" if mine else "team"))
 	if mine:
-		game.stats["hits"] += 1
-		if full or weak:
-			game.stats["heads"] += 1 if full else 0
-			game.hud.on_hit(full, false)
-		else:
-			game.hud.on_plate()
+		_feels(shooter, 2 if full else (1 if weak else 0))
 	if how == "bullet" and not full and randf() < 0.4 and game.near_camera(at, 60.0):
-		game.bank.play("hit/stone", at, -2.0, 0.8)
+		game.sound("hit/stone", at, -2.0, 0.8)
 	if full:
 		_hurt_t = minf(_hurt_t, 0.12) if randf() < 0.3 else _hurt_t
 
 
 ## An explosion beside it: it counts from its hide, not from its middle (shots.gd explode).
 func blast_hit(p: Vector3, dmg: float, r: float, shooter: int) -> void:
+	if only_seen():
+		return
 	var bd := 1e9
 	var best: Dictionary = _hits[0]
 	for h in _hits:
@@ -563,6 +752,14 @@ func _event(_e: String) -> void:
 
 # ---------------------------------------------------------------- every step
 func _physics_process(dt: float) -> void:
+	if only_seen():                      # (play_one() does it)
+		return
+	_aloud(true)
+	_live(dt)
+	_aloud(false)
+
+
+func _live(dt: float) -> void:
 	open_t = maxf(0.0, open_t - dt)
 	calm_t = maxf(0.0, calm_t - dt)
 	_hurt_t += dt
@@ -578,7 +775,7 @@ func _physics_process(dt: float) -> void:
 			"stun":
 				stun_t -= dt
 				if bool(row.get("faces", false)):          # the trick worked, so what you want to shoot is on your side
-					var me: Vector3 = game.me.global_position - global_position
+					var me: Vector3 = near_you().global_position - global_position
 					if Vector2(me.x, me.z).length() > 5.0:          # (you're under it: it doesn't turn its head onto you)
 						_turn_to(atan2(-me.x, -me.z), dt, 1.5)
 				if stun_t <= 0.0:
@@ -602,6 +799,7 @@ func _physics_process(dt: float) -> void:
 	if _rumble_t > 0.0:
 		_rumble_t -= dt
 		Sfx.loop3d("beast_rumble", "burrow_rumble", global_position + Vector3(0, 1, 0), _rumble_db)
+	_seen(dt)
 
 
 func _fight(dt: float) -> void:
@@ -735,7 +933,7 @@ func _shout(id: String, a: Dictionary) -> void:
 	var me: Vector3 = game.me.global_position
 	var s: Node = null
 	for u in game.squad():
-		if u.active() and (s == null or u.global_position.distance_to(me) < s.global_position.distance_to(me)):
+		if u.active() and not u.is_player and (s == null or u.global_position.distance_to(me) < s.global_position.distance_to(me)):
 			s = u
 	if s:
 		var list: Array = a["say"]
@@ -840,7 +1038,7 @@ func hurt(u: Node, dmg: float, p: Vector3, push: float, what := "") -> void:
 	if push > 0.0 and share > 0.5 and u.riding == null and is_instance_valid(u) and u.alive:
 		var away: Vector3 = u.global_position - p
 		away.y = 0.0
-		u.velocity = away.normalized() * push + Vector3(0, minf(5.5, push * 0.55), 0)
+		game.push(u, away.normalized() * push + Vector3(0, minf(5.5, push * 0.55), 0))
 
 
 # ---- a leap: from where it is to `to`, `high` metres over the straight line. Where it comes down is red as long as it's in the air.
@@ -858,7 +1056,7 @@ func leap(to: Vector3, secs: float, high: float, a := {}, then := Callable(), d 
 
 
 func hopping() -> bool:
-	return not _hop.is_empty()
+	return not _hop.is_empty() or _hop_seen
 
 
 func _hopping(dt: float) -> void:
@@ -886,7 +1084,7 @@ func _hopping(dt: float) -> void:
 
 ## Down it comes.
 func _landed_on(p: Vector3, a: Dictionary) -> void:
-	Sfx.play3d("monster_slam", p, 2.0)
+	game.big_sound("monster_slam", p, 2.0)
 	game.shake(p, 9.0)
 	if game.fx and game.near_camera(p, 90.0):
 		dust(p, float(a.get("r", 4.0)), 16)
@@ -928,7 +1126,26 @@ func treads() -> bool:
 
 
 ## A stone the size of a car, for throwing.
+## A friend's computer: something flies there, too.
+func _lob_seen(look_: Array, from: Vector3, to: Vector3, secs: float) -> void:
+	if not only_seen() or _lobs.size() > 12:
+		return
+	var n := look_node(look_)
+	if n:
+		game.add_child(n)
+		n.global_position = from
+		_lobs.append({"node": n, "from": from, "to": to, "t": 0.0, "secs": clampf(secs, 0.1, 9.0), "a": {}, "d": {}})
+
+
+## Makes a thrown thing from its "look". Yours, for your own kinds.
+func look_node(l: Array) -> Node3D:
+	if l.size() == 3 and str(l[0]) == "rock" and l[1] is float and l[2] is Color:
+		return rock_node(clampf(l[1], 0.1, 4.0), l[2])
+	return null
+
+
 static func rock_node(r: float, c: Color) -> Node3D:
+	var look_ := ["rock", r, c]
 	var b := Monsters.SB.new()
 	b.use("rock")
 	b.paint(1.0, 0.9)
@@ -940,6 +1157,7 @@ static func rock_node(r: float, c: Color) -> Node3D:
 	m.scale = Vector3.ONE * 0.46
 	var n := Node3D.new()
 	n.add_child(m)
+	n.set_meta("look", look_)
 	return n
 
 
@@ -961,7 +1179,10 @@ func wave(p: Vector3, r: float, secs: float, dmg: float, push: float, what := "w
 
 
 # ---- things it throws or spits: they fly in an arc to a red circle
+## `node` says how it was made (its "look": rock_node() writes it down, your own ones do the same), so that the others can make one, too.
 func lob(node: Node3D, from: Vector3, to: Vector3, secs: float, a: Dictionary) -> void:
+	if game.wire:
+		game.wire.did("beast", "_lob_seen", [node.get_meta("look", ["rock", 0.8, Color(0.5, 0.5, 0.5)]), from, to, secs], false)
 	game.add_child(node)
 	node.global_position = from
 	var d := {"kind": "circle", "pos": to, "r": float(a["r"]), "t": secs, "all": secs, "stay": 0.0, "what": "lob"}
@@ -978,7 +1199,8 @@ func _fly(dt: float) -> void:
 			_lobs.erase(l)
 			game.mission.dangers.erase(l["d"])
 			n.queue_free()
-			_lob_lands(l["to"], l["a"])
+			if not only_seen():
+				_lob_lands(l["to"], l["a"])
 			continue
 		var from: Vector3 = l["from"]
 		var to: Vector3 = l["to"]
@@ -1204,11 +1426,15 @@ func _pose_now(dt: float) -> void:
 	if look_at_me and mood != "stun" and is_instance_valid(target):
 		_anim["look"] = act_point if action != "" and act_time > 0.0 else target.chest()
 	_own_pose(_anim)
+	if game.wire:                        # (its steps and its roar come from its own picture, on every computer)
+		game.wire.mute += 1
 	for e in Monsters.animate(model, _anim, dt):
 		if e == "step":
 			_foot()
 		else:
 			_event(e)
+	if game.wire:
+		game.wire.mute = maxi(0, game.wire.mute - 1)
 	for h in _hits:
 		var n: Node3D = h["node"]
 		var t := n.global_transform
@@ -1228,17 +1454,25 @@ func state_line() -> String:
 
 
 func _foot() -> void:
-	_step_down()
+	if not only_seen():
+		_step_down()
 	var p := global_position
 	Sfx.play3d("monster_step", p, 1.0)
 	game.shake(p, 2.6)
 	if game.fx and game.near_camera(p, 70.0):
-		dust(p + look().rotated(Vector3.UP, PI * 0.5) * randf_range(-2.0, 2.0), 2.2, 8)
-	game.level.blast(p + Vector3(0, 1.0, 0), 4.0, 30.0)
+		_dust(p + look().rotated(Vector3.UP, PI * 0.5) * randf_range(-2.0, 2.0), 2.2, 8)
+	if not only_seen():
+		game.level.blast(p + Vector3(0, 1.0, 0), 4.0, 30.0)
 
 
 ## A bit of dust, the size of a big foot. (effects.gd shockwave is made for monsters twice as big, seen from far away.)
 func dust(p: Vector3, r: float, n: int, c := Color(0.72, 0.65, 0.55, 0.42)) -> void:
+	everywhere("_dust", [p, r, n, c])
+
+
+func _dust(p: Vector3, r: float, n: int, c := Color(0.72, 0.65, 0.55, 0.42)) -> void:
+	if game.fx == null:
+		return
 	for i in n:
 		var a := TAU * (i + randf()) / n
 		var d := Vector3(cos(a), 0, sin(a))
@@ -1250,7 +1484,7 @@ func _shove(dt: float) -> void:
 	if mood == "gone":
 		return
 	for u in game.fighters:
-		if u == self or not u.alive or u.riding != null or not (u is CharacterBody3D):
+		if u == self or not u.alive or u.riding != null or not (u is CharacterBody3D) or only_seen() and u != game.me:
 			continue
 		var p: Vector3 = u.global_position
 		if p.distance_squared_to(global_position) > shove_r * shove_r:
@@ -1278,13 +1512,16 @@ func _shove(dt: float) -> void:
 			hard_hit = maxf(hard_hit, float(h["v"]))
 		if out == Vector3.ZERO:
 			continue
-		var into: KinematicCollision3D = u.move_and_collide(out.limit_length(maxf(0.12, 9.0 * dt)))
-		if into:                           # the edge of a stone, a slope, a wall: along it
-			u.move_and_collide(into.get_remainder().slide(into.get_normal()))
+		if game.wire == null or not game.wire.not_mine(u):          # (a friend's own computer moves him out of its way)
+			var into: KinematicCollision3D = u.move_and_collide(out.limit_length(maxf(0.12, 9.0 * dt)))
+			if into:                       # the edge of a stone, a slope, a wall: along it
+				u.move_and_collide(into.get_remainder().slide(into.get_normal()))
+		if only_seen():
+			continue
 		if hard_hit > 3.0 and float(row.get("kick", 45.0)) > 0.0 and u.team == 1 and mood in ["fight", "own"] and game.clock > float(_kicked.get(u.uid, -9.0)):      # a leg on the move: that hurts a bit
 			_kicked[u.uid] = game.clock + 1.6
 			hurt(u, float(row.get("kick", 45.0)), global_position, 0.0, "kick")
-			u.velocity += out.normalized() * 6.0 + Vector3(0, 2.0, 0)
+			game.push(u, (u.velocity as Vector3) + out.normalized() * 6.0 + Vector3(0, 2.0, 0))
 
 
 func on_ground() -> bool:

@@ -18,6 +18,20 @@ var _hint_t := 10.0
 var _marmot: Node3D
 
 
+func more_shows() -> Array:
+	return ["_pond", "_snow_off", "_marmot_sits", "_dims"]
+
+
+func _pond(i: int, what: String) -> void:
+	if i >= 0 and i < ponds.size() and what in ["break_up", "freeze"]:
+		ponds[i].call(what)
+
+
+## One of the ponds breaks up or freezes over, for everybody.
+func pond(p: Node, what: String) -> void:
+	all_do("_pond", [ponds.find(p), what])
+
+
 func _place() -> void:
 	_check = at(107, 22)
 	for d in [[66.6, 50.6], [139.2, 49.6], [60.2, 33.0], [72.6, 27.0], [142.0, 27.4], [154.6, 32.6], [97, 47.4]]:
@@ -134,7 +148,7 @@ func _step(n: int) -> void:
 			hint = "Both ponds are frozen over again."
 			beast.phase = 3
 			for p in ponds:
-				p.freeze()
+				pond(p, "freeze")
 			if beast.mood != "own":
 				beast.mood = "fight"
 		5:
@@ -148,10 +162,7 @@ func _soon(secs: float, what: Callable) -> void:
 	_after.append([secs, what])
 
 
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
-	if step == 0 or done:
-		return
+func _each(dt: float) -> void:
 	for q in _after.duplicate():
 		q[0] = float(q[0]) - dt
 		if float(q[0]) <= 0.0:
@@ -161,7 +172,7 @@ func _physics_process(dt: float) -> void:
 		_frozen[p] = float(_frozen[p]) - dt
 		if float(_frozen[p]) <= 0.0 and beast.in_pond != p:
 			_frozen.erase(p)
-			p.freeze()
+			pond(p, "freeze")
 	_hint_t -= dt
 
 
@@ -186,8 +197,7 @@ func _hunting(dt: float, me: Vector3) -> void:
 		for p in ponds:
 			if p.broken and p.has(u.global_position, -1.0) and u.active() and randf() < dt * 1.4 and u.hp > 25.0:
 				u.take_hit(14.0, u.global_position, 0, u.chest(), "cold")
-				if u == game.me:
-					game.hud.note("Brrr! Get out of the water")
+				game.note_for(u.uid, "Brrr! Get out of the water")
 
 
 func _pond_for() -> Node:
@@ -244,12 +254,12 @@ func _meet_him() -> void:
 			beast.ask("ball", 0.72, 2.6)
 			game.shake(b, 5.0)
 			beast.rumble(5.0, 6.0)
-			_snow_off(b, 26)},
+			all_do("_snow_off", [b, 26], false)},
 		{"secs": 3.8, "from": b + f * 17.0 - side * 3.4 + Vector3(0, 1.6, 0), "to": b + f * 18.5 - side * 3.0 + Vector3(0, 1.8, 0), "at": b + Vector3(0, 5.4, 0), "fov": 58.0, "run": func() -> void:
 			put_us(at(CHECKS[0][0], CHECKS[0][1]), PI * 0.5)
 			beast.ask("ball", 0.0, 2.7)
-			Sfx.play3d("monster_emerge", b, 4.0, 0.7)
-			_snow_off(b + Vector3(0, 4, 0), 40)
+			game.big_sound("monster_emerge", b, 4.0, 0.7)
+			all_do("_snow_off", [b + Vector3(0, 4, 0), 40], false)
 			for i in 3:
 				_soon(0.4 + i * 0.7, func() -> void: game.shake(b, 5.0))},
 		{"secs": 3.9, "from": b + f * 12.0 - side * 4.0 + Vector3(0, 1.2, 0), "to": b + f * 11.0 - side * 3.4 + Vector3(0, 1.3, 0), "at": b + Vector3(0, 8.0, 0), "fov": 68.0, "name": true, "run": func() -> void:
@@ -258,7 +268,7 @@ func _meet_him() -> void:
 			beast.roar()}],
 		func() -> void:
 			_up_now()
-			beast.target = game.me
+			beast.target = lead
 			_begin(2))
 
 
@@ -283,7 +293,8 @@ func on_the_ice(p: Node) -> void:
 func on_ice_broke(p: Node) -> void:
 	_frozen[p] = {"easy": 26.0, "normal": 32.0, "hard": 38.0}[game.difficulty]
 	tricks += 1
-	game.hud.coin(25, "splash!")
+	for u in game.people():
+		game.reward(u.uid, 25, "splash!")
 	now("HE'S STUCK! SHOOT THE CRYSTAL!", beast.stun_t, true)
 	shout("heavy", ["He's in! Get the crystal!", "Ha! Too much breakfast! Shoot the crystal!", "Sinks like a stone! Now, everybody!"][randi() % 3], beast.weak_point(), func() -> bool: return beast.mood == "stun")
 
@@ -370,6 +381,30 @@ func _make_marmot() -> Node3D:
 	return m
 
 
+## His light goes out.
+func _dims() -> void:
+	var tw := create_tween()
+	tw.tween_method(beast.dim, 1.0, 0.04, 2.8)
+
+
+## On top of what's left of him (every computer has its own heap).
+func _marmot_sits(b: Vector3, turn: float) -> void:
+	_marmot = _make_marmot()
+	game.add_child(_marmot)
+	var top := b
+	var best: Node3D = null
+	for q in beast._bits:
+		var h: Vector3 = q["home"]
+		if h.y + float(q["r"]) > top.y:
+			top = h + Vector3(0, float(q["r"]), 0)
+			best = q["node"]
+	if best:
+		top = beast.top_of(best) - Vector3(0, 0.08, 0)
+	_marmot.global_position = top
+	_marmot.scale = Vector3.ONE * 1.5
+	_marmot.rotation.y = turn
+
+
 func _goodbye() -> void:
 	game.calls._queue.clear()
 	dangers.clear()
@@ -401,25 +436,11 @@ func _goodbye() -> void:
 		{"secs": 3.6, "from": b + f * 9.0 - side * 3.6 + Vector3(0, 2.4, 0), "to": b + f * 7.0 - side * 2.6 + Vector3(0, 2.9, 0), "at": func() -> Vector3: return beast.heart.global_position if is_instance_valid(beast.heart) else b + Vector3(0, 3, 0), "fov": 48.0, "text": "And the light goes out.", "run": func() -> void:
 			if beast.heart == null:
 				beast.crumble()
-			var tw := create_tween()
-			tw.tween_method(beast.dim, 1.0, 0.04, 2.8)},
+			all_do("_dims", [], false)},
 		{"secs": 5.0, "from": b + f * 5.4 + side * 1.9 + Vector3(0, 4.0, 0), "to": b + f * 6.4 + side * 2.5 + Vector3(0, 4.4, 0), "at": func() -> Vector3: return _marmot.global_position + Vector3(0, 0.3, 0) if is_instance_valid(_marmot) else b + Vector3(0, 3, 0), "fov": 36.0, "text": "Only rocks. Ask the marmot.", "run": func() -> void:
 			if beast.heart == null:
 				beast.crumble()
-			_marmot = _make_marmot()
-			game.add_child(_marmot)
-			var top := b
-			var best: Node3D = null
-			for q in beast._bits:
-				var h: Vector3 = q["home"]
-				if h.y + float(q["r"]) > top.y:
-					top = h + Vector3(0, float(q["r"]), 0)
-					best = q["node"]
-			if best:
-				top = beast.top_of(best) - Vector3(0, 0.08, 0)
-			_marmot.global_position = top
-			_marmot.scale = Vector3.ONE * 1.5
-			_marmot.rotation.y = atan2(-f.x, -f.z) + 0.3}],
+			all_do("_marmot_sits", [b, atan2(-f.x, -f.z) + 0.3], false)}],
 		func() -> void:
 			beast.mood = "gone"
 			game.fighters.erase(beast)

@@ -81,6 +81,20 @@ there: it shows what the host says. Your own soldier moves, looks and shoots at 
   * Animals or a creature with a life of its own: `game.wire.cast(name, object)`; the object has `cast()` (each node and what its
     model does) and `play(i, doing, dt, speed)` for the others' computers, and stops its own brain there (`game.wire and not game.wire.host`).
   * Then the level goes into `TOGETHER` in `levels.gd`, when `scripts/dev/wire_check.sh level7` has passed.
+* **What a monster hunt needs for friends.** The monster lives on the host's computer; the others have the same one, built by the same
+  `_place()`, that is told what to look like (`beast.gd _state / play_one`). Films, red circles, the bar, thrown things, houses, damage
+  and coins go to everybody by themselves. Five rules for `beast_<id>.gd` and `hunt_<id>.gd`:
+  1. Every step: `_live(dt)` in the beast and `_each(dt)` in the hunt (never `_physics_process`): only the host runs them. What you see or
+     hear for a while (a flame, a mound of sand, a snore) goes in `_seen(dt)` / `_each_seen(dt)`: every computer runs those.
+  2. What you see once goes in a function of its own, called with `everywhere("_burst_look", [p])` (beast) or `all_do("_bell", [2, "ring"])`
+     (hunt; `false` as a third argument if somebody who comes in later needn't have it). Its name goes in `more_shows()`.
+  3. Variables that the looks or the screen need: their names in `shares()` (beast) or `more_shared()` (hunt). Only numbers, words, yes / no.
+  4. Never `game.me`: `near_you()`, `is_you(shooter)`, `lead`, `by()`, `our_packs()`, `game.held(id)`, `game.reward(uid, coins, word)`; throw people with
+     `game.push(u, v)`. Sounds: `game.big_sound(...)` instead of `Sfx.play3d`, `game.sound(...)` instead of `game.bank.play`, `bang_look(p, size)`
+     instead of `game.fx.explosion`.
+  5. `_place()` runs on every computer: nothing by chance in it that you can stand on, bump into or shoot at. A new kind of thing that's
+     thrown: `node.set_meta("look", ["bolt"])` before `lob()`, and `look_node()` makes one from that.
+  Then its number goes into `TOGETHER` in `beasts.gd`, when `scripts/dev/wire_check.sh hunt5 latehunt5` has passed.
 * A new message: a row in `TELLS` or `ASKS` (wire.gd) with its types, and `NET_VERSION` (game_data.gd) goes up.
 * Tests: `scripts/dev/wire_check.sh` (all) or `scripts/dev/wire_check.sh late rough`. By hand: `--wifi-host --people=2`,
   `--wifi-find`, `--wifi-join=127.0.0.1`, always with `--port=` and `--disc-port=` of your own, `--bad-wifi=90,5,14,2.5`,

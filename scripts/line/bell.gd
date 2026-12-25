@@ -134,6 +134,8 @@ static func _make_ding() -> AudioStreamWAV:
 
 ## A bullet, a rocket's splinter.
 func take_hit(_dmg: float, _from: Vector3, shooter: int, _at: Vector3, _how: String) -> void:
+	if game.wire and not game.wire.host:          # (a friend's computer: the host says whether it rings)
+		return
 	if not broken and by_somebody(shooter):
 		strike()
 

@@ -41,6 +41,41 @@ var _bolts := 0
 var _bolt_t := 0.0
 
 
+var holding := false              # there's a tank between his teeth
+var _swims := false               # his spikes meet the water: steam
+
+func shares() -> Array:
+	return ["holding", "sea", "big", "_swims"]
+
+
+func more_shows() -> Array:
+	return ["_fireball_look"]
+
+
+## What goes on for a while and everybody sees (every computer, every step).
+func _seen(dt: float) -> void:
+	if only_seen() and holding != (held != null):
+		if held:
+			held.queue_free()
+		_hold(_tank_in_jaws() if holding else null)
+	if game.fx == null:
+		return
+	if float(_want.get("cough", 0.0)) > 0.5 and randf() < dt * 6.0:
+		_smoke(eye(), look() * 2.0, 0.8)
+	if float(_want.get("chew", 0.0)) > 0.5 and randf() < dt * 5.0:
+		game.fx._spark(eye(), Vector3(randf_range(-2, 2), randf_range(-1, 2), randf_range(-2, 2)), 0.6, 0.04, 6.0, Color(1.0, 0.8, 0.4))
+	if _swims and randf() < dt * 14.0:          # steam where the hot spikes meet the water
+		game.fx._puff(global_position - look() * randf_range(-3.0, 6.0) + Vector3(0, 4.2, 0), Vector3(0, 2.0, 0), Color(0.95, 0.94, 0.95, 0.34), 0.7, 3.0, randf_range(1.0, 2.2), 0.8, 1.0, 0.0, 1.5)
+	if action == "breath" and act_t >= act_wind and act_t < act_wind + act_time:
+		var r := red()
+		if not r.is_empty():
+			var from := eye()
+			var dir := _fire_way()
+			Sfx.loop3d("scorch_fire", "fire_breath", from + dir * 5.0, 3.0)
+			game._heat = 1.0
+			flame(from, dir, float(r["r"]), dt)
+
+
 func setup(g: Node, r: Dictionary) -> void:
 	super.setup(g, r)
 	_links = [2.75, 2.97, 3.16, 3.23, 3.23, 2.93, 2.5]
@@ -72,6 +107,7 @@ func woken(by: int) -> void:
 # ---------------------------------------------------------------- his fuel
 func _hold(n: Node3D) -> void:
 	held = n
+	holding = n != null
 	_tank_hit["off"] = n == null
 	(_tank_hit["cs"] as CollisionShape3D).disabled = n == null
 	aim_spot = Vector3.INF
@@ -84,7 +120,7 @@ func _nearest_tank() -> Dictionary:
 		if not game.shots.drums.has(t) or float(t["burn"]) >= 0.0 or game.clock < float(t.get("later", 0.0)):
 			continue
 		var p: Vector3 = t["pos"]
-		var d: float = p.distance_to(global_position) * randf_range(0.85, 1.15) + p.distance_to(game.me.global_position) * 1.3          # where you can see it
+		var d: float = p.distance_to(global_position) * randf_range(0.85, 1.15) + p.distance_to(near_you().global_position) * 1.3          # where you can see it
 		if d < bd and (sea or ways.near(p, BITE) != Vector3.INF):
 			bd = d
 			best = t
@@ -98,8 +134,6 @@ func _busy(dt: float) -> bool:
 			ask("cough", 0.0, 0.8)
 			ask("lid", 0.1)
 			_wait = maxf(_wait, 0.5)
-		elif game.fx and randf() < dt * 6.0:
-			_smoke(eye(), look() * 2.0, 0.8)
 		return cough_t > 0.0
 	if eating == "" and fuel <= 0:
 		meal = _nearest_tank()
@@ -143,8 +177,6 @@ func _busy(dt: float) -> bool:
 			if is_instance_valid(target) and not sea:
 				var t2: Vector3 = target.global_position - global_position
 				_turn_to(atan2(-t2.x, -t2.z), dt, 0.7)
-			if game.fx and randf() < dt * 5.0:
-				game.fx._spark(eye(), Vector3(randf_range(-2, 2), randf_range(-1, 2), randf_range(-2, 2)), 0.6, 0.04, 6.0, Color(1.0, 0.8, 0.4))
 			if eat_t <= 0.0:
 				_gulp()
 			return true
@@ -185,9 +217,11 @@ func _lands() -> bool:
 			game.shots.drums.erase(meal)
 			tanks.erase(meal)
 			(meal["node"] as Node).queue_free()
+			if game.wire:
+				game.wire.did("shots", "drum_gone", [int(meal["id"])])
 			held_hp = TANK_HP
 			_hold(_tank_in_jaws())
-			game.bank.play("break/metal", eye(), 6.0, 0.7)
+			game.sound("break/metal", eye(), 6.0, 0.7)
 			return true
 		"gulp":
 			if is_instance_valid(held):
@@ -198,7 +232,7 @@ func _lands() -> bool:
 			big = true
 			_cds["breath"] = 0.0
 			_wait = 0.4
-			Sfx.play3d("monster_whoosh", eye(), 4.0, 0.6)
+			game.big_sound("monster_whoosh", eye(), 4.0, 0.6)
 			game.mission.on_gulp()
 			return true
 		"fireball":
@@ -256,21 +290,20 @@ func counts(h: Dictionary) -> bool:
 func _own_hit(h: Dictionary, dmg: float, shooter: int, _at: Vector3, how: String) -> bool:
 	if h != _tank_hit or held == null:
 		return false
-	var mine: bool = game.me != null and shooter == game.me.uid
+	var mine: bool = is_you(shooter)
 	if mine:
-		game.stats["hits"] += 1
-		game.hud.on_hit(true, false)
+		_feels(shooter, 2)
 	else:                              # your team waits a moment: it's your shot
 		dmg *= 0.5 if eat_t < hold_all * (0.42 if missed < 1 else 0.62) else 0.0
 	if game.near_camera(eye(), 80.0):
-		game.bank.play("hit/metal", eye(), 2.0, 1.1)
+		game.sound("hit/metal", eye(), 2.0, 1.1)
 	held_hp -= dmg * (3.0 if how == "blast" else 1.0)
 	if held_hp <= 0.0:
-		_goes_off(mine)
+		_goes_off(mine, shooter)
 	return true
 
 
-func _goes_off(mine: bool) -> void:
+func _goes_off(mine: bool, who := 0) -> void:
 	var p := eye()
 	if is_instance_valid(held):
 		held.queue_free()
@@ -280,20 +313,23 @@ func _goes_off(mine: bool) -> void:
 	fuel = 2                              # some of it went down: enough for two more fires
 	ask("chew", 0.0, 0.1)
 	game.shots.explode(p, 40.0, 5.0, null, 1, true)
-	if game.fx:                        # a ball of fire, and not so much smoke: you want to see his face
-		for i in 46:
-			var d := Vector3(randf_range(-1, 1), randf_range(-0.5, 1), randf_range(-1, 1)).normalized()
-			game.fx._fire(p + d * 0.4, d * randf_range(4.0, 15.0), 1.2, randf_range(3.0, 5.5), randf_range(0.5, 1.0), 1.2, 2.2, randf_range(4.0, 7.0))
-			game.fx._spark(p, d * randf_range(9.0, 26.0) + Vector3.UP * 3.0, randf_range(0.7, 1.6), 0.05, 8.0, Color(1.0, 0.5, 0.14), 0.9, 0.4)
+	everywhere("_fireball_look", [p])
 	game.shake(p, 12.0)
 	if mine:
-		game.stats["drums"] += 1
-		game.hud.coin(25, "bang")
+		game.reward(who, 25, "bang", "drums")
 	trick(0.28, float(row["stun"]) * (1.15 if game.difficulty == "easy" else 1.0))
 	game.mission.on_bang(mine)
 
 
 ## A tank blew up beside his head, before he had it: that counts too, a bit less.
+func _fireball_look(p: Vector3) -> void:
+	if game.fx:                        # a ball of fire, and not so much smoke: you want to see his face
+		for i in 46:
+			var d := Vector3(randf_range(-1, 1), randf_range(-0.5, 1), randf_range(-1, 1)).normalized()
+			game.fx._fire(p + d * 0.4, d * randf_range(4.0, 15.0), 1.2, randf_range(3.0, 5.5), randf_range(0.5, 1.0), 1.2, 2.2, randf_range(4.0, 7.0))
+			game.fx._spark(p, d * randf_range(9.0, 26.0) + Vector3.UP * 3.0, randf_range(0.7, 1.6), 0.05, 8.0, Color(1.0, 0.5, 0.14), 0.9, 0.4)
+
+
 func on_blast_near(p: Vector3) -> void:
 	if mood == "fight" and eating in ["go", "bite"] and p.distance_to(eye()) < 6.5 and not (meal.is_empty() or game.shots.drums.has(meal)):
 		eating = ""
@@ -319,21 +355,24 @@ func begin(id: String, at := Vector3.INF) -> void:
 			act_len += 0.9
 			_danger["stay"] = act_time
 			_danger["r"] = float(_danger["r"]) * 1.2
-		Sfx.play3d("monster_whoosh", eye(), 2.0, 0.5)
+		game.big_sound("monster_whoosh", eye(), 2.0, 0.5)
 	elif id == "fireball":
-		Sfx.play3d("monster_whoosh", eye(), 0.0, 0.8)
+		game.big_sound("monster_whoosh", eye(), 0.0, 0.8)
 
 
 func _stop_act() -> void:
 	super._stop_act()
 	_bolts = 0
+	if eating in ["bite", "gulp"]:          # stopped with his mouth open: he goes on chewing what he has, or forgets about it (he stood there for good)
+		eating = "chew" if is_instance_valid(held) else ""
+		eat_t = 1.0
 
 
 func _fire_way() -> Vector3:
 	var to := act_point + Vector3(0, 0.6, 0) - eye()
 	var flat := Vector3(to.x, 0, to.z)
 	var d := clampf(flat.length(), 9.0, 22.0)
-	var dir: Vector3 = _danger.get("dir", look())
+	var dir: Vector3 = red().get("dir", look())
 	return (dir * d + Vector3(0, to.y, 0)).normalized()
 
 
@@ -350,10 +389,6 @@ func _going_on(dt: float) -> void:
 	var from := eye()
 	var dir := _fire_way()
 	var reach := float(_danger["r"])
-	Sfx.loop3d("scorch_fire", "fire_breath", from + dir * 5.0, 3.0)
-	game._heat = 1.0
-	if game.fx:
-		flame(from, dir, reach, dt)
 	_tick -= dt
 	if _tick > 0.0:
 		return
@@ -381,14 +416,14 @@ func _fire_gets(from: Vector3, u: Node) -> bool:
 	return false
 
 
-func _physics_process(dt: float) -> void:
+func _live(dt: float) -> void:
 	if _bolts > 0:
 		_bolt_t -= dt
 		if _bolt_t <= 0.0:
 			_bolt_t = 0.42
 			_bolts -= 1
 			_spit()
-	super._physics_process(dt)
+	super._live(dt)
 
 
 func _spit() -> void:
@@ -401,6 +436,13 @@ func _spit() -> void:
 	to += Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
 	to.y = maxf(game.level.ground_at(to.x, to.z), 0.0)
 	var from := eye()
+	var n := _bolt_node()
+	lob(n, from, to, clampf(from.distance_to(to) / 24.0, 1.0, 2.4), act if act.has("r") else row["attacks"]["fireball"])
+	game.big_sound("spit", from, 4.0, 0.8)
+
+
+## A ball of fire.
+func _bolt_node() -> Node3D:
 	var n := MeshInstance3D.new()
 	var s := SphereMesh.new()
 	s.radius = 0.55
@@ -420,16 +462,19 @@ func _spit() -> void:
 	l.omni_range = 9.0
 	l.light_energy = 3.0
 	n.add_child(l)
-	lob(n, from, to, clampf(from.distance_to(to) / 24.0, 1.0, 2.4), act if act.has("r") else row["attacks"]["fireball"])
-	Sfx.play3d("spit", from, 4.0, 0.8)
+	n.set_meta("look", ["bolt"])
+	return n
+
+
+func look_node(l: Array) -> Node3D:
+	return _bolt_node() if l.size() == 1 and str(l[0]) == "bolt" else super.look_node(l)
 
 
 func _lob_lands(p: Vector3, a: Dictionary) -> void:
 	super._lob_lands(p, a)
-	game.bank.play("boom/cannon", p, 1.0, 0.8)
+	game.sound("boom/cannon", p, 1.0, 0.8)
 	game.shake(p, 6.0)
-	if game.fx:
-		game.fx.explosion(p, Vector3.UP, 2.6, "he" if p.y > 0.5 else "water", "concrete")
+	bang_look(p, 2.6, "he" if p.y > 0.5 else "water", "concrete")
 	if p.y > 0.5:
 		game.mission.burn(p, 5.0)
 
@@ -563,10 +608,9 @@ func _swim_home(dt: float) -> void:
 
 func splash(p: Vector3, k: float) -> void:
 	p.y = 0.1
-	Sfx.play3d("monster_slam", p, 2.0, 1.2)
+	game.big_sound("monster_slam", p, 2.0, 1.2)
 	game.shake(p, 7.0)
-	if game.fx:
-		game.fx.explosion(p, Vector3.UP, k, "water")
+	bang_look(p, k, "water")
 
 
 ## He starts to fight from the water.
@@ -627,7 +671,7 @@ func _swim_on() -> void:
 	_sea_do = "swim"
 	ask("swim", 1.0, 0.9)
 	ask("cough", 0.0)
-	var me: Vector3 = game.me.global_position
+	var me: Vector3 = near_you().global_position
 	var x := me.x + randf_range(4.0, 11.0) * (1.0 if randf() < 0.5 else -1.0)
 	if absf(x - global_position.x) < 17.0:            # far enough to show you his back on the way
 		x = me.x + (22.0 if global_position.x < me.x else -22.0)
@@ -655,8 +699,6 @@ func _swim(dt: float) -> void:
 	_turn_to(atan2(-to.x, -to.z), dt, 1.9)
 	speed = 7.0 * clampf(1.5 - absf(angle_difference(yaw, atan2(-to.x, -to.z))), 0.15, 1.0)
 	global_position += look() * speed * dt
-	if game.fx and randf() < dt * 14.0:          # steam where the hot spikes meet the water
-		game.fx._puff(global_position - look() * randf_range(-3.0, 6.0) + Vector3(0, 4.2, 0), Vector3(0, 2.0, 0), Color(0.95, 0.94, 0.95, 0.34), 0.7, 3.0, randf_range(1.0, 2.2), 0.8, 1.0, 0.0, 1.5)
 
 
 func _come_up() -> void:
@@ -704,6 +746,7 @@ func _on_ground(dt: float) -> void:
 
 
 func _walk(dt: float) -> void:
+	_swims = sea and _sea_do == "swim" and mood == "fight"
 	if not sea:
 		super._walk(dt)
 		return

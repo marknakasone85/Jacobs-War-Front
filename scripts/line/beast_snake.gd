@@ -18,7 +18,7 @@ var stuck_in := {}
 var lift := 1.0                    # how high his head is (m over the ground)
 var _lift_to := 1.0
 var _track := PackedVector3Array() # where the head was, newest first
-var _marks := 0.0
+var _since_mark := 0.0
 var _way := 0.0                    # metres he has slid (he goes in waves)
 var _pull := 0.0
 var _lunge := {}
@@ -115,11 +115,11 @@ func _remember() -> void:
 		_last_p = global_position
 		return
 	_way += d
-	_marks += d
+	_since_mark += d
 	_last_p = global_position
-	if _marks < 0.45:
+	if _since_mark < 0.45:
 		return
-	_marks = 0.0
+	_since_mark = 0.0
 	var sway := 0.95 * sin(_way * 0.62) * (0.15 if not _lunge.is_empty() or not _coil.is_empty() else 1.0)
 	var side := Vector3(cos(yaw), 0, -sin(yaw))
 	var p := global_position + side * sway

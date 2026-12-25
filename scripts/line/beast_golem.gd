@@ -19,6 +19,24 @@ var _together := Callable()
 var heart: MeshInstance3D = null    # what's left of him: a small blue light
 
 
+var pond_n := -1                  # which pond he's stuck in (the others' computers)
+var _goes_on := false
+
+func shares() -> Array:
+	return ["pond_n"]
+
+
+func more_shows() -> Array:
+	return ["_roll_look", "_crumble", "_gather_look", "dim"]
+
+
+func _seen(_dt: float) -> void:
+	if mood == "fight" and pond_n < 0:          # the ice creaks and cracks under him
+		var p := on_ice()
+		if p:
+			p.crack(0.35 + 0.35 * (1.0 - clampf(global_position.distance_to(p.global_position) / p.r, 0.0, 1.0)))
+
+
 func on_ice() -> Node:
 	for p in ponds:
 		if not p.broken and p.has(global_position, -1.6):
@@ -28,16 +46,23 @@ func on_ice() -> Node:
 
 func _physics_process(dt: float) -> void:
 	super._physics_process(dt)
+	if only_seen():
+		_rolling(dt)
+		_bits_fly(dt)
+
+
+func _live(dt: float) -> void:
+	super._live(dt)
 	_rolling(dt)
 	_bits_fly(dt)
+	pond_n = ponds.find(in_pond) if in_pond != null else -1
 	if mood == "fight" and in_pond == null:
 		var p := on_ice()
 		if p:
 			_creak_t -= dt
-			p.crack(0.35 + 0.35 * (1.0 - clampf(global_position.distance_to(p.global_position) / p.r, 0.0, 1.0)))
 			if _creak_t <= 0.0:
 				_creak_t = 1.1
-				game.bank.play("break/glass", p.global_position, 2.0, 0.45)
+				game.sound("break/glass", p.global_position, 2.0, 0.45)
 				game.mission.on_the_ice(p)
 	var want := DEEP if in_pond != null and mood == "stun" else 0.0
 	_sink = move_toward(_sink, want, dt * (7.5 if want > _sink else 3.4))
@@ -53,7 +78,7 @@ func ice_goes() -> void:
 	if p == null or mood != "fight" or calm_t > 0.0:
 		return
 	in_pond = p
-	p.break_up()
+	game.mission.pond(p, "break_up")
 	trick({"easy": 0.26, "normal": 0.28, "hard": 0.36}[game.difficulty], float(row["stun"]))
 	game.mission.on_ice_broke(p)
 
@@ -63,7 +88,7 @@ func stun(secs: float) -> void:
 	ask("stun", 0.0, 0.01)
 	if in_pond != null:
 		ask("stuck", 1.0, 0.7)
-		Sfx.play3d("roar_golem", eye(), 3.0, 1.15)
+		game.big_sound("roar_golem", eye(), 3.0, 1.15)
 
 
 func throat() -> Vector3:
@@ -104,7 +129,7 @@ func get_out(then: Callable) -> void:
 		then.call()
 		return
 	var c: Vector3 = in_pond.global_position
-	var me: Vector3 = game.me.global_position
+	var me: Vector3 = near_you().global_position
 	var out := me - c
 	out.y = 0.0
 	var best := Vector3.INF
@@ -129,8 +154,9 @@ func get_out(then: Callable) -> void:
 ## It's nearly always you he's after: you have to be able to lead him somewhere.
 func _choose() -> void:
 	super._choose()
-	if game.me.active() and randf() < 0.8:
-		target = game.me
+	var you: Array = game.people().filter(func(u): return u.active())
+	if not you.is_empty() and randf() < 0.8:
+		target = you.pick_random()
 
 
 ## After every blow he comes after you for a while: that's how you get him onto the ice.
@@ -144,7 +170,7 @@ func begin(id: String, at := Vector3.INF) -> void:
 		open_up(act_wind + 0.5)
 		game.mission.on_foot_up()
 	elif id == "roll":
-		Sfx.play3d("rock_throw", eye(), 2.0, 0.8)
+		game.big_sound("rock_throw", eye(), 2.0, 0.8)
 
 
 func _own_pose(st: Dictionary) -> void:
@@ -156,7 +182,7 @@ func _lands() -> bool:
 	match action:
 		"slam", "quake":
 			var p: Vector3 = _danger["pos"]
-			Sfx.play3d("monster_slam", p, 5.0, 0.8)
+			game.big_sound("monster_slam", p, 5.0, 0.8)
 			game.shake(p, 13.0)
 			if game.fx:
 				dust(p, 5.0, 20, Color(0.92, 0.94, 0.98, 0.55))
@@ -175,18 +201,37 @@ func _lands() -> bool:
 				to.y = game.level.ground_at(to.x, to.z)
 				var from: Vector3 = (model.get_node("HandR") as Node3D).global_position
 				lob(rock_node(1.15, Color(0.46, 0.46, 0.49)), from, to, clampf(from.distance_to(to) / 20.0, 1.2, 2.5) + 0.3 * i, act)
-			Sfx.play3d("rock_throw", eye(), 5.0, 0.9)
+			game.big_sound("rock_throw", eye(), 5.0, 0.9)
 			return true
 		"roll":
 			var r := rock_node(1.55, Color(0.46, 0.46, 0.49))
 			game.add_child(r)
 			var d: Vector3 = _danger["dir"]
 			_danger["stay"] = float(_danger["r"]) / 17.0 + 0.4
+			if game.wire:
+				game.wire.did("beast", "_roll_look", [_danger["pos"], d, float(_danger["r"])], false)
 			_rolls.append({"node": r, "p": _danger["pos"], "dir": d, "left": float(_danger["r"]), "a": act, "hit": {}, "d": _danger, "turn": 0.0})
 			game.mission.dangers.append(_danger)          # it stays red until the stone has gone by
 			_danger = {}
 			return true
 	return false
+
+
+## (a sound that every computer makes by itself)
+func _here(key: String, p: Vector3, db: float, pitch: float) -> void:
+	if game.wire:
+		game.wire.mute += 1
+	game.bank.play(key, p, db, pitch)
+	if game.wire:
+		game.wire.mute = maxi(0, game.wire.mute - 1)
+
+
+func _roll_look(p: Vector3, d: Vector3, far: float) -> void:
+	if not only_seen() or _rolls.size() > 6:
+		return
+	var r := rock_node(1.55, Color(0.46, 0.46, 0.49))
+	game.add_child(r)
+	_rolls.append({"node": r, "p": p, "dir": d, "left": clampf(far, 0.0, 80.0), "a": {}, "hit": {}, "d": {}, "turn": 0.0})
 
 
 func _rolling(dt: float) -> void:
@@ -203,31 +248,32 @@ func _rolling(dt: float) -> void:
 		n.global_position = p + Vector3(0, 1.45, 0)
 		n.basis = Basis((q["dir"] as Vector3).cross(Vector3.UP).normalized(), -float(q["turn"]))
 		if game.fx and randf() < dt * 25.0:
-			dust(p, 1.6, 2, Color(0.92, 0.94, 0.98, 0.5))
+			_dust(p, 1.6, 2, Color(0.92, 0.94, 0.98, 0.5))
 		if int(float(q["turn"]) * 2.0) != int((float(q["turn"]) - step / 1.5) * 2.0):
-			game.bank.play("break/rock", p, -2.0, 0.6)
+			_here("break/rock", p, -2.0, 0.6)
 		var b = game.level.get("breakables")
-		if b != null:
+		if b != null and not only_seen():
 			b.trample(p + Vector3(0, 0.6, 0), 1.4, null)
-		for u in [game.me] + game.squad():
+		for u in ([game.me] + game.squad() if not only_seen() else []):
 			if u.active() and not (q["hit"] as Dictionary).has(u.uid) and u.global_position.distance_to(p) < 2.3:
 				q["hit"][u.uid] = true
 				hurt(u, float(q["a"]["dmg"]), p - (q["dir"] as Vector3) * 1.5, float(q["a"]["push"]), "roll")
 		if float(q["left"]) <= 0.0 or wall:
 			_rolls.erase(q)
 			game.mission.dangers.erase(q["d"])
-			if wall:
-				smash(p, 4.5, 420.0)
-			Sfx.play3d("rock_smash", p, 4.0)
-			game.shake(p, 6.0)
-			if game.fx:
-				dust(p, 3.0, 10, Color(0.8, 0.82, 0.86, 0.5))
+			if not only_seen():
+				if wall:
+					smash(p, 4.5, 420.0)
+				game.big_sound("rock_smash", p, 4.0)
+				game.shake(p, 6.0)
+				if game.fx:
+					dust(p, 3.0, 10, Color(0.8, 0.82, 0.86, 0.5))
 			n.queue_free()
 
 
 func _lob_lands(p: Vector3, a: Dictionary) -> void:
 	super._lob_lands(p, a)
-	Sfx.play3d("rock_smash", p, 4.0)
+	game.big_sound("rock_smash", p, 4.0)
 	game.shake(p, 6.0)
 	if game.fx:
 		dust(p, 3.2, 12, Color(0.90, 0.92, 0.96, 0.55))
@@ -243,6 +289,10 @@ func crumble() -> void:
 	mood = "own"
 	downed = true
 	open_t = 0.0
+	everywhere("_crumble")
+
+
+func _crumble() -> void:
 	for h in _hits:
 		h["off"] = true
 		(h["cs"] as CollisionShape3D).set_deferred("disabled", true)
@@ -288,8 +338,8 @@ func crumble() -> void:
 	heart.add_child(l)
 	model.visible = false
 	_bits_t = 0.0
-	Sfx.play3d("monster_death", c + Vector3(0, 6, 0), 3.0)
-	Sfx.play3d("rock_smash", c, 6.0, 0.7)
+	game.big_sound("monster_death", c + Vector3(0, 6, 0), 3.0)
+	game.big_sound("rock_smash", c, 6.0, 0.7)
 	game.shake(c, 12.0)
 
 
@@ -304,13 +354,18 @@ func dim(k: float) -> void:
 ## The rocks roll back to where they belong, and he stands up again.
 func gather(then: Callable) -> void:
 	_together = then
+	everywhere("_gather_look")
+	rumble(2.2, 5.0)
+
+
+func _gather_look() -> void:
+	_goes_on = true
 	_bits_t = 0.0
 	for b in _bits:
 		b["back"] = true
 		b["wait"] = randf_range(0.0, 0.9)
 		b["t"] = 0.0
 		b["secs"] = 1.0
-	rumble(2.2, 5.0)
 
 
 func _bits_fly(dt: float) -> void:
@@ -340,10 +395,11 @@ func _bits_fly(dt: float) -> void:
 		n.rotation += (b["spin"] as Vector3) * dt * (1.0 - k)
 		if k >= 1.0:
 			b["down"] = true
-			game.bank.play("break/rock", h, 0.0, randf_range(0.5, 0.8))
+			_here("break/rock", h, 0.0, randf_range(0.5, 0.8))
 			if game.fx and randf() < 0.6:
-				dust(h, float(b["r"]) * 1.3, 4, Color(0.92, 0.94, 0.98, 0.5))
-	if _together.is_valid() and _bits_t > 2.0:
+				_dust(h, float(b["r"]) * 1.3, 4, Color(0.92, 0.94, 0.98, 0.5))
+	if _goes_on and _bits_t > 2.0:
+		_goes_on = false
 		var then := _together
 		_together = Callable()
 		for b in _bits:
@@ -356,8 +412,9 @@ func _bits_fly(dt: float) -> void:
 		for h in _hits:
 			h["off"] = false
 			(h["cs"] as CollisionShape3D).set_deferred("disabled", false)
-		downed = false
-		then.call()
+		if not only_seen():
+			downed = false
+			then.call()
 
 
 func again(calm := 6.0) -> void:

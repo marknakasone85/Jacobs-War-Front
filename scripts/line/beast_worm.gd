@@ -29,6 +29,24 @@ var _acts := 0
 var _told_t := -99.0
 
 
+var hears_id := 0                  # whom it hears: every computer asks if that's you
+
+func shares() -> Array:
+	return ["rise", "under", "doing", "belly", "hears", "hears_id", "wary_t"]
+
+
+func more_shows() -> Array:
+	return ["_burst_look", "_boom_look"]
+
+
+func _seen(dt: float) -> void:
+	if only_seen() and hears in ["you", "team"]:
+		hears = "you" if game.me != null and hears_id == game.me.uid else "team"
+	_ripples(dt)
+	if doing == "burst" and mood == "fight" and game.fx and randf() < dt * 7.0:
+		game.fx.shake_ring(global_position, float(row["attacks"]["burst"]["r"]) * 0.8)
+
+
 func setup(g: Node, r: Dictionary) -> void:
 	super.setup(g, r)
 	_mound = MeshInstance3D.new()
@@ -108,7 +126,7 @@ func _listen(dt: float) -> void:
 			n = 1.0 if u.speed > 5.0 else (0.62 if u.speed > 2.6 else (0.30 if u.speed > 1.0 and u.crouch < 0.5 else (0.10 if u.speed > 0.6 else 0.0)))
 		if u.fired_t > 0.0:
 			n = maxf(n, 0.7)
-		if u != game.me:
+		if not u.is_player:
 			n *= 0.45
 		_loud[u.uid] = lerpf(float(_loud.get(u.uid, 0.0)), n, minf(1.0, dt * (4.0 if n > float(_loud.get(u.uid, 0.0)) else 0.9)))
 		var k: float = float(_loud[u.uid]) * clampf(38.0 / maxf(8.0, u.global_position.distance_to(global_position)), 0.4, 1.3)
@@ -117,6 +135,7 @@ func _listen(dt: float) -> void:
 			best = u.global_position
 			target = u
 			hears = "you" if u == game.me else "team"
+			hears_id = int(u.uid)
 	if _bait != null:
 		best = _bait["pos"]
 		hears = "pack"
@@ -171,7 +190,7 @@ func dig() -> void:
 	doing = "dig"
 	_do_t = 0.0
 	open_t = 0.0
-	Sfx.play3d("monster_emerge", global_position, 0.0, 1.25)
+	game.big_sound("monster_emerge", global_position, 0.0, 1.25)
 	if game.fx:
 		dust(global_position, 4.0, 14, Color(0.80, 0.62, 0.45, 0.55))
 
@@ -186,7 +205,7 @@ func _swimming(dt: float) -> void:
 	if prey == Vector3.INF or _still_t > 7.5:
 		if _still_t > 7.5:                 # not a sound: it comes up to have a look
 			_still_t = 0.0
-			var me: Vector3 = game.me.global_position
+			var me: Vector3 = near_you().global_position
 			for i in 14:
 				var q := me + Vector3(cos(i * 1.7), 0, sin(i * 1.7)) * randf_range(12.0, 19.0)
 				if ways.stands(q) and soft(q):
@@ -238,25 +257,19 @@ func _come_up(p: Vector3, wind: float, stay: float) -> void:
 
 func _bursting(dt: float) -> void:
 	game.shake(global_position, 0.9)
-	if game.fx and randf() < dt * 7.0:
-		game.fx.shake_ring(global_position, float(_ring["r"]) * 0.8)
 	if float(_ring["t"]) > 0.0:
 		return
 	var a: Dictionary = row["attacks"]["burst"]
 	game.mission.dangers.erase(_ring)
 	var p := global_position
-	Sfx.play3d("monster_emerge", p, 5.0)
+	game.big_sound("monster_emerge", p, 5.0)
 	game.shake(p, 13.0)
-	if game.fx:
-		for i in 26:
-			var d := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
-			game.fx._puff(p + d * 2.0, d * 5.0 + Vector3(0, randf_range(5, 14), 0), Color(0.80, 0.62, 0.45, 0.6), 1.0, randf_range(3.0, 5.5), randf_range(1.4, 2.8), -0.6, 1.2, 0.0, 3.0)
-			game.fx._drop(p + d * 1.5, d * 6.0 + Vector3(0, randf_range(6, 15), 0), Color(0.72, 0.54, 0.38), randf_range(1.2, 2.4), randf_range(0.08, 0.3), 1.0, 0.25, 0.012, p.y - 0.2)
+	everywhere("_burst_look", [p])
 	for u in game.mission.inside_all(_ring):
 		hurt(u, float(a["dmg"]), p, 0.0, "burst")
 		var away: Vector3 = u.global_position - p
 		away.y = 0.0
-		u.velocity = (away.normalized() if away.length() > 0.3 else Vector3(1, 0, 0)) * 9.0 + Vector3(0, 7.0, 0)
+		game.push(u, (away.normalized() if away.length() > 0.3 else Vector3(1, 0, 0)) * 9.0 + Vector3(0, 7.0, 0))
 	smash(p, 4.0, 300.0)
 	doing = "up"
 	_do_t = 0.0
@@ -271,9 +284,27 @@ func _bursting(dt: float) -> void:
 		yaw = atan2(-to.x, -to.z)
 
 
+func _burst_look(p: Vector3) -> void:
+	if game.fx:
+		for i in 26:
+			var d := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+			game.fx._puff(p + d * 2.0, d * 5.0 + Vector3(0, randf_range(5, 14), 0), Color(0.80, 0.62, 0.45, 0.6), 1.0, randf_range(3.0, 5.5), randf_range(1.4, 2.8), -0.6, 1.2, 0.0, 3.0)
+			game.fx._drop(p + d * 1.5, d * 6.0 + Vector3(0, randf_range(6, 15), 0), Color(0.72, 0.54, 0.38), randf_range(1.2, 2.4), randf_range(0.08, 0.3), 1.0, 0.25, 0.012, p.y - 0.2)
+
+
+func _boom_look(p: Vector3) -> void:
+	if game.fx:
+		for i in 30:
+			var d := (-(model.get_node("Mouth") as Node3D).global_basis.z + Vector3(randf_range(-0.6, 0.6), randf_range(-0.4, 0.8), randf_range(-0.6, 0.6))).normalized()
+			game.fx._fire(p, d * randf_range(5.0, 16.0), 1.0, randf_range(2.4, 4.2), randf_range(0.5, 0.9), 1.2, 2.0, randf_range(2.0, 4.0))
+			game.fx._spark(p, d * randf_range(9.0, 24.0), randf_range(0.6, 1.4), 0.05, 7.0, Color(1.0, 0.5, 0.14), 0.9, 0.4)
+
+
 func _swallow() -> void:
 	game.shots._packs.erase(_bait)
 	(_bait["node"] as Node).queue_free()
+	if game.wire:
+		game.wire.tell("pack_gone", [_bait["pos"]])
 	_bait = null
 	belly = true
 	belly_t = {"easy": 7.0, "normal": 7.0, "hard": 6.0}[game.difficulty]
@@ -296,11 +327,7 @@ func boom(mine: bool) -> void:
 	_stop_act()
 	var p := weak_point()
 	game.shots.explode(p, 30.0, 4.0, null, 1, true)
-	if game.fx:
-		for i in 30:
-			var d := (-(model.get_node("Mouth") as Node3D).global_basis.z + Vector3(randf_range(-0.6, 0.6), randf_range(-0.4, 0.8), randf_range(-0.6, 0.6))).normalized()
-			game.fx._fire(p, d * randf_range(5.0, 16.0), 1.0, randf_range(2.4, 4.2), randf_range(0.5, 0.9), 1.2, 2.0, randf_range(2.0, 4.0))
-			game.fx._spark(p, d * randf_range(9.0, 24.0), randf_range(0.6, 1.4), 0.05, 7.0, Color(1.0, 0.5, 0.14), 0.9, 0.4)
+	everywhere("_boom_look", [p])
 	game.shake(p, 12.0)
 	rise = 1.0
 	_switch(true)
@@ -319,7 +346,7 @@ func stun(secs: float) -> void:
 
 ## The bang throws it back through the sand, away from you: its head has to come down in front of you, not on top of you.
 func _thrown_back(dt: float) -> void:
-	var me: Vector3 = game.me.global_position
+	var me: Vector3 = near_you().global_position
 	var away := global_position - me
 	away.y = 0.0
 	var d := away.length()
@@ -401,7 +428,7 @@ func _lands() -> bool:
 		"slam":
 			var d: Vector3 = _danger["dir"]
 			var p: Vector3 = (_danger["pos"] as Vector3) + d * float(_danger["r"]) * 0.7
-			Sfx.play3d("monster_slam", p, 5.0)
+			game.big_sound("monster_slam", p, 5.0)
 			game.shake(p, 12.0)
 			if game.fx:
 				for i in 6:
@@ -419,14 +446,14 @@ func _lands() -> bool:
 				to.y = game.level.ground_at(to.x, to.z)
 				var from := eye()
 				lob(rock_node(0.7, Color(0.66, 0.48, 0.34)), from, to, clampf(from.distance_to(to) / 20.0, 1.0, 2.2) + 0.22 * i, act)
-			Sfx.play3d("spit", eye(), 5.0, 0.7)
+			game.big_sound("spit", eye(), 5.0, 0.7)
 			return true
 	return false
 
 
 func _lob_lands(p: Vector3, a: Dictionary) -> void:
 	super._lob_lands(p, a)
-	Sfx.play3d("rock_smash", p, 2.0, 1.1)
+	game.big_sound("rock_smash", p, 2.0, 1.1)
 	game.shake(p, 4.5)
 	if game.fx:
 		dust(p, 2.6, 9, Color(0.80, 0.62, 0.45, 0.5))
@@ -477,10 +504,14 @@ func _own_pose(st: Dictionary) -> void:
 	st["speed"] = 0.0
 
 
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
+func _live(dt: float) -> void:
+	super._live(dt)
 	if mood == "stun":
 		_thrown_back(dt)
+
+
+## The sand it pushes up while it swims.
+func _ripples(dt: float) -> void:
 	var moving := under and rise <= 0.0 and speed > 0.4 and mood in ["fight", "own"]
 	_mound.visible = moving or doing == "burst" and mood == "fight"
 	if _mound.visible:
@@ -505,7 +536,7 @@ func again(calm := 6.0) -> void:
 	_switch(false)
 	for i in 10:                         # not right under you
 		var q := global_position + Vector3(cos(i * 0.63), 0, sin(i * 0.63)) * 20.0
-		if ways.stands(q) and q.distance_to(game.me.global_position) > 16.0:
+		if ways.stands(q) and q.distance_to(near_you().global_position) > 16.0:
 			global_position = ways.ground(q)
 			break
 

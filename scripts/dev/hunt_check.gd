@@ -1069,12 +1069,17 @@ func _crane() -> void:
 		ok("hold E: that leg is off", b.off[i] and b.tricks_seen() == 1, str(b.off))
 	ok("its belly opens, and it can't move", b.core_open and b.mood == "stun", b.mood)
 	await wait(1.2)
-	stand(b.global_position + Vector3(7.5, 0, 6.0), b.core())
-	await wait(0.5)
-	hp0 = b.hp
-	g.me.guns[0]["ammo"] = 30
-	await fire(1.0, func() -> Vector3: return b.core())
-	ok("and its core counts", hp0 - b.hp > 150.0, "%.0f less in a second" % (hp0 - b.hp))
+	var most := 0.0
+	for side: Vector3 in [Vector3(7.5, 0, 6.0), Vector3(-7.5, 0, 6.0), Vector3(1.0, 0, 9.0), Vector3(7.5, 0, -6.0)]:          # (a leg may stand in the way)
+		if most > 150.0 or not b.core_open:
+			break
+		stand(b.global_position + side, b.core())
+		await wait(0.5)
+		hp0 = b.hp
+		g.me.guns[0]["ammo"] = 30
+		await fire(1.0, func() -> Vector3: return b.core())
+		most = maxf(most, hp0 - b.hp)
+	ok("and its core counts", most > 150.0, "%.0f less in a second" % most)
 	# a box
 	b._stop_act()
 	b.stun_t = 0.0

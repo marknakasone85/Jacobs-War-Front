@@ -20,6 +20,10 @@ var _hop_wait := 0.0
 var _walk_t := 0.0
 
 
+func shares() -> Array:
+	return ["high"]
+
+
 func setup(g: Node, r: Dictionary) -> void:
 	super.setup(g, r)
 	g.bank.add_apes()
@@ -47,10 +51,10 @@ func treads() -> bool:
 
 func _event(e: String) -> void:
 	if e == "beat":
-		game.bank.play("ape/drum", chest(), 9.0, 0.55)
+		game.sound("ape/drum", chest(), 9.0, 0.55)
 		game.shake(global_position, 2.2)
 	elif e == "roar":
-		game.bank.play("ape/hoot", eye(), 9.0, 0.5)
+		game.sound("ape/hoot", eye(), 9.0, 0.5)
 
 
 # ---------------------------------------------------------------- bells
@@ -71,7 +75,7 @@ func stun(secs: float) -> void:
 	ask("stun", 0.0, 0.01)
 	ask("ears", 1.0, 0.35)
 	ask("lid", 0.75, 0.3)
-	game.bank.play("ape/hoot", eye(), 7.0, 0.62)
+	game.sound("ape/hoot", eye(), 7.0, 0.62)
 
 
 func throat() -> Vector3:              # when he can't hear, it's his chest
@@ -260,7 +264,7 @@ func _lands() -> bool:
 				if (j["then"] as Callable).is_valid():
 					(j["then"] as Callable).call(), red)
 			action = act_was               # (the model keeps its pose for the leap)
-			game.bank.play("ape/grunt", eye(), 8.0, 0.6)
+			game.sound("ape/grunt", eye(), 8.0, 0.6)
 			return true
 		"throw":
 			var n := int((act["n"] as Array)[phase - 1])
@@ -271,18 +275,18 @@ func _lands() -> bool:
 				to.y = _floor_at(to)
 				var from: Vector3 = (model.get_node("HandR") as Node3D).global_position
 				lob(rock_node(0.85, Color(0.55, 0.36, 0.28)), from, to, clampf(from.distance_to(to) / 21.0, 1.1, 2.4) + 0.25 * i, act)
-			Sfx.play3d("rock_throw", eye(), 4.0)
+			game.big_sound("rock_throw", eye(), 4.0)
 			return true
 		"pound":
 			var p: Vector3 = _danger["pos"]
-			Sfx.play3d("monster_slam", p, 4.0)
+			game.big_sound("monster_slam", p, 4.0)
 			game.shake(p, 11.0)
 			if game.fx:
 				dust(p, 4.5, 18)
 			wave(p, 19.0, 1.5, float(act["dmg"]) * 0.36, 4.0)
 			return false
 		"swat":
-			Sfx.play3d("monster_whoosh", eye(), 3.0)
+			game.big_sound("monster_whoosh", eye(), 3.0)
 	return false
 
 
@@ -293,10 +297,9 @@ func _floor_at(p: Vector3) -> float:
 
 func _lob_lands(p: Vector3, a: Dictionary) -> void:
 	super._lob_lands(p, a)
-	Sfx.play3d("rock_smash", p, 3.0)
+	game.big_sound("rock_smash", p, 3.0)
 	game.shake(p, 5.0)
-	if game.fx:
-		game.fx.explosion(p, Vector3.UP, 1.2, "he", "concrete")
+	bang_look(p, 1.2, "he", "concrete")
 
 
 ## The roof he can see you best from, but not the one he's on.
@@ -337,12 +340,12 @@ func _smash_bell(dt: float) -> void:
 	game.mission.on_going_for(b)
 	_crouch_then(ways.ground(p), 1.45, 8.0, a, false, func() -> void:
 		if is_instance_valid(b):
-			b.smash())
+			game.mission.smash_bell(b))
 
 
 func _landed_on(p: Vector3, a: Dictionary) -> void:
 	if a.is_empty():                    # on a roof: softer
-		Sfx.play3d("monster_step", p, 4.0)
+		game.big_sound("monster_step", p, 4.0)
 		game.shake(p, 4.0)
 		if game.fx and game.near_camera(p, 90.0):
 			dust(p, 2.6, 8)

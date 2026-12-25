@@ -74,6 +74,54 @@ var _stroll_t := 0.0
 var _cargo_t := 0.0
 
 
+var _paint := -1                  # what the box in its claw is painted like (-1: no box)
+var _held_turn := 0.0
+
+func shares() -> Array:
+	return ["lamp_hp", "off", "dark_t", "core_open", "_claw_do", "_grip", "_boom", "_load", "_talk_t", "_paint", "_held_turn"]
+
+
+func more_shows() -> Array:
+	return ["_lamp_look", "_press_look", "_steam_from", "_box_seen", "_no_boxes"]
+
+
+## The boxes in the air, its lamps, its legs, smoke, the cable: every computer, every step.
+func _seen(dt: float) -> void:
+	_boxes_fly(dt)
+	_boxes_lie(dt)
+	for i in 4:
+		if float(lamp_hp[i]) > 0.0 and _claw_do != "asleep":
+			_lamp[i] = move_toward(_lamp[i], 1.0, dt * (1.2 + 0.7 * i))
+		elif only_seen():
+			_lamp[i] = 0.0
+		_leg[i] = move_toward(_leg[i], 1.0 if off[i] else 0.0, dt * 1.6)
+		_push[i] = move_toward(_push[i], 1.0 if off[i] else 0.0, dt * 6.0)
+	if only_seen():
+		if (_paint >= 0) != is_instance_valid(held):
+			if _paint >= 0:
+				_box_in_claw(_paint)
+			else:
+				held.queue_free()
+				held = null
+		if is_instance_valid(held):
+			held.rotation.y = _held_turn
+	if action == "steam" and act_t >= act_wind and act_t < act_wind + act_time and game.fx:
+		for k in 4:
+			_steam_from(k, 2)
+	_smoke_t -= dt
+	if _smoke_t <= 0.0 and game.fx and mood in ["fight", "own", "film"] and game.near_camera(global_position, 130.0):
+		_smoke_t = 0.14 if speed > 1.0 or action != "" else 0.4
+		for k in 2:
+			var p: Vector3 = (model.get_node("Pipe%d" % k) as Node3D).global_position
+			game.fx._puff(p, Vector3(randf_range(-0.4, 0.4), randf_range(1.5, 3.0), randf_range(-0.4, 0.4)), Color(0.17, 0.17, 0.18, 0.42), 0.35, randf_range(1.4, 2.4), randf_range(1.2, 2.2), 0.8, 0.9, 0.0, 2.0)
+	if tricks_seen() > 0 and speed > 0.5 and game.fx and randf() < dt * 30.0:          # a dragged leg makes sparks
+		for i in 4:
+			if off[i] and randf() < 0.6:
+				var f: Vector3 = (model.get_node("Hit_Foot%d" % i) as Node3D).global_position
+				game.fx._spark(Vector3(f.x, global_position.y + 0.1, f.z), -look() * randf_range(2, 6) + Vector3(randf_range(-2, 2), randf_range(0.5, 3), randf_range(-2, 2)), 0.6, 0.04, 6.0, Color(1.0, 0.7, 0.35), 1.0, 0.4)
+	_hang()
+
+
 func setup(g: Node, r: Dictionary) -> void:
 	super.setup(g, r)
 	_tip = model.get_node("BoomTip")
@@ -131,10 +179,8 @@ func _own_hit(h: Dictionary, dmg: float, shooter: int, at: Vector3, how: String)
 	if i < 0 or float(lamp_hp[i]) <= 0.0 or mood != "fight" or calm_t > 0.0:
 		return false
 	var mine: bool = game.is_person(shooter)
-	if game.me and shooter == game.me.uid:
-		game.stats["hits"] += 1
-		game.stats["heads"] += 1
-		game.hud.on_hit(true, false)
+	if mine:
+		_feels(shooter, 2)
 	if not mine:
 		dmg *= float(hard["team"]) * 1.5
 	if how == "blast":
@@ -145,7 +191,7 @@ func _own_hit(h: Dictionary, dmg: float, shooter: int, at: Vector3, how: String)
 	lamp_hp[i] = float(lamp_hp[i]) - dmg
 	_lamp[i] = minf(_lamp[i], 0.55 + 0.4 * randf())
 	if game.near_camera(at, 80.0) and randf() < 0.5:
-		game.bank.play("break/glass", at, -7.0, 1.5)
+		game.sound("break/glass", at, -7.0, 1.5)
 	if float(lamp_hp[i]) <= 0.0:
 		_lamp_out(i)
 	return true
@@ -156,17 +202,27 @@ func _lamp_out(i: int) -> void:
 	lamp_hp[i] = 0.0
 	_lamp[i] = 0.0
 	_hurt_t = 0.0
-	game.bank.play("break/glass_big" if i < 2 else "break/glass", p, 9.0, 1.1)
-	if game.fx:
-		for k in 26:
-			var d := look() + Vector3(randf_range(-1, 1), randf_range(-0.6, 1.0), randf_range(-1, 1))
-			game.fx._spark(p, d * randf_range(2.0, 9.0), randf_range(0.5, 1.3), 0.05, 8.0, Color(1.0, 0.85, 0.5), 1.0, 0.5)
+	game.sound("break/glass_big" if i < 2 else "break/glass", p, 9.0, 1.1)
+	everywhere("_lamp_look", [p])
 	if lit() == 0:
 		_go_blind()
 	else:
 		game.mission.on_lamp(lit())
 		if lit() == 2:
 			announce("LAMP FAILURE. PLEASE CONTACT THE OFFICE.", 3)
+
+
+func _lamp_look(p: Vector3) -> void:
+	if game.fx:
+		for k in 26:
+			var d := look() + Vector3(randf_range(-1, 1), randf_range(-0.6, 1.0), randf_range(-1, 1))
+			game.fx._spark(p, d * randf_range(2.0, 9.0), randf_range(0.5, 1.3), 0.05, 8.0, Color(1.0, 0.85, 0.5), 1.0, 0.5)
+
+
+func _press_look(p: Vector3) -> void:
+	if game.fx:
+		for k in 30:
+			game.fx._spark(p + Vector3(0, 1.0, 0), Vector3(randf_range(-5, 5), randf_range(1, 8), randf_range(-5, 5)), randf_range(0.5, 1.4), 0.05, 7.0, Color(1.0, 0.7, 0.3), 1.0, 0.5)
 
 
 func _go_blind() -> void:
@@ -177,7 +233,7 @@ func _go_blind() -> void:
 	dark_t = dark_all
 	ask("blind", 1.0, 0.5)
 	ask("brow", 1.0, 0.3)
-	Sfx.play3d("crane_down", eye(), 3.0)
+	game.big_sound("crane_down", eye(), 3.0)
 	announce(["WHO TURNED OFF THE LIGHT?", "GOOD NIGHT.", "IT IS VERY DARK IN HERE."][mini(2, tricks_seen())], 5)
 	if quota():                          # one leg is off in this phase already: this time its belly comes open by itself
 		stun(dark_t)
@@ -222,13 +278,11 @@ func press(i: int, who: Node) -> bool:
 	pressed_now += 1
 	dark_t = 0.0
 	ask("blind", 0.0, 0.3)
-	game.bank.play("hit/metal", button_at(i), 6.0, 0.6)
-	Sfx.play3d("crane_down", button_at(i), 5.0, 0.8)
+	game.sound("hit/metal", button_at(i), 6.0, 0.6)
+	game.big_sound("crane_down", button_at(i), 5.0, 0.8)
 	game.shake(global_position, 7.0)
-	if game.fx:
-		for k in 30:
-			game.fx._spark(button_at(i) + Vector3(0, 1.0, 0), Vector3(randf_range(-5, 5), randf_range(1, 8), randf_range(-5, 5)), randf_range(0.5, 1.4), 0.05, 7.0, Color(1.0, 0.7, 0.3), 1.0, 0.5)
-	_steam_from(i, 14)
+	everywhere("_press_look", [button_at(i)])
+	everywhere("_steam_from", [i, 14])
 	var n := tricks_seen()
 	announce(["LEG ONE IS NOW CLOSED. PLEASE USE ANOTHER LEG.", "LEG TWO IS NOW CLOSED. WE ARE SORRY FOR ANY INCONVENIENCE.", "LEG THREE IS NOW CLOSED. EVERYTHING IS FINE.", "ALL LEGS ARE NOW CLOSED."][n - 1], 5)
 	game.mission.on_pressed(i, who, n)
@@ -254,7 +308,7 @@ func stun(secs: float) -> void:
 	ask("droop", 0.75, 0.6)
 	ask("blind", 0.35, 0.4)
 	ask("brow", 0.8, 0.3)
-	Sfx.play3d("monster_whoosh", global_position + Vector3(0, 7, 0), 0.0, 0.5)
+	game.big_sound("monster_whoosh", global_position + Vector3(0, 7, 0), 0.0, 0.5)
 	_core_hit(true)
 
 
@@ -317,7 +371,7 @@ func wants_rocket() -> bool:
 
 func again(calm := 6.0) -> void:
 	let_go()
-	_clear_boxes()
+	everywhere("_no_boxes")
 	super.again(calm)
 	# the leg you had switched off in this phase works again: everything has to be done once more
 	var keep_ := 0 if phase == 1 else int(NEED[phase - 2])
@@ -345,7 +399,7 @@ func announce(text: String, pri := 3) -> void:
 	if game.clock - _chime_t < 2.5 and pri < 5:
 		return
 	_chime_t = game.clock
-	Sfx.play3d("crane_chime", eye(), 3.0)
+	game.big_sound("crane_chime", eye(), 3.0)
 	_talk_t = 1.1 + text.length() * 0.06
 	game.calls.say("The Stacker", text, pri, "", 0.0, Vector3.INF, Callable(), 0.0)
 
@@ -422,15 +476,15 @@ func begin(id: String, at := Vector3.INF) -> void:
 	_line_for(id)
 	match id:
 		"drop":
-			Sfx.play3d("crane_servo", eye(), 2.0)
+			game.big_sound("crane_servo", eye(), 2.0)
 		"claw":
-			Sfx.play3d("crane_servo", eye(), 2.0, 1.2)
+			game.big_sound("crane_servo", eye(), 2.0, 1.2)
 			_claw_do = "out"
 			_claw_t = 0.0
 		"steam":
-			Sfx.play3d("monster_whoosh", global_position + Vector3(0, 2, 0), 2.0, 0.6)
+			game.big_sound("monster_whoosh", global_position + Vector3(0, 2, 0), 2.0, 0.6)
 		"swing":
-			Sfx.play3d("crane_servo", eye(), 2.0, 0.8)
+			game.big_sound("crane_servo", eye(), 2.0, 0.8)
 			_hold_box()
 			_claw_do = "swing"
 			_claw_t = 0.0
@@ -448,6 +502,7 @@ func _claw_home() -> void:
 	if not _claw_d.is_empty():
 		game.mission.dangers.erase(_claw_d)
 		_claw_d = {}
+	_paint = -1
 	if is_instance_valid(held) and _film_move.is_empty():
 		held.queue_free()
 		held = null
@@ -467,7 +522,7 @@ func _lands() -> bool:
 			game.mission.dangers.append(_claw_d)
 			return true
 		"swing":
-			Sfx.play3d("monster_whoosh", eye(), 5.0, 0.7)
+			game.big_sound("monster_whoosh", eye(), 5.0, 0.7)
 			var c := global_position + look() * 9.0
 			smash(c, float(act["walls"][0]), float(act["walls"][1]))
 			for u in game.mission.inside_all(_danger):
@@ -479,9 +534,6 @@ func _lands() -> bool:
 func _going_on(dt: float) -> void:
 	if action == "steam":
 		_tick -= dt
-		if game.fx:
-			for k in 4:
-				_steam_from(k, 2)
 		if _tick <= 0.0:
 			_tick = 0.2
 			for u in game.mission.inside_all(_danger):
@@ -498,18 +550,11 @@ func _act_over(_id: String) -> void:
 
 
 # ---------------------------------------------------------------- every step
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
+func _live(dt: float) -> void:
+	super._live(dt)
 	_throwing(dt)
-	_boxes_fly(dt)
-	_boxes_lie(dt)
 	_move_claw(dt)
 	_talk_t = maxf(0.0, _talk_t - dt)
-	for i in 4:
-		if float(lamp_hp[i]) > 0.0 and _claw_do != "asleep":
-			_lamp[i] = move_toward(_lamp[i], 1.0, dt * (1.2 + 0.7 * i))
-		_leg[i] = move_toward(_leg[i], 1.0 if off[i] else 0.0, dt * 1.6)
-		_push[i] = move_toward(_push[i], 1.0 if off[i] else 0.0, dt * 6.0)
 	if mood == "fight" and dark_t <= 0.0 and lit() > 0:
 		if float(lamp_hp[_look_lamp]) <= 0.0:
 			for i in 4:
@@ -522,17 +567,6 @@ func _physics_process(dt: float) -> void:
 	_load_t -= dt
 	if _load < 2 and _load_t <= 0.0:
 		_load = 2
-	_smoke_t -= dt
-	if _smoke_t <= 0.0 and game.fx and mood in ["fight", "own", "film"] and game.near_camera(global_position, 130.0):
-		_smoke_t = 0.14 if speed > 1.0 or action != "" else 0.4
-		for k in 2:
-			var p: Vector3 = (model.get_node("Pipe%d" % k) as Node3D).global_position
-			game.fx._puff(p, Vector3(randf_range(-0.4, 0.4), randf_range(1.5, 3.0), randf_range(-0.4, 0.4)), Color(0.17, 0.17, 0.18, 0.42), 0.35, randf_range(1.4, 2.4), randf_range(1.2, 2.2), 0.8, 0.9, 0.0, 2.0)
-	if tricks_seen() > 0 and speed > 0.5 and game.fx and randf() < dt * 30.0:          # a dragged leg makes sparks
-		for i in 4:
-			if off[i] and randf() < 0.6:
-				var f: Vector3 = (model.get_node("Hit_Foot%d" % i) as Node3D).global_position
-				game.fx._spark(Vector3(f.x, global_position.y + 0.1, f.z), -look() * randf_range(2, 6) + Vector3(randf_range(-2, 2), randf_range(0.5, 3), randf_range(-2, 2)), 0.6, 0.04, 6.0, Color(1.0, 0.7, 0.35), 1.0, 0.4)
 
 
 func _own_pose(st: Dictionary) -> void:
@@ -548,7 +582,7 @@ func _own_pose(st: Dictionary) -> void:
 
 
 func _step_down() -> void:
-	game.bank.play("hit/metal", global_position, 3.0, 0.42)
+	game.sound("hit/metal", global_position, 3.0, 0.42)
 
 
 func treads() -> bool:
@@ -586,18 +620,33 @@ func _throwing(dt: float) -> void:
 
 
 ## A box goes up and comes down there.
-func drop_box(to: Vector3, turn: float, secs: float) -> void:
+## A friend's computer: one comes down there, too.
+func _box_seen(to: Vector3, turn: float, secs: float, paint: int) -> void:
+	if only_seen() and boxes.size() < 8:
+		drop_box(to, turn, clampf(secs, 0.2, 9.0), clampi(paint, 0, PAINT.size() - 1))
+
+
+func _no_boxes() -> void:
+	_clear_boxes()
+
+
+func drop_box(to: Vector3, turn: float, secs: float, paint := -1) -> void:
 	to.y = game.level.ground_at(to.x, to.z)
 	var n := MeshInstance3D.new()
-	n.mesh = _box_mesh(randi() % PAINT.size())
+	if paint < 0:
+		paint = randi() % PAINT.size()
+	if game.wire:
+		game.wire.did("beast", "_box_seen", [to, float(turn), float(secs), paint], false)
+	n.mesh = _box_mesh(paint)
 	game.add_child(n)
 	var from: Vector3 = (model.get_node("Load1") as Node3D).global_position
 	n.global_position = from
 	var dir := Vector3(cos(turn), 0, -sin(turn))
 	var a := {"kind": "lane", "pos": to - dir * (BOX.x * 0.5 + 0.5), "dir": dir, "r": BOX.x + 1.0, "wide": BOX.y + 1.2, "t": secs, "all": secs, "stay": 0.0, "what": "box"}
-	game.mission.dangers.append(a)
+	if not only_seen():                  # (what's red comes from the host)
+		game.mission.dangers.append(a)
 	boxes.append({"node": n, "from": from, "to": to, "turn": turn, "t": 0.0, "secs": secs, "d": a, "shade": _shade(to, turn)})
-	Sfx.play3d("rock_throw", from, 3.0, 0.8)
+	game.big_sound("rock_throw", from, 3.0, 0.8)
 
 
 const PAINT := [Color(0.05, 0.42, 0.62), Color(0.16, 0.50, 0.26), Color(0.86, 0.36, 0.04), Color(0.45, 0.16, 0.50), Color(0.80, 0.72, 0.60)]
@@ -663,17 +712,18 @@ func _boxes_fly(dt: float) -> void:
 func _box_bursts(b: Dictionary) -> void:
 	var p: Vector3 = b["to"]
 	var n: Node3D = b["node"]
-	Sfx.play3d("monster_slam", p, 2.0, 1.2)
-	game.bank.play("break/metal", p + Vector3(0, 1, 0), 10.0, 0.6)
-	game.shake(p, 8.0)
-	var a: Dictionary = row["attacks"]["drop"]
-	var d: Dictionary = b["d"]
-	for u in game.mission.inside_all(d):
-		hurt(u, float(a["dmg"]), p, float(a["push"]), "box")
-	smash(p, float(a["walls"][0]), float(a["walls"][1]))
+	if not only_seen():
+		game.big_sound("monster_slam", p, 2.0, 1.2)
+		game.sound("break/metal", p + Vector3(0, 1, 0), 10.0, 0.6)
+		game.shake(p, 8.0)
+		var a: Dictionary = row["attacks"]["drop"]
+		var d: Dictionary = b["d"]
+		for u in game.mission.inside_all(d):
+			hurt(u, float(a["dmg"]), p, float(a["push"]), "box")
+		smash(p, float(a["walls"][0]), float(a["walls"][1]))
 	var fl := {"node": null, "t": 0.0, "spill": null, "walls": []}
 	if game.fx and game.near_camera(p, 110.0):
-		dust(p, 3.4, 14, Color(0.80, 0.78, 0.72, 0.5))
+		_dust(p, 3.4, 14, Color(0.80, 0.78, 0.72, 0.5))
 	if DisplayServer.get_name() != "headless":          # its walls fall outwards, and what was in it rolls about
 		var root := Node3D.new()
 		game.add_child(root)
@@ -762,8 +812,13 @@ func _clear_boxes() -> void:
 func _hold_box() -> void:
 	if is_instance_valid(held):
 		held.queue_free()
+	_paint = randi() % PAINT.size()
+	_box_in_claw(_paint)
+
+
+func _box_in_claw(i: int) -> void:
 	held = MeshInstance3D.new()
-	(held as MeshInstance3D).mesh = _box_mesh(randi() % PAINT.size())
+	(held as MeshInstance3D).mesh = _box_mesh(clampi(i, 0, PAINT.size() - 1))
 	claw.add_child(held)
 	held.position = Vector3(0, -4.5, 0)
 
@@ -809,7 +864,7 @@ func _move_claw(dt: float) -> void:
 				_claw_do = "fall"
 				_claw_t = 0.32
 				_claw_v = claw.global_position
-				Sfx.play3d("monster_whoosh", want, 5.0, 1.2)
+				game.big_sound("monster_whoosh", want, 5.0, 1.2)
 		"fall":
 			grip = 1.0
 			var k := 1.0 - clampf(_claw_t / 0.32, 0.0, 1.0)
@@ -861,6 +916,7 @@ func _move_claw(dt: float) -> void:
 			pull = 14.0
 			if is_instance_valid(held):
 				held.rotation.y = -side + (yaw - claw.rotation.y) + PI * 0.5
+				_held_turn = held.rotation.y
 			if action != "swing":
 				_claw_home()
 		"film":
@@ -873,7 +929,6 @@ func _move_claw(dt: float) -> void:
 	if claw.global_position.distance_to(_tip.global_position) > 70.0:
 		claw.global_position = _home()
 	_grip = move_toward(_grip, grip, dt * 3.5)
-	Crane.spread(claw, _grip)
 	# the boom points at it, or hangs about in front
 	var by := 0.10 * sin(game.clock * 0.6)
 	var bp := 0.28 if mood != "sleep" else 0.38
@@ -888,6 +943,11 @@ func _move_claw(dt: float) -> void:
 	_boom.x = lerp_angle(_boom.x, by, minf(1.0, dt * 4.5))
 	_boom.y = lerpf(_boom.y, bp, minf(1.0, dt * 4.5))
 	# and the cable between them
+
+
+## The cable, and how far its claw is open.
+func _hang() -> void:
+	Crane.spread(claw, _grip)
 	var a := _tip.global_position
 	var b := claw.global_position + Vector3(0, 1.0, 0)
 	var l := maxf(0.05, a.distance_to(b))
@@ -911,8 +971,8 @@ func _grab() -> void:
 	game.mission.dangers.erase(_claw_d)
 	_claw_d = {}
 	var p := _claw_to
-	Sfx.play3d("monster_slam", p, 1.0, 1.5)
-	game.bank.play("break/metal", p + Vector3(0, 1, 0), 6.0, 0.9)
+	game.big_sound("monster_slam", p, 1.0, 1.5)
+	game.sound("break/metal", p + Vector3(0, 1, 0), 6.0, 0.9)
 	game.shake(p, 5.0)
 	if game.fx and game.near_camera(p, 90.0):
 		dust(p, 2.0, 8, Color(0.80, 0.78, 0.72, 0.5))

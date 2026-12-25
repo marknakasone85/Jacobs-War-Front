@@ -10,6 +10,7 @@ signal closed
 const G := preload("res://scripts/line/guns.gd")
 const Levels := preload("res://scripts/line/levels.gd")
 const Quick := preload("res://scripts/line/mission_quick.gd")
+const Beasts := preload("res://scripts/line/beasts.gd")
 const Version := preload("res://scripts/line/version.gd")
 const GOLD := Color(1.0, 0.82, 0.38)
 const INK := Color(0.93, 0.93, 0.9)
@@ -29,6 +30,8 @@ var _went := false
 static var tested := false          # tests: the flags count once, not every time the start screen comes back
 var _word := ""
 var _against: HBoxContainer
+var _prey: HBoxContainer
+var _where: HBoxContainer
 var _ask_t := 0.0                  # the first time: seconds until it really looks round
 var _deaf: Label
 
@@ -226,7 +229,7 @@ func _fill_list() -> void:
 
 func _host() -> void:
 	var n := Levels.by_id(Settings.arg("line-level")) if Settings.has_arg("line-level") else int(Profile.data.get("line_level", 1))
-	Net.lobby_cfg = Net._clean_cfg({"mode": "line", "level": n, "fight": Settings.arg("line-mode", str(Profile.data.get("line_mode", "story"))), "army": Settings.arg("army", str(Profile.data.get("line_army", "rifles"))),
+	Net.lobby_cfg = Net._clean_cfg({"mode": "line", "level": n, "fight": Settings.arg("line-mode", str(Profile.data.get("line_mode", "story"))), "army": Settings.arg("army", str(Profile.data.get("line_army", "rifles"))), "hunt": int(Settings.arg("hunt", str(Profile.data.get("line_hunt", 1)))),
 		"difficulty": Settings.arg("difficulty", str(Profile.data.get("line_difficulty", "easy"))), "test": Settings.has_arg("line-level")})
 	var why := Net.host_game()
 	if why != "":
@@ -265,15 +268,25 @@ func _lobby_page() -> void:
 		var md := HBoxContainer.new()
 		md.add_theme_constant_override("separation", 5)
 		_box.add_child(md)
-		for q in [["story", "The story"], ["force", "Beat their army"], ["flags", "Capture the flag"]]:
-			_cards.append(["fight", q[0], _pick(md, q[1], func() -> void: _choose("fight", q[0]), 190)])
+		for q in [["story", "The story"], ["force", "Beat their army"], ["flags", "Capture the flag"], ["hunt", "Hunt a monster"]]:
+			_cards.append(["fight", q[0], _pick(md, q[1], func() -> void: _choose("fight", q[0]), 172)])
 		_against = HBoxContainer.new()             # who you're fighting in a battle
 		_against.add_theme_constant_override("separation", 5)
 		md.add_child(_against)
-		_text(_against, "   Against  ", 20, INK, false)
+		_text(_against, " Against ", 20, INK, false)
 		for a in Quick.ARMIES:
-			_cards.append(["army", a, _pick(_against, Quick.ARMIES[a]["name"], func() -> void: _choose("army", a), 130)])
+			_cards.append(["army", a, _pick(_against, Quick.ARMIES[a]["name"], func() -> void: _choose("army", a), 118)])
+		_prey = HBoxContainer.new()                # which monster
+		_prey.add_theme_constant_override("separation", 5)
+		_box.add_child(_prey)
+		for i in Beasts.ROWS.size():
+			var hb := _pick(_prey, str(Beasts.ROWS[i]["name"]), func() -> void: _choose("hunt", i + 1), 138)
+			hb.disabled = not Beasts.with_friends(i + 1, Net.lobby_cfg.get("test", false) == true)
+			hb.visible = Beasts.ready(i + 1)
+			hb.add_theme_font_size_override("font_size", 16)
+			_cards.append(["hunt", i + 1, hb])
 		var lv := HBoxContainer.new()
+		_where = lv
 		lv.add_theme_constant_override("separation", 5)
 		_box.add_child(lv)
 		for r in Levels.ROWS:
@@ -339,9 +352,14 @@ func _changed() -> void:
 		_what.text = "Level %d: %s.  %s   (%s)" % [int(r["n"]), r["name"], r["where"], how] if fight == "story" else "%s: %s, against %s.   (%s)" % ["Capture the flag" if fight == "flags" else "Beat their army", r["name"], Quick.ARMIES[str(c.get("army", "rifles"))]["name"], how]
 		var go := _box.find_child("Start", true, false) as Button
 		if go:
-			go.text = "START THE MISSION" if fight == "story" else "START THE BATTLE"
+			go.text = {"story": "START THE MISSION", "hunt": "START THE HUNT"}.get(fight, "START THE BATTLE")
+		if fight == "hunt":
+			var br: Dictionary = Beasts.row(int(c.get("hunt", 1)))
+			_what.text = "%s, %s.  %s   (%s)" % [br["name"], br["title"], br["where"], how]
 		if is_instance_valid(_against):
-			_against.visible = fight != "story"
+			_against.visible = fight in ["force", "flags"]
+			_prey.visible = fight == "hunt"
+			_where.visible = fight != "hunt"
 		for k in _cards:
 			if is_instance_valid(k[2]):
 				(k[2] as Button).set_pressed_no_signal(str(c.get(k[0], "")) == str(k[1]))

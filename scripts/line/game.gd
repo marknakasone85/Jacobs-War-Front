@@ -190,7 +190,7 @@ func _ready() -> void:
 		n = 1
 	if wire:
 		n = int(Net.battle_cfg["level"])
-	var hunt := Beasts.picked() if wire == null else 0          # a monster hunt brings its own map
+	var hunt := Beasts.picked()          # a monster hunt brings its own map
 	if hunt > 0:
 		n = Levels.by_id(str(Beasts.row(hunt)["level"]))
 	level_info = Levels.row(n)
@@ -413,8 +413,34 @@ func note_for(id: int, text: String) -> void:
 ## A sound that's no shot, no explosion and no step: everybody near should hear it, on every computer.
 func sound(key: String, p: Vector3, db := 0.0, pitch := 1.0) -> void:
 	bank.play(key, p, db, pitch)
-	if wire and wire.loud == 0:          # (while the mission talks, bank.gd passes it on)
+	if wire and wire.loud == 0 and wire.mute == 0:          # (while the mission talks, bank.gd passes it on)
 		wire.tell("sound", [key, p, float(db), float(pitch)])
+
+
+## A big noise (sfx.gd's own sounds): everybody hears it.
+func big_sound(key: String, p: Vector3, db := 0.0, pitch := 1.0) -> void:
+	Sfx.play3d(key, p, db, pitch)
+	if wire and wire.mute == 0:
+		wire.tell("sfx", [key, p, float(db), float(pitch)])
+
+
+## Something throws somebody (from here on he goes this fast). A friend's computer moves its own soldier.
+func push(u: Node, v: Vector3) -> void:
+	if wire and wire.not_mine(u):
+		if wire.host:
+			wire.tell_to(u.peer, "push", [v])
+		return
+	u.velocity = v
+
+
+## Coins for whoever did it, on whichever computer that is. `stat` = what else it counts as ("drums").
+func reward(id: int, coins: int, word: String, stat := "") -> void:
+	if me and id == me.uid:
+		if stats.has(stat):
+			stats[stat] += 1
+		hud.coin(coins, word)
+	elif wire and wire.host and is_person(id):
+		wire.tell_to(by_uid(id).peer, "coin", [coins, word, stat])
 
 
 ## How long somebody has been holding E on this (the safe, a bomb...).
@@ -1535,7 +1561,7 @@ func _process(dt: float) -> void:
 		if Sfx.has_method("music_intensity"):
 			Sfx.music_intensity(clampf(_heat * 1.2, 0.0, 1.0) if playing else 0.15)
 	_camera(dt)
-	if Settings.has_arg("line-shots") and playing:
+	if Settings.has_arg("line-shots") and (playing or Settings.has_arg("shot-films")):
 		_shot_t -= dt
 		if _shot_t <= 0.0:
 			_shot_t = float(Settings.arg("shot-every", "8"))
@@ -1546,9 +1572,26 @@ func _process(dt: float) -> void:
 				img.save_jpg("%s/%03d_step%d.jpg" % [Settings.arg("line-shots"), _shot_n, mission.step], 0.9)
 
 
+## With friends: whoever stands where your eyes are loses his head for a moment (only on your screen): you'd look at the inside of a helmet.
+func _heads() -> void:
+	for u in people():
+		if u == me or not is_instance_valid(u) or u.model == null:
+			continue
+		var gone: bool = cam.global_position.distance_to(u.eye()) < 0.55
+		if gone == (u.get_meta("no_head", false) == true):
+			continue
+		u.set_meta("no_head", gone)
+		var sk := u.model.get_node_or_null("Skeleton") as Skeleton3D
+		var b := sk.find_bone("Head") if sk else -1
+		if b >= 0:
+			sk.set_bone_pose_scale(b, Vector3.ONE * (0.01 if gone else 1.0))
+
+
 func _camera(dt: float) -> void:
 	if me == null:
 		return
+	if wire:
+		_heads()
 	# recoil: a kick, then a spring back
 	_kick += _kick_v * dt
 	_kick_v = _kick_v.lerp(Vector2.ZERO, minf(1.0, dt * 13.0))
@@ -1612,7 +1655,7 @@ func _print_probe() -> void:
 			where[k] = str(where.get(k, "")) + " %s%s" % [u.brain.tactic if u.brain else "-", "" if u.speed > 0.4 else "(stands)"]
 		print("LINE foes ", where)
 	var few := foes()
-	if few.size() <= 2:                       # the last ones: where are they, and why are they still there?
+	if few.size() <= 2 and me:                # the last ones: where are they, and why are they still there?
 		for u in few:
 			print("LINE last %s at %s h %.1f (%s) %.0f m away, %s, sees %s, seen %s" % [u.kit_id, str(plan_of(u.global_position).snappedf(0.1)), u.global_position.y, level.place_name(u.global_position), u.global_position.distance_to(me.global_position),
 				u.brain.tactic if u.brain else "", str(u.brain.sees) if u.brain else "", str(can_see(me, u))])

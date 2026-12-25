@@ -42,13 +42,32 @@ afterwards they live in your team room.
 
 <img src="screenshots/hold/those-arent-rocks.jpg" width="100%" alt="A huge red lizard asleep in a town square, one eye open">
 
-*"Those aren't rocks."* Something is asleep in the harbour square, and it snores smoke. Every monster has its own trick; shooting at it for ten
-minutes isn't one. All of them are our own.
+*"Those aren't rocks."* Eight monsters on the maps of the story, for you and your fire team, or for you and your friends. All of them are our own,
+and none of them is really bad: somebody woke them up. Every one has a trick, and shooting at it for ten minutes isn't it.
+
+<table>
+<tr>
+<td width="50%"><img src="screenshots/hold/missing-tram.jpg" width="100%" alt="A yellow tram on a high roof, with big blue hands around it"><br><b>Thunderback.</b> The yellow tram left its stop this morning and never arrived.</td>
+<td width="50%"><img src="screenshots/hold/old-granite.jpg" width="100%" alt="A giant made of rocks with a glowing blue crystal in the snow"><br><b>Old Granite.</b> The snowplough driver counts the rocks every morning. Today there's one too many.</td>
+</tr>
+<tr>
+<td><img src="screenshots/hold/burrower.jpg" width="100%" alt="A sand worm as tall as a house between red cliffs"><br><b>The Burrower.</b> Three trucks drove into this valley. It hunts by ear.</td>
+<td><img src="screenshots/hold/riverlong.jpg" width="100%" alt="A giant anaconda with its mouth open in the jungle"><br><b>Riverlong.</b> The fishermen say the river has moved. Rivers don't move.</td>
+</tr>
+<tr>
+<td><img src="screenshots/hold/duskwing.jpg" width="100%" alt="A giant moth at a lamp under the northern lights"><br><b>Duskwing.</b> The lamps went out one after the other. And somebody has eaten eleven woolly jumpers.</td>
+<td><img src="screenshots/hold/stacker.jpg" width="100%" alt="A yellow crane on four legs, looking for cargo"><br><b>The Stacker.</b> "MORE CARGO DETECTED."</td>
+</tr>
+<tr>
+<td colspan="2"><img src="screenshots/hold/ember-queen.jpg" width="100%" alt="A red dragon with spread wings beside a water tower"><br><b>The Ember Queen.</b> The smoke over the volcano is looking at us.</td>
+</tr>
+</table>
 
 ## And
 
 - **Quick Battle** and **Capture the Flag** on every map of the story, against the army you choose.
-- **Play together** on the same Wi-Fi: one of you hosts, the others press the green button. No code, no accounts, no internet.
+- **Play together** on the same Wi-Fi, up to five of you: every level, every battle, every monster. One of you hosts, the others press the green button.
+  No code, no accounts, no internet. Come late, leave early, come back: it goes on.
 - **The team room:** coins for everything you do well. Scopes, suppressors, four pistols, a 40 mm launcher under your rifle, a heartbeat sensor,
   and Pixel, the drone guy.
 - **Things break.** Guard towers fall after two grenades, walls crack and open. Bullets only leave holes.

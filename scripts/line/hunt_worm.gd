@@ -18,6 +18,15 @@ var _pack_t := 0.0
 var _press_b := 0.0
 
 
+func more_shows() -> Array:
+	return ["_truck_comes", "_no_truck", "_sand_up", "_burp_look"]
+
+
+## A friend's computer: a new step.
+func _seen(_n: int) -> void:
+	_packs_for_all()
+
+
 func _place() -> void:
 	_check = at(265.5, 5.5)
 	for d in [[248.6, 49.4], [207.4, 121], [172.4, 57.4], [123.4, 54.0]]:
@@ -27,7 +36,7 @@ func _place() -> void:
 	beast = _own_beast()
 	for n in SLABS:
 		for q in SLABS[n]:
-			_slab(at(q[0], q[1]), randf_range(2.5, 3.0))
+			_slab(at(q[0], q[1]), 2.75 + 0.25 * sin(float(q[0]) + float(q[1]) * 1.7))          # (not by chance: you stand on them)
 	beast.put(at(249, 36), 0.0)
 	beast.look_at_me = false
 	# one of the trucks that didn't come out
@@ -57,7 +66,7 @@ func _slab(p: Vector3, r: float) -> void:
 	var b := Beast.Monsters.SB.new()
 	b.use("rock")
 	b.paint(1.0, 0.9)
-	Beast.Monsters.rock(b, Vector3.ZERO, Vector3(r * 2.1, 0.62, r * 2.0), Basis(Vector3.UP, randf() * TAU), randi() % 900, 4, 0.18, 0.05, 0.0, 0.0, Color(0.60, 0.47, 0.38))
+	Beast.Monsters.rock(b, Vector3.ZERO, Vector3(r * 2.1, 0.62, r * 2.0), Basis(Vector3.UP, fposmod(p.x * 1.3 + p.z, TAU)), int(absf(p.x * 7.0 + p.z * 3.0)) % 900, 4, 0.18, 0.05, 0.0, 0.0, Color(0.60, 0.47, 0.38))
 	var m := MeshInstance3D.new()
 	m.mesh = b.commit("slab")
 	Beast.Monsters.dress_mesh(m, "golem", false)
@@ -162,15 +171,17 @@ func _soon(secs: float, what: Callable) -> void:
 	_after.append([secs, what])
 
 
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
-	if step == 0 or done:
-		return
+func _each(dt: float) -> void:
 	for q in _after.duplicate():
 		q[0] = float(q[0]) - dt
 		if float(q[0]) <= 0.0:
 			_after.erase(q)
 			(q[1] as Callable).call()
+	if not game.playing and _parked.size() > 0:
+		_team_moves()
+
+
+func _each_seen(dt: float) -> void:
 	_beep_t -= dt
 	if _beep_t <= 0.0 and step >= 2:
 		_beep_t = 0.5
@@ -185,8 +196,6 @@ func _physics_process(dt: float) -> void:
 			_pack_t = 0.0
 			game.me.satchels += 1
 			game.hud.note("Another bomb pack")
-	if not game.playing and _parked.size() > 0:
-		_team_moves()
 
 
 func _beep(p: Vector3, pitch: float) -> void:
@@ -218,12 +227,18 @@ func _hunting(_dt: float, me: Vector3) -> void:
 	aim_name = str(row["name"])
 	_tag = "ITS MOUTH"
 	if beast.under and beast.mood == "fight":
-		for k in game.shots.packs_of(game.me):
+		for k in our_packs():
 			if not beast.soft(k["pos"]):
 				now("IT CAN'T GET AT THAT PACK. PUT ONE ON THE SAND", 1.5, true)
 
 
 # ---------------------------------------------------------------- a truck, and then no truck
+func _truck_comes() -> void:
+	_truck_ = (load("res://scripts/line/truck_model.gd") as GDScript).build()
+	game.add_child(_truck_)
+	mover("truck", _truck_)
+
+
 func _meet_it() -> void:
 	if _told.has("met"):
 		return
@@ -231,8 +246,7 @@ func _meet_it() -> void:
 	tasks[0][1] = true
 	beast.mood = "film"
 	game.calls._queue.clear()
-	_truck_ = (load("res://scripts/line/truck_model.gd") as GDScript).build()
-	game.add_child(_truck_)
+	all_do("_truck_comes")
 	var from := at(244.5, 58.0)
 	var there := at(250.0, 37.0)
 	var road := there - from
@@ -254,17 +268,19 @@ func _meet_it() -> void:
 				_soon(1.6 + i * 0.35, func() -> void: game.shake(there, 5.0))},
 		{"secs": 3.6, "from": there + f * 16.0 - side * 4.0 + Vector3(0, 1.7, 0), "to": there + f * 18.0 - side * 4.4 + Vector3(0, 1.9, 0), "at": there + Vector3(0, 6.6, 0), "fov": 68.0, "each": func(dt: float, _k: float) -> void: _swallows_truck(dt), "run": func() -> void:
 			beast.look_at_me = false
-			Sfx.play3d("monster_emerge", there, 7.0)
+			game.big_sound("monster_emerge", there, 7.0)
 			game.shake(there, 16.0)
-			_sand_up(there)},
+			all_do("_sand_up", [there], false)},
 		{"secs": 3.8, "from": there + f * 14.5 + side * 2.6 + Vector3(0, 1.4, 0), "to": there + f * 16.0 + side * 3.0 + Vector3(0, 1.6, 0), "at": there + Vector3(0, 7.4, 0), "fov": 70.0, "name": true, "run": func() -> void:
 			beast.rise = 1.0
-			_no_truck()
+			if _truck_:
+				all_do("_no_truck")
 			put_us(_by(at(CHECKS[0][0], CHECKS[0][1])), 0.4)
 			beast.roar()}],
 		func() -> void:
 			game.calm = false
-			_no_truck()
+			if _truck_:
+				all_do("_no_truck")
 			beast._stop_act()
 			beast.look_at_me = true
 			beast.dig()
@@ -286,7 +302,8 @@ func _swallows_truck(dt: float) -> void:
 		_truck_.rotation.x = minf(1.30, maxf(0.0, _lift - 0.25) * 2.0)
 		_truck_.scale = Vector3.ONE * lerpf(1.0, 0.66, clampf(_lift - 0.9, 0.0, 1.0))
 	else:
-		_no_truck()
+		if _truck_:
+			all_do("_no_truck")
 		if not _told.has("gulp"):
 			_told["gulp"] = true
 			game.bank.play("break/metal", beast.eye(), 9.0, 0.6)
@@ -346,7 +363,7 @@ func on_boom(mine: bool) -> void:
 	_press_b = 0.0
 	if mine:
 		tricks += 1
-		game.hud.coin(25, "burp!")
+		game.reward(by().uid, 25, "burp!")
 	now("IT'S KNOCKED SILLY. SHOOT ITS MOUTH!", beast.stun_t, true)
 	shout("heavy", ["That's what I call indigestion!", "Ha! Too spicy? Shoot it in the mouth!", "Down it comes! Everybody fire!"][randi() % 3], beast.weak_point(), func() -> bool: return beast.mood == "stun")
 
@@ -364,6 +381,10 @@ func b_waits() -> bool:
 	return step >= 2 and step <= 4 and not beast.belly
 
 
+func b_talks() -> bool:
+	return beast.belly
+
+
 func _blast(p: Vector3, _r: float, who: Node) -> void:
 	if step >= 2 and step <= 4 and who != null and int(who.team) == 1:
 		beast.startled(p)
@@ -378,7 +399,7 @@ func _team_waits() -> void:
 		for s in beast.slabs:
 			if best.is_empty() or (s["pos"] as Vector3).distance_to(u.global_position) < (best["pos"] as Vector3).distance_to(u.global_position):
 				best = s
-		if best.is_empty() or (best["pos"] as Vector3).distance_to(game.me.global_position) > 30.0:
+		if best.is_empty() or (best["pos"] as Vector3).distance_to(near_you(best["pos"]).global_position) > 30.0:
 			continue
 		var a := float(int(u.uid) % 4) * TAU / 4.0
 		var p: Vector3 = (best["pos"] as Vector3) + Vector3(cos(a), 0, sin(a)) * float(best["r"]) * 0.5
@@ -461,8 +482,8 @@ func _goodbye() -> void:
 			if k > 0.18:
 				beast.rise = move_toward(beast.rise, 0.0, dt / 2.2), "run": func() -> void:
 			_soon(0.9, func() -> void:
-				Sfx.play3d("monster_emerge", b, 0.0, 1.2)
-				_sand_up(b))},
+				game.big_sound("monster_emerge", b, 0.0, 1.2)
+				all_do("_sand_up", [b], false))},
 		{"secs": 5.4, "from": b + f * 13.5 + Vector3(0, 2.6, 0), "to": b + f * 15.5 + Vector3(0, 6.0, 0), "at": func() -> Vector3: return beast.global_position.lerp(b, 0.25) + Vector3(0, 0.6, 0), "fov": 50.0, "text": "It never liked trucks. Too crunchy.", "run": func() -> void:
 			beast.rise = 0.0
 			beast._switch(false)
@@ -485,6 +506,10 @@ func _burp() -> void:
 	beast._hurt_t = 0.0
 	beast.voice("monster_hurt", 4.0, 0.62)
 	game.shake(beast.global_position, 6.0)
+	all_do("_burp_look", [], false)
+
+
+func _burp_look() -> void:
 	if game.fx:
 		var p := beast.eye()
 		for i in 20:

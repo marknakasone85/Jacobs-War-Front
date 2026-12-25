@@ -109,9 +109,9 @@ func break_up() -> void:
 	broken = true
 	_want = 1.0
 	_crack = 1.0
-	game.bank.play("break/glass_big", global_position, 6.0, 0.55)
-	game.bank.play("break/rock", global_position, 5.0, 0.7)
-	Sfx.play3d("monster_slam", global_position, 3.0, 1.2)
+	game.sound("break/glass_big", global_position, 6.0, 0.55)
+	game.sound("break/rock", global_position, 5.0, 0.7)
+	game.big_sound("monster_slam", global_position, 3.0, 1.2)
 	game.shake(global_position, 10.0)
 	if game.fx:
 		for i in 3:

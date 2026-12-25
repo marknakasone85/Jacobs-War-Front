@@ -18,6 +18,7 @@ signal player_left(id: int)
 
 const GD := preload("res://scripts/data/game_data.gd")
 const Levels := preload("res://scripts/line/levels.gd")
+const Beasts := preload("res://scripts/line/beasts.gd")
 const GAME_PORT := 24680
 const DISCOVERY_PORT := 24681
 const QUERY_PORT := 24682          # a host answers "any games here?" questions on this one
@@ -444,7 +445,7 @@ static func _clean_cfg(cfg) -> Dictionary:
 		var hard := str(cfg.get("difficulty", "easy"))
 		var fight := str(cfg.get("fight", "story"))
 		var army := str(cfg.get("army", "rifles"))
-		return {"mode": "line", "fight": fight if fight in ["story", "force", "flags"] else "story", "army": army if army in ["rifles", "storm", "iron", "all"] else "rifles", "level": n if Levels.with_friends(n, cfg.get("test", false) == true) else 1, "difficulty": hard if hard in ["easy", "normal", "hard"] else "easy", "test": cfg.get("test", false) == true,
+		return {"mode": "line", "fight": fight if fight in ["story", "force", "flags", "hunt"] else "story", "hunt": Beasts.together(cfg.get("hunt", 1), cfg.get("test", false) == true), "army": army if army in ["rifles", "storm", "iron", "all"] else "rifles", "level": n if Levels.with_friends(n, cfg.get("test", false) == true) else 1, "difficulty": hard if hard in ["easy", "normal", "hard"] else "easy", "test": cfg.get("test", false) == true,
 			"epoch": clampi(int(cfg.get("epoch", 0)) if typeof(cfg.get("epoch", 0)) in [TYPE_INT, TYPE_FLOAT] else 0, 0, 255)}
 	if not mode in ["wifi", "quick", "campaign", "monster"]:
 		return {}
