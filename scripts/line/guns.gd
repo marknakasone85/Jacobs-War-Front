@@ -48,6 +48,7 @@ const KIT := {
 	"e_mg": {"name": "Machine gunner", "guns": ["mg"], "grenades": 0, "hp": 115.0, "speed": 0.8, "body": "heavy"},
 	"e_sniper": {"name": "Sniper", "guns": ["sniper"], "grenades": 0, "hp": 65.0, "speed": 0.95, "body": "scout"},
 	"e_rocket": {"name": "Rocket soldier", "guns": ["launcher", "smg"], "grenades": 0, "hp": 85.0, "speed": 0.9, "body": "heavy"},
+	"e_car": {"name": "Armoured car", "guns": ["mg"], "hp": 620.0, "speed": 1.0, "body": "heavy"},
 	"e_storm": {"name": "Raider", "guns": ["smg"], "grenades": 2, "hp": 85.0, "speed": 1.08, "body": "engineer"},
 }
 

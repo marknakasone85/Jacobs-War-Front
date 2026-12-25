@@ -222,6 +222,9 @@ def write(name, c, ogg):
     path = os.path.join(OUT, name + (".ogg" if ogg else ".wav"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     enc = ["-c:a", "libvorbis", "-q:a", "5"] if ogg else ["-c:a", "pcm_s16le"]
+    # shots and blasts are one sharp spike and then almost nothing: squeeze the spike so the body of the sound is heard
+    if name.startswith(("guns/", "boom/", "break/")):
+        enc = ["-af", "acompressor=threshold=0.05:ratio=5:attack=0.4:release=70:makeup=5,alimiter=limit=0.89:attack=0.5:release=30:level=0"] + enc
     subprocess.run([FF, "-nostdin", "-v", "error", "-y", "-f", "s16le", "-ar", str(R), "-ac", "1", "-i", "-"] + enc +
                    ["-map_metadata", "-1", path], input=c, check=True)
     return path

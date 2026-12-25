@@ -258,6 +258,9 @@ func _contact(s: Node, e: Node) -> void:
 		"e_mg":
 			text = _pick(["Machine gun, %s! Keep your heads down!", "Machine gun! %s! Stay off the street!"]) % (w if w != "" else dir_word(p))
 			pri = 3
+		"e_car":
+			text = "Armoured car, %s! Rockets, grenades, anything that goes bang!" % (w if w != "" else dir_word(p))
+			pri = 4
 		"e_sniper":
 			text = "Sniper, %s! Don't stop moving!" % (w if w != "" else dir_word(p))
 			pri = 3
@@ -282,6 +285,7 @@ func on_shot_at(e: Node) -> void:
 	var s := _voice_for(game.me.global_position)
 	if s == null or w == "":
 		return
+	w = w.replace("by the ", "beside the ") if w.begins_with("by ") else w
 	var up: bool = p.y > game.me.global_position.y + 2.5
 	var t := _pick(["You're taking fire from %s!", "Shooter, %s! Get down!", "They're shooting at you from %s!"]) % w
 	if up and randf() < 0.5:

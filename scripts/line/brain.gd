@@ -49,6 +49,7 @@ var _look_at := Vector3.INF
 var _flank := Vector3.INF
 var _flank_until := 0.0
 var _stuck_n := 0
+var _frag_t := 0.0
 var _side := 1.0
 var _wander_t := 0.0
 var _skill := 1.0                 # error multiplier of this one
@@ -128,7 +129,9 @@ func _watch() -> void:
 		var d: float = eye.distance_to(u.global_position)
 		if d > SEE:
 			continue
-		var k: float = d * (0.55 if u == target else 1.0) * (1.9 if u.downed else 1.0) * (0.8 if u.uid == me.last_shooter else 1.0)
+		var k: float = d * (0.55 if u == target else 1.0) * (0.8 if u.uid == me.last_shooter else 1.0)
+		if u.kit_id == "e_car":
+			k *= 0.5 if _has_rockets() else 2.6        # bullets don't hurt it: leave it to whoever has something that does
 		if k >= best_k:
 			continue
 		var to: Vector3 = (u.chest() - eye).normalized()
@@ -164,6 +167,10 @@ func _watch() -> void:
 	sees = true
 	seen_t = game.clock
 	known = best.global_position
+
+
+func _has_rockets() -> bool:
+	return me.guns.size() > 1 and str(me.guns[1]["id"]) == "launcher" and int(me.guns[1]["ammo"]) + int(me.guns[1]["spare"]) > 0
 
 
 # ---- Scorn's soldiers
@@ -365,6 +372,11 @@ func _think_squad() -> void:
 		c["crouch"] = false
 		_go(_spot_by(base), away > 11.0)
 		return
+	if sees and target and target.kit_id == "e_car" and me.grenades > 0 and game.clock > _frag_t:
+		var dc: float = me.global_position.distance_to(target.global_position)
+		if dc > 8.0 and dc < 26.0:
+			_frag_t = game.clock + _rng.randf_range(6.0, 11.0)
+			game.shots.lob(me, target.global_position + Vector3(0, 0.5, 0))
 	var fight: bool = known != Vector3.INF and game.clock - seen_t < 5.0
 	if fight:
 		if _in_cover():
@@ -586,5 +598,5 @@ func _trigger(dt: float, d: float, off: float) -> void:
 		elif me.kit_id == "sniper":
 			want = 1 if d < 16.0 and sees else 0
 		elif me.kit_id == "heavy":
-			want = 0
+			want = 1 if target and is_instance_valid(target) and target.kit_id == "e_car" and _has_rockets() else 0
 		c["slot"] = want

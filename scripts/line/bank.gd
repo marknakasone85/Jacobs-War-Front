@@ -6,10 +6,26 @@ extends Node
 const DIR := "res://sounds"
 const VOICES := 44
 const SOUND_SPEED := 340.0
-## Decibels for a whole group, or for one name (the longest match wins). 0 = as loud as the file.
+## Decibels for a whole group, or for one name (the name wins). Measured with scripts/dev/sound_levels.gd, not guessed.
 const LOUD := {
-	"guns": 4.0, "guns/rifle_far": 2.0, "guns/pistol_near": 2.0, "reload": -10.0, "big": 10.0, "boom": 9.0,
-	"boom/distant": 4.0, "break": -1.0, "hit": -9.0, "door": -6.0, "step": -15.0, "step/snow": -13.0, "loop": -6.0, "weather": 0.0}
+	"big/howitzer": 2.0, "big/howitzer_short": 1.4, "big/rocket": 7.0, "big/rocket_close": 3.5, "big/tank_gun": 9.6,
+	"boom/bang": 2.8, "boom/blast": 11.9, "boom/cannon": 5.3, "boom/distant": -5.0, "break/glass": -0.3,
+	"break/glass_big": 9.7, "break/metal": -3.4, "break/rock": 8.5, "break/wood": 3.9, "door/metal_open": -3.1,
+	"door/wood_slam": -9.9, "guns/ak_far": 5.5, "guns/ak_near": 3.8, "guns/mg_far": 6.2, "guns/mg_near": 4.0,
+	"guns/pistol_far": 12.9, "guns/pistol_near": 5.4, "guns/rifle_far": 6.1, "guns/rifle_near": 4.1,
+	"guns/shotgun_far": 6.8, "guns/shotgun_near": 4.5, "guns/smg_far": 10.4, "guns/smg_near": 6.8,
+	"guns/sniper_far": 5.2, "guns/sniper_near": 5.2, "hit/metal": 7.5, "hit/stone": -8.3, "hit/wood": -17.6,
+	"loop": -6.0, "reload/pistol": -5.0, "reload/pump": -17.5, "reload/rifle": -8.4, "reload/rifle_b": -12.5,
+	"reload/shotgun": -0.1, "step/concrete": -12.2, "step/grass": -1.0, "step/gravel": -7.7, "step/mud": -4.6,
+	"step/snow": -8.0, "step/stairs": -13.7, "step/stone": -6.7, "step/wood": -16.2, "weather/siren": 14.7,
+	"weather/thunder": -6.0}
+## The same for your own gun, hands and feet (play_flat).
+const MINE := {
+	"guns/ak_near": 13.9, "guns/mg_near": 18.8, "guns/pistol_near": 15.5, "guns/rifle_near": 15.0,
+	"guns/shotgun_near": 18.4, "guns/smg_near": 16.3, "guns/sniper_near": 20.1, "reload/pistol": -14.0,
+	"reload/pump": -16.6, "reload/rifle": -8.5, "reload/rifle_b": -14.1, "reload/shotgun": -17.6,
+	"step/concrete": -12.8, "step/grass": -14.1, "step/gravel": -14.6, "step/mud": -7.6, "step/snow": -13.8,
+	"step/stairs": -16.2, "step/stone": -6.6, "step/wood": -19.1}
 ## How far away a sound is still as loud as beside you (metres): big things carry.
 const SIZE := {"guns": 16.0, "big": 45.0, "boom": 34.0, "break": 9.0, "hit": 6.0, "step": 4.0, "reload": 4.0, "loop": 18.0,
 	"door": 7.0, "weather": 60.0}
@@ -130,7 +146,7 @@ func play_flat(key: String, db := 0.0, pitch := 1.0) -> void:
 	var p := _flat[_flat_next]
 	_flat_next = (_flat_next + 1) % _flat.size()
 	p.stream = s
-	p.volume_db = db + _table(LOUD, key, 0.0) - 6.0
+	p.volume_db = db + _table(MINE, key, 0.0)
 	p.pitch_scale = clampf(pitch * randf_range(0.97, 1.03), 0.3, 3.0)
 	p.play()
 

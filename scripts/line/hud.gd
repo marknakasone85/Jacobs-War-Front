@@ -418,9 +418,7 @@ func _paint_hurt(sz: Vector2, me: Node) -> void:
 func _spot(sz: Vector2, p: Vector3) -> Array:
 	var cam: Camera3D = game.cam
 	var behind := cam.is_position_behind(p)
-	var q := cam.unproject_position(p)
-	var scale_k := draw.get_viewport_transform().get_scale()
-	q = q / scale_k if scale_k.x > 0.0 else q
+	var q := cam.unproject_position(p)          # already in this layer's units, whatever the window's size
 	if behind:
 		q = sz - q
 		q.y = sz.y

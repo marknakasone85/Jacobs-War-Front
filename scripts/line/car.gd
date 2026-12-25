@@ -1,0 +1,244 @@
+extends CharacterBody3D
+## Scorn's armoured car in the last wave on the square: it rolls down Fort Road, stops at the top of the steps and rakes the
+## square with its gun. Bullets only scratch it: rockets, grenades, bomb packs and burning drums stop it. It has the same
+## fields and functions as fighter.gd, so guns, brains, the radio and the screen treat it like anybody else.
+
+const G := preload("res://scripts/line/guns.gd")
+const Models := preload("res://scripts/battle/models.gd")
+
+const SPEED := 5.0
+const TURRET := 1.1               # radians a second
+const EDGE := 256                 # people walk into this, bullets don't (level.gd BARRIER)
+
+var game: Node
+var uid := 0
+var team := 0
+var kit_id := "e_car"
+var kit: Dictionary = {}
+var call_sign := ""
+var role := ""
+var is_player := false
+var brain = null
+var hp := 600.0
+var max_hp := 600.0
+var alive := true
+var downed := false
+var bleed := 0.0
+var ctl := {"yaw": 0.0, "pitch": 0.0, "fire": false}
+var crouch := 0.0
+var speed := 0.0
+var sprinting := false
+var model: Node3D
+var place := ""
+var last_hit_t := -99.0
+var last_hit_from := Vector3.ZERO
+var last_shooter := 0
+var suppressed := 0.0
+var fired_t := 0.0
+var grenades := 0
+
+var _gun := {}
+var _road := PackedVector3Array()
+var _at := 0
+var _turret: Node3D
+var _barrel: Node3D
+var _muzzle: Node3D
+var _target: Node = null
+var _look_t := 0.0
+var _burst := 0.0
+var _rest := 2.0
+var _err := Vector2.ZERO
+var _yaw := 0.0                   # where the turret points in the world
+var _pitch := 0.0
+var _engine: AudioStreamPlayer3D
+
+
+func setup(g: Node, id: int, road: PackedVector3Array) -> void:
+	game = g
+	uid = id
+	kit = G.KIT[kit_id]
+	max_hp = float(kit["hp"]) * lerpf(0.6, 1.0, (float(g.level_data["many"]) - 0.6) / 0.4)
+	hp = max_hp
+	_road = road
+	_gun = {"id": "mg", "g": G.GUNS["mg"], "ammo": 999, "spare": 0, "cool": 0.0, "reload": 0.0, "heat": 0.0}
+	collision_layer = 4
+	collision_mask = 0
+	for spec in [[Vector3(2.8, 1.5, 7.4), Vector3(0, 1.45, 0)], [Vector3(1.4, 0.7, 1.6), Vector3(0, 2.6, 0.4)]]:
+		var cs := CollisionShape3D.new()
+		var b := BoxShape3D.new()
+		b.size = spec[0]
+		cs.shape = b
+		cs.position = spec[1]
+		add_child(cs)
+	var wall := AnimatableBody3D.new()
+	wall.collision_layer = EDGE
+	wall.collision_mask = 0
+	wall.sync_to_physics = false
+	var ws := CollisionShape3D.new()
+	var wb := BoxShape3D.new()
+	wb.size = Vector3(2.9, 2.4, 7.6)
+	ws.shape = wb
+	ws.position.y = 1.2
+	wall.add_child(ws)
+	add_child(wall)
+	model = Models.build_vehicle("apc", 0, "black")
+	model.name = "Model"
+	add_child(model)
+	_turret = model.get_node_or_null("Turret")
+	_barrel = model.get_node_or_null("Turret/Gun")
+	_muzzle = model.find_child("Muzzle1*", true, false)
+
+
+func start() -> void:
+	global_position = _road[0]
+	var d := _road[1] - _road[0]
+	rotation.y = atan2(-d.x, -d.z)
+	_yaw = rotation.y
+	_engine = Sfx.engine("wheeled")
+	if _engine:
+		add_child(_engine)
+		_engine.play()
+
+
+func eye() -> Vector3:
+	return _barrel.global_position if _barrel else global_position + Vector3(0, 2.6, 0)
+
+
+func chest() -> Vector3:
+	return global_position + Vector3(0, 1.5, 0)
+
+
+func look() -> Vector3:
+	return Vector3(-sin(_yaw) * cos(_pitch), sin(_pitch), -cos(_yaw) * cos(_pitch))
+
+
+func gun() -> Dictionary:
+	return _gun
+
+
+func muzzle() -> Node3D:
+	return _muzzle if _muzzle else self
+
+
+func active() -> bool:
+	return alive
+
+
+func _physics_process(dt: float) -> void:
+	if not alive:
+		return
+	suppressed = 0.0
+	fired_t = maxf(0.0, fired_t - dt)
+	_drive(dt)
+	_aim(dt)
+	Models.animate_vehicle(model, {"speed": speed, "steer": 0.0, "steer_axles": 2}, dt)
+	if _engine:
+		Sfx.set_engine(_engine, clampf(speed / SPEED, 0.12, 0.8), clampf(speed / SPEED, 0.0, 1.0) * 0.6)
+
+
+func _drive(dt: float) -> void:
+	var want := 0.0
+	if _at < _road.size() - 1 and game.playing:
+		var to := _road[_at + 1] - global_position
+		to.y = 0.0
+		if to.length() < 0.8:
+			_at += 1
+		else:
+			# somebody's in the way (not one of theirs): slow down, don't drive over people
+			want = SPEED
+			for u in game.fighters:
+				if u != self and u.alive and u.global_position.distance_to(global_position - global_basis.z * 5.5) < 3.0:
+					want = 0.0
+			var yaw := atan2(-to.x, -to.z)
+			rotation.y = rotate_toward(rotation.y, yaw, dt * 0.8)
+			if absf(angle_difference(rotation.y, yaw)) > 0.6:
+				want = minf(want, 2.0)
+	speed = move_toward(speed, want, dt * 2.5)
+	var f := -Vector3(sin(rotation.y), 0, cos(rotation.y))
+	var p := global_position + f * speed * dt
+	var a: float = game.level.ground_at(p.x + f.x * 2.6, p.z + f.z * 2.6)
+	var b: float = game.level.ground_at(p.x - f.x * 2.6, p.z - f.z * 2.6)
+	p.y = lerpf(global_position.y, (a + b) * 0.5, minf(1.0, dt * 6.0))
+	global_position = p
+	rotation.x = lerp_angle(rotation.x, atan2(a - b, 5.2), minf(1.0, dt * 4.0))
+	velocity = f * speed
+
+
+func _aim(dt: float) -> void:
+	_look_t -= dt
+	if _look_t <= 0.0:
+		_look_t = 0.35
+		_target = null
+		var best := 95.0
+		for u in game.fighters:
+			if u.team != 1 or not u.active():
+				continue
+			var d: float = u.global_position.distance_to(global_position) * (0.8 if u.is_player else 1.0)
+			if d < best and game.can_see(self, u):
+				best = d
+				_target = u
+		var e := 1.5 * float(game.level_data["aim"])
+		_err = Vector2(randfn(0.0, deg_to_rad(e)), randfn(0.0, deg_to_rad(e * 0.5)))
+	var yaw := rotation.y
+	var pitch := 0.0
+	if _target and is_instance_valid(_target):
+		var to: Vector3 = _target.chest() - eye()
+		yaw = atan2(-to.x, -to.z) + _err.x
+		pitch = atan2(to.y, Vector2(to.x, to.z).length()) + _err.y
+	_yaw = rotate_toward(_yaw, yaw, TURRET * dt)
+	_pitch = move_toward(_pitch, clampf(pitch, -0.35, 0.9), dt)
+	if _turret:
+		_turret.rotation.y = angle_difference(rotation.y, _yaw)
+	if _barrel:
+		_barrel.rotation.x = _pitch - rotation.x
+	_gun["cool"] = maxf(0.0, float(_gun["cool"]) - dt)
+	if _target == null or not is_instance_valid(_target) or not game.playing:
+		_burst = 0.0
+		return
+	if _burst > 0.0:
+		_burst -= dt
+		if float(_gun["cool"]) <= 0.0 and absf(angle_difference(_yaw, yaw)) < 0.06:
+			_gun["cool"] = 60.0 / 420.0
+			fired_t = 0.1
+			game.shots.fire(self, _gun, 0.9)
+		if _burst <= 0.0:
+			_rest = randf_range(1.6, 3.0)
+			game.done_shooting(self)
+	else:
+		_rest -= dt
+		if _rest <= 0.0 and absf(angle_difference(_yaw, yaw)) < 0.1 and game.may_shoot(self, _target):
+			_burst = randf_range(1.0, 1.9)
+
+
+func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String) -> void:
+	if not alive:
+		return
+	if how == "bullet":
+		dmg *= 0.03
+		if game.fx and randf() < 0.5:
+			game.fx.impact(at, (from - at).normalized(), "metal", 0.25)
+		if shooter == (game.me.uid if game.me else -1):
+			game.hud.tip("car", "Bullets bounce off it. Use grenades (F), rockets, bomb packs, or a red drum.", 8.0)
+	last_hit_t = game.clock
+	last_hit_from = from
+	last_shooter = shooter
+	hp -= dmg
+	game.on_hurt(self, dmg, from, shooter, how, at)
+	if hp <= 0.0:
+		hp = 0.0
+		_blow_up(how)
+
+
+func _blow_up(how: String) -> void:
+	alive = false
+	speed = 0.0
+	Models.set_wrecked(model)
+	if _engine:
+		_engine.stop()
+	collision_layer = 1                 # a wreck is a wall
+	set_meta("surface", "metal")
+	game.on_dead(self, how)
+	game.fighters.erase(self)            # it stays where it is, as cover
+	if game.fx:
+		game.fx.explosion(global_position + Vector3(0, 1.2, 0), Vector3.UP, 7.0, "vehicle")
+	game.shots.explode.call_deferred(global_position + Vector3(0, 1.0, 0), 160.0, 6.5, game.by_uid(last_shooter), 1, true)

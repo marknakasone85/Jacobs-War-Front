@@ -9,6 +9,7 @@ const RANGE := 300.0
 const TRACERS := 56
 const POOLS := 48                 # blood on the ground
 const GIB_LIFE := 26.0
+const THUMP := {"rifle": "rifle", "smg": "smg", "mg": "mg", "sniper": "sniper", "shotgun": "hmg", "pistol": "smg"}
 
 var game: Node
 var _q := PhysicsRayQueryParameters3D.new()
@@ -62,6 +63,7 @@ func fire(who: Node, s: Dictionary, spread_deg: float) -> void:
 	if str(g["snd"]) != "":
 		if who == game.me:
 			game.bank.play_flat("guns/%s_near" % g["snd"])
+			Sfx.play2d(str(THUMP.get(str(s["id"]), "rifle")), -11.0)      # the low thump you feel in your shoulder
 		else:
 			game.bank.gun(str(g["snd"]), tip)
 	game.noise(from, float(g["loud"]), who)
@@ -147,7 +149,7 @@ func _close_calls(who: Node, a: Vector3, b: Vector3) -> void:
 			if u.last_shooter == 0 or game.clock - u.last_hit_t > 3.0:
 				u.last_hit_from = a
 			if u.is_player and d > 0.3:
-				Sfx.play3d("crack", near, -4.0)
+				Sfx.play3d("crack", near, -11.0)
 				game.on_shot_at(who)
 
 

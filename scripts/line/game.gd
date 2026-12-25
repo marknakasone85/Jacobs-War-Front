@@ -148,6 +148,11 @@ func add_fighter(team: int, kit_name: String, sign_name: String, at: Vector3, ya
 	return f
 
 
+func next_uid() -> int:
+	_next_uid += 1
+	return _next_uid - 1
+
+
 func add_brain(f: Node, mode: String) -> Object:
 	var b := Brain.new()
 	b.setup(self, f, mode)

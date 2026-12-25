@@ -6,6 +6,7 @@ extends Node
 const G := preload("res://scripts/line/guns.gd")
 const Animals := preload("res://scripts/battle/models_animal.gd")
 const HQ := "Home Plate"
+const Car := preload("res://scripts/line/car.gd")
 
 const RIDE := 21.0                # seconds the boat ride takes
 
@@ -361,6 +362,10 @@ func _begin(n: int) -> void:
 			aim = at(131, 128)
 			_hold = 0.0
 			_wave = 0
+			if Settings.has_arg("line-wave"):          # tests: straight to this wave
+				_wave = int(Settings.arg("line-wave"))
+				_phase = 3
+				_t = 12.0
 		5:
 			_check = at(56, 146)
 			title = "Find the donkey at the stables"
@@ -531,6 +536,19 @@ func _square(dt: float, me: Vector3) -> void:
 				_send_wave()
 
 
+## The big one: down Fort Road, round the corner, to the top of the steps.
+func _car() -> void:
+	var road := PackedVector3Array()
+	for p in plan["car"]:
+		road.append(at(float(p[0]), float(p[1])))
+	var c := Car.new()
+	game.add_child(c)
+	c.setup(game, game.next_uid(), road)
+	c.start()
+	game.fighters.append(c)
+	_mine.append(c)
+
+
 func _send_wave() -> void:
 	var c := at(131, 130)
 	var kits := ["e_rifle", "e_storm", "e_rifle", "e_rifle"]
@@ -548,7 +566,9 @@ func _send_wave() -> void:
 			_come(6, at(131, 176), c, ["e_rifle", "e_mg", "e_storm"])
 			_come(4, at(226, 146), c, ["e_rocket", "e_rifle"])
 			_come(4, at(40, 138), c, ["e_storm"])
-			say("sniper", "All of them, all sides! Rocket launchers in the east!", "w3", at(190, 146), 1.0)
+			_car()
+			say("sniper", "All of them, all sides! And there's an armoured car on Fort Road!", "w3", at(160, 170), 1.0)
+			say("engineer", "Bullets won't touch it. Rockets, grenades, or lure it past a red drum!", "w3b", at(131, 160), 0.8)
 
 
 # ---- 5: Barnaby
