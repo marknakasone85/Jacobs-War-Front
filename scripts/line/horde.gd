@@ -12,6 +12,7 @@ const POSES := 8
 const RUN := 3.9
 const ROWS := 4                       # abreast
 const GAP := 1.45
+const SLOT := 10.5                    # at the end of its road every group has its own place in the column
 
 static var _poses: Array = []        # [kind][pose] -> Mesh
 static var _mats: Array = []
@@ -49,7 +50,7 @@ func setup(g: Node, ways: Array, each := 60) -> void:
 			mmi.layers = 4
 			mmi.custom_aabb = AABB(Vector3(-400, -100, -400), Vector3(800, 300, 800))
 			add_child(mmi)
-			var gr := {"mm": mm, "kind": k % _poses.size(), "way": way, "len": total, "s": PackedFloat32Array(), "off": PackedFloat32Array(), "y": PackedFloat32Array(), "alive": PackedByteArray(), "phase": k * 3 % POSES}
+			var gr := {"mm": mm, "kind": k % _poses.size(), "way": way, "len": total, "s": PackedFloat32Array(), "off": PackedFloat32Array(), "y": PackedFloat32Array(), "alive": PackedByteArray(), "phase": k * 3 % POSES, "stop": total - k * SLOT}
 			for i in here:
 				gr["s"].append(-float(k) * 11.5 - float(i / ROWS) * GAP * 1.25 + randf_range(-0.35, 0.35))
 				gr["off"].append((float(i % ROWS) - (ROWS - 1) * 0.5) * GAP + randf_range(-0.3, 0.3))
@@ -60,7 +61,7 @@ func setup(g: Node, ways: Array, each := 60) -> void:
 			if k % 2 == 0:                    # a truck after every second group
 				var tn: Node3D = tm.build()
 				add_child(tn)
-				trucks.append({"node": tn, "way": way, "len": total, "s": -float(k) * 11.5 + 5.0, "up": true})
+				trucks.append({"node": tn, "way": way, "len": total, "s": -float(k) * 11.5 + 5.0, "up": true, "stop": total - k * SLOT + 3.6})
 
 
 ## The far-away shape of a soldier, bent into eight moments of a run: the lowest level of detail of the real one, skinned here.
@@ -187,7 +188,7 @@ func _physics_process(dt: float) -> void:
 			if alive[i] == 0:
 				mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -500, 0)))
 				continue
-			s[i] = minf(float(g["len"]) - float(i / ROWS) * 0.6, s[i] + v * dt)
+			s[i] = minf(float(g["stop"]) - float(i / ROWS) * 0.6, s[i] + v * dt)
 			if s[i] < 0.0:
 				mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -500, 0)))
 				continue
@@ -203,7 +204,7 @@ func _physics_process(dt: float) -> void:
 	for t in trucks:
 		if not t["up"]:
 			continue
-		t["s"] = minf(float(t["len"]) - 9.0, float(t["s"]) + v * dt)
+		t["s"] = minf(minf(float(t["stop"]), float(t["len"]) - 9.0), float(t["s"]) + v * dt)
 		var n: Node3D = t["node"]
 		n.visible = float(t["s"]) > 0.0
 		var a := _on(t["way"], t["s"])
@@ -212,6 +213,7 @@ func _physics_process(dt: float) -> void:
 		p.y = game.level.ground_at(p.x, p.z)
 		n.global_position = p
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 3.0))
+		n.rotation.x = lerp_angle(n.rotation.x, atan2(d.y, Vector2(d.x, d.z).length()), minf(1.0, dt * 3.0))          # the roads climb
 	for f in _flying.duplicate():
 		f["t"] = float(f["t"]) + dt
 		f["v"] = (f["v"] as Vector3) - Vector3(0, 12.0, 0) * dt

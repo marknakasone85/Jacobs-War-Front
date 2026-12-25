@@ -6,12 +6,15 @@ extends "res://scripts/line/mission_base.gd"
 
 const Troop := preload("res://scripts/line/troop.gd")
 const Horde := preload("res://scripts/line/horde.gd")
+const Men := preload("res://scripts/line/soldier_model.gd")
 const Strike := preload("res://scripts/line/airstrike.gd")
 const MANY := {"easy": 60, "normal": 80, "hard": 100}          # on each of the mountain roads
 
 var troop: Node3D
 var _friends: Array = []           # animals that came along: {node, kind, st, home}
 var _scorn: Node3D
+var _boss: Node3D                  # him before you catch him: he looks out to sea, and turns round when you come in
+var _boss_st := {"speed": 0.0}
 var _bird: Node3D
 var _horde: Node3D
 var _film: Array = []              # what the camera shows: [seconds, from, to, zoom]
@@ -48,7 +51,8 @@ func _set_up() -> void:
 		var n: Node3D = Animals.build(kind, 1)
 		game.add_child(n)
 		n.global_position = s
-		n.rotation.y = PI
+		var look: Vector3 = _spot("beach") - (s as Vector3)          # they're looking at you when you turn round
+		n.rotation.y = atan2(-look.x, -look.z)
 		_friends.append({"node": n, "kind": kind, "name": q[1], "st": {"speed": 0.0}, "way": PackedVector3Array(), "i": 0, "v": 0.0})
 
 
@@ -96,6 +100,8 @@ func _step(n: int) -> void:
 			aim_name = "Control room"
 			_houses("keep", 6, _spot("ring3"), ["e_armor", "e_storm", "e_rifle", "e_mg", "e_armor"])
 			_guards("keep", ["e_armor", "e_storm", "e_armor", "e_storm"])
+			if (plan.get("groups", {}) as Dictionary).has("court"):
+				_houses("court", 2, _spot("ring3"), ["e_rifle", "e_mg", "e_sniper"])
 			game.uses.append({"id": "scorn", "pos": _spot("scorn"), "r": 2.6, "text": "Hold E: zip ties", "secs": 1.6, "mark": "Magnus Scorn", "job": "hold E there"})
 		5:
 			_check = _by(_spot("pad"))
@@ -159,6 +165,7 @@ func _skipped(n: int) -> void:
 
 func _run(dt: float, me: Vector3) -> void:
 	_animals(dt)
+	_he_waits(dt, me)
 	match step:
 		1:
 			var best := Vector3.INF
@@ -258,7 +265,31 @@ func _used(u: Dictionary) -> void:
 	_begin(5)
 
 
+func _he_waits(dt: float, me: Vector3) -> void:
+	if step != 4 or _scorn != null or not level.spots.get("scorn", null) is Vector3:
+		return
+	if _boss == null:
+		_boss = Men.build_soldier("assault", 0, "scorn_boss")
+		game.add_child(_boss)
+		_boss.global_position = _spot("scorn")
+		var sea: Vector3 = _spot("beach") - _spot("scorn")
+		_boss.rotation.y = atan2(-sea.x, -sea.z)
+	var d := _boss.global_position.distance_to(me)
+	if d < 40.0:
+		if d < 7.5:
+			var to := me - _boss.global_position
+			_boss.rotation.y = lerp_angle(_boss.rotation.y, atan2(-to.x, -to.z), minf(1.0, dt * 1.6))
+			_boss_st["look_at"] = _boss.to_local(me + Vector3(0, 1.6, 0))
+			if not _said.has("boss"):
+				_said["boss"] = true
+				game.calls.say("Scorn", "You're late. I expected you at midnight.", 5, "", 0.0, _boss.global_position)
+		Men.animate_soldier(_boss, _boss_st, dt)
+
+
 func _catch(loud: bool) -> void:
+	if is_instance_valid(_boss):
+		_boss.queue_free()
+		_boss = null
 	_scorn = (load("res://scripts/line/captive.gd") as GDScript).new()
 	game.add_child(_scorn)
 	_scorn.setup(game, "scorn", _by(_spot("scorn")))
