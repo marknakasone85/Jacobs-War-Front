@@ -30,10 +30,10 @@ const CAMOS := {
 	"black": {"a": Color(0.11, 0.115, 0.12), "b": Color(0.18, 0.18, 0.19), "c": Color(0.055, 0.055, 0.06), "d": Color(0.11, 0.115, 0.12),
 		"cover": Vector3(0.53, 0.63, 2.0), "dirt": Color(0.21, 0.18, 0.14), "dust": Color(0.36, 0.34, 0.31),
 		"vest": Color(0.1, 0.1, 0.1), "kit": Color(0.08, 0.08, 0.08), "jute": [Color(0.16, 0.17, 0.14), Color(0.12, 0.12, 0.1), Color(0.22, 0.22, 0.19)]},
-	# Hold the Line's masked enemy: plain cool slate cloth, no pattern (models_soldier.gd builds the rest of the look)
-	"scorn": {"a": Color(0.31, 0.345, 0.4), "b": Color(0.31, 0.345, 0.4), "c": Color(0.31, 0.345, 0.4), "d": Color(0.31, 0.345, 0.4),
-		"cover": Vector3(2.0, 2.0, 2.0), "dirt": Color(0.13, 0.13, 0.135), "dust": Color(0.36, 0.38, 0.41),
-		"vest": Color(0.15, 0.165, 0.195), "kit": Color(0.04, 0.041, 0.045), "jute": [Color(0.22, 0.24, 0.28), Color(0.18, 0.2, 0.23), Color(0.27, 0.3, 0.34)]},
+	# Hold the Line's masked enemy: plain slate grey cloth, no pattern, hardly any blue in it (that's ours) (models_soldier.gd builds the rest of the look)
+	"scorn": {"a": Color(0.372, 0.378, 0.385), "b": Color(0.372, 0.378, 0.385), "c": Color(0.372, 0.378, 0.385), "d": Color(0.372, 0.378, 0.385),
+		"cover": Vector3(2.0, 2.0, 2.0), "dirt": Color(0.13, 0.13, 0.135), "dust": Color(0.37, 0.38, 0.39),
+		"vest": Color(0.165, 0.171, 0.18), "kit": Color(0.04, 0.041, 0.045), "jute": [Color(0.22, 0.24, 0.28), Color(0.18, 0.2, 0.23), Color(0.27, 0.3, 0.34)]},
 }
 const NEUTRAL_MARK := Color(0.78, 0.78, 0.72)
 ## Camouflage size (pattern frequency per metre), dust and paint wear for each use.

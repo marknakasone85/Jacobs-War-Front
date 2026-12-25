@@ -386,12 +386,25 @@ func _soldiers() -> void:
 	for m: Node3D in men:
 		m.rotation.y += PI * 0.75
 	await _shot(dir + "/scorn_back.png")
+	# the four heads from the side and the front: they must be told apart by outline
+	(men[0] as Node3D).visible = false
+	for q in 2:
+		for i in range(1, 5):
+			(men[i] as Node3D).rotation.y = -PI * 0.5 if q == 0 else PI + 0.35
+			(men[i] as Node3D).position.x = -2.4 + i * 1.15
+		cam.fov = 26
+		cam.rotation = Vector3.ZERO
+		cam.position = Vector3(0.475, 1.55, 1.0)
+		await _shot(dir + ("/heads_side.png" if q == 0 else "/heads_front.png"))
 	clear.call()
+	cam.fov = 48
+	cam.rotation = Vector3(-0.05, 0, 0)
+	cam.position = Vector3(0.1, 1.2, 0)
 	# poses: crouched still, crouched walking, half way, wounded from two sides
 	put.call("assault", "desert", 1, Vector3(-2.2, 0, -4.4), -PI * 0.5, {"crouch": 1.0})
 	put.call("assault", "desert", 1, Vector3(-1.2, 0, -4.4), PI + 0.5, {"crouch": 1.0})
 	put.call("assault", "desert", 1, Vector3(-0.1, 0, -4.4), -PI * 0.5, {"crouch": 1.0, "speed": 2.0, "frames": 12})
-	put.call("heavy", "scorn", 0, Vector3(1.0, 0, -4.4), -PI * 0.5, {"crouch": 1.0, "weapon": "lmg"})
+	put.call("engineer", "scorn", 0, Vector3(1.0, 0, -4.4), PI + 0.3, {"crouch": 1.0})
 	put.call("assault", "desert", 1, Vector3(2.2, 0, -4.4), -PI * 0.5, {"crouch": 0.5})
 	cam.position = Vector3(0.1, 1.2, 0)
 	await _shot(dir + "/crouch.png")
@@ -399,6 +412,7 @@ func _soldiers() -> void:
 	put.call("assault", "desert", 1, Vector3(-1.6, 0, -3.6), PI + 0.5, {"downed": true})
 	put.call("engineer", "desert", 1, Vector3(0.1, 0, -3.6), -PI * 0.5, {"downed": true, "frames": 40})
 	put.call("scout", "desert", 1, Vector3(1.5, 0, -3.6), PI - 0.6, {"downed": true, "frames": 70})
+	put.call("assault", "scorn", 0, Vector3(0.75, 0, -5.4), PI, {"downed": true, "frames": 20})
 	cam.position = Vector3(0.1, 1.3, 0)
 	cam.rotation.x = -0.2
 	await _shot(dir + "/downed.png")
@@ -410,12 +424,16 @@ func _soldiers() -> void:
 	cam.rotation = Vector3.ZERO
 	cam.position = Vector3(0, 1.62, 0)
 	cam.fov = 75
+	await _shot(dir + "/far25_shade.png")
+	for m: Node3D in men:
+		m.position.z += 60.0
+	cam.position.z = 60.0
 	await _shot(dir + "/far25.png")
 	clear.call()
-	_block(Vector3(-14.5, 3, -24), Vector3(6, 6, 4), Color(0.9, 0.89, 0.86))
-	cam.position = Vector3(-6, 1.62, 60)
-	put.call("assault", "desert", 1, Vector3(-15.6, 0, -20), PI, {})
-	put.call("assault", "scorn", 0, Vector3(-13.6, 0, -20), PI, {})
+	_block(Vector3(-24, 3, -24), Vector3(6, 6, 4), Color(0.9, 0.89, 0.86))
+	cam.position = Vector3(-11, 1.62, 60)
+	put.call("assault", "desert", 1, Vector3(-25, 0, -20), PI, {})
+	put.call("assault", "scorn", 0, Vector3(-23, 0, -20), PI, {})
 	put.call("assault", "desert", 1, Vector3(-0.8, 0, -20), PI, {})
 	put.call("engineer", "scorn", 0, Vector3(1.0, 0, -20), PI, {})
 	cam.fov = 75

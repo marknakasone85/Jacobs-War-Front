@@ -492,8 +492,8 @@ static func forearm(b, id: String) -> void:
 ## rifleman a plain round cap, heavy a high collar with no neck, engineer a tight hood with a swept-back crest, scout a
 ## loose hood and shoulder cape.
 const S_BLACK := Color(0.04, 0.041, 0.045)
-const S_ARMOUR := Color(0.15, 0.165, 0.195)
-const S_PALE := Color(0.8, 0.82, 0.84)
+const S_ARMOUR := Color(0.165, 0.171, 0.18)
+const S_PALE := Color(0.76, 0.775, 0.785)
 const S_MASK := [Vector2(0.09, -0.016), Vector2(0.098, -0.01), Vector2(0.099, 0.002), Vector2(0.095, 0.034), Vector2(0.083, 0.066), Vector2(0.062, 0.091), Vector2(0.034, 0.106), Vector2(0, 0.111)]
 
 
@@ -588,24 +588,24 @@ static func scorn_torso(b, id: String) -> void:
 static func scorn_plate(b, id: String) -> void:
 	b.dirt = 0.0
 	var k := 1.12 if id == "heavy" else 1.0
-	var z := Vector3(-0.77, 0.2, -0.6).normalized()
+	var z := Vector3(-0.68, 0.24, -0.70).normalized()
 	var x := Vector3.UP.cross(z).normalized()
-	b.push_at(Vector3(-0.272 * k, 0.02, -0.105 * k), Basis(x, z.cross(x), z))
+	# a cap over the shoulder, and the plate riding on it
 	b.raw(S_ARMOUR, 0.48, 0.25)
-	var poly := PackedVector2Array([Vector2(-0.075, -0.15), Vector2(0.075, -0.15), Vector2(0.14, -0.07), Vector2(0.14, 0.09), Vector2(0.095, 0.14), Vector2(-0.095, 0.14), Vector2(-0.14, 0.09), Vector2(-0.14, -0.07)])
-	b.stack_z(poly, [[-0.02, 0.012], [-0.008, 0.0], [0.006, 0.0], [0.018, 0.014]])
-	# the ledge that ties it to the collar
-	b.bbox(Vector3(0.0, 0.135, -0.045), Vector3(0.17, 0.028, 0.09), 0.01)
-	# the Black Meridian: a circle with a line through it
-	b.raw(S_PALE, 0.7)
-	var up := Vector3(0, 0, 0.0205)
+	b.sphere(Vector3(-0.205 * k, 0.012, -0.035), 0.108, 12, 6, Vector3(1.0, 0.92, 1.08))
+	b.push_at(Vector3(-0.274 * k, 0.03, -0.108 * k), Basis(x, z.cross(x), z))
+	var poly := PackedVector2Array([Vector2(-0.09, -0.19), Vector2(0.09, -0.19), Vector2(0.165, -0.1), Vector2(0.165, 0.11), Vector2(0.11, 0.165), Vector2(-0.11, 0.165), Vector2(-0.165, 0.11), Vector2(-0.165, -0.1)])
+	b.stack_z(poly, [[-0.022, 0.014], [-0.008, 0.0], [0.006, 0.0], [0.02, 0.016]])
+	# the Black Meridian: a circle with a line through it (a touch of light in the paint keeps it pale in the shade)
+	b.raw(S_PALE, 0.7, 0.0, 0.012)
+	var up := Vector3(0, -0.006, 0.0225)
 	for i in 28:
 		var a0 := TAU * i / 28.0
 		var a1 := TAU * (i + 1) / 28.0
 		var d0 := Vector3(cos(a0), sin(a0), 0)
 		var d1 := Vector3(cos(a1), sin(a1), 0)
-		b.quad(up + d0 * 0.064, up + d0 * 0.095, up + d1 * 0.095, up + d1 * 0.064, Vector3.BACK)
-	b.quad(up + Vector3(-0.0155, -0.123, 0.0006), up + Vector3(0.0155, -0.123, 0.0006), up + Vector3(0.0155, 0.12, 0.0006), up + Vector3(-0.0155, 0.12, 0.0006), Vector3.BACK)
+		b.quad(up + d0 * 0.078, up + d0 * 0.118, up + d1 * 0.118, up + d1 * 0.078, Vector3.BACK)
+	b.quad(up + Vector3(-0.02, -0.157, 0.0006), up + Vector3(0.02, -0.157, 0.0006), up + Vector3(0.02, 0.15, 0.0006), up + Vector3(-0.02, 0.15, 0.0006), Vector3.BACK)
 	b.pop()
 
 
@@ -619,7 +619,7 @@ static func scorn_head(b, id: String) -> void:
 	b.push(Transform3D(Basis.from_scale(Vector3(0.92, 1.3, 1.0)), Vector3(0, 0.142, -0.022)))
 	b.lathe_on(Vector3.ZERO, Vector3.FORWARD, PackedVector2Array(S_MASK), 20, true, 60.0)
 	# one thin pale line down the middle of it
-	b.raw(S_PALE, 0.7)
+	b.raw(Color(0.6, 0.61, 0.62), 0.75)
 	var line := PackedVector3Array()
 	for i in range(3, S_MASK.size()):
 		var q: Vector2 = S_MASK[i]
@@ -629,7 +629,7 @@ static func scorn_head(b, id: String) -> void:
 		line.append(Vector3(0, -q.x, -q.y))
 	for i in line.size() - 1:
 		var out := ((line[i] + line[i + 1]) * Vector3(0, 0.6, 1)).normalized()
-		var h := Vector3(0.0052, 0, 0)
+		var h := Vector3(0.0042, 0, 0)
 		var l := out * 0.0016
 		b.quad(line[i] - h + l, line[i] + h + l, line[i + 1] + h + l, line[i + 1] - h + l, out)
 	b.pop()
@@ -643,8 +643,8 @@ static func scorn_head(b, id: String) -> void:
 			b.paint(0.84, 0.85)
 			b.sphere(Vector3(0, 0.168, 0.012), 0.11, 14, 8, Vector3(0.9, 1.12, 1.04))
 			b.raw(S_ARMOUR, 0.45, 0.3)
-			b.stack_x(PackedVector2Array([Vector2(-0.075, 0.262), Vector2(-0.03, 0.312), Vector2(0.06, 0.352), Vector2(0.172, 0.372), Vector2(0.128, 0.3), Vector2(0.122, 0.21), Vector2(0.08, 0.2), Vector2(0.0, 0.25)]),
-				[[-0.017, 0.008], [-0.008, 0.0], [0.008, 0.0], [0.017, 0.008]])
+			b.stack_x(PackedVector2Array([Vector2(-0.082, 0.25), Vector2(-0.03, 0.31), Vector2(0.05, 0.335), Vector2(0.125, 0.33), Vector2(0.2, 0.3), Vector2(0.145, 0.262), Vector2(0.122, 0.2), Vector2(0.07, 0.2), Vector2(0.0, 0.24)]),
+				[[-0.032, 0.02], [-0.018, 0.003], [0.0, -0.004], [0.018, 0.003], [0.032, 0.02]])
 		"scout":
 			# a loose hood hanging to the shoulders, its peak falling backwards; open at the face
 			b.paint(0.8, 0.94)
