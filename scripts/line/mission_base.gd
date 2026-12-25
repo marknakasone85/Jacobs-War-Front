@@ -56,6 +56,7 @@ var _animal_path := PackedVector3Array()
 var _animal_i := 0
 var _animal_speed := 3.1
 var animal_does := {}            # more for the animal's model: {"speed": 2.0, "alert": true}...
+var animal_always := {}          # the same, but while it walks too (a sloth hangs from its wire all the way)
 var _animal_flies := false
 var _animal_safe := 26.0          # this far from what it delivered to, it's clear
 var _auto_t := 0.0
@@ -865,6 +866,7 @@ func _walk_animal(dt: float) -> void:
 				animal.global_position.y = lerpf(animal.global_position.y, y, minf(1.0, dt * 10.0))
 			animal.rotation.y = lerp_angle(animal.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 6.0))
 	var st := {"speed": speed, "fly": _animal_flies and speed > 0.0}
+	st.merge(animal_always, true)
 	if animal_state != "going" and animal_state != "back":
 		st.merge(animal_does, true)          # what the level has it do (sit, sniff, hang, spit...)
 	Animals.animate(animal, st, dt)
@@ -899,6 +901,76 @@ func job_gone(id: String) -> void:
 
 func has_job(id: String) -> bool:
 	return game.uses.any(func(u): return u["id"] == id)
+
+
+# Things to blow up, in groups: aerials, bulldozers, drones on their racks...
+var _targets := {}                # group -> [{id, pos, up}]
+
+## `what`: mark ("Bulldozer"), text (what E says), lift (how high the bomb pack goes), burn (a fire afterwards), bangs (how
+## many smaller ones follow).
+func add_targets(group: String, points: Array, what: Dictionary) -> void:
+	var list := []
+	for i in points.size():
+		list.append({"id": "%s%d" % [group, i], "pos": points[i], "up": true, "what": what})
+	_targets[group] = list
+
+
+## Marks every one that still stands.
+func ask_targets(group: String) -> void:
+	for t in _targets.get(group, []):
+		if t["up"]:
+			var w: Dictionary = t["what"]
+			bomb_job(t["id"], (t["pos"] as Vector3) + Vector3(0, float(w.get("lift", 0.4)), 0), str(w["mark"]), str(w["text"]), "blow it up: hold E there", float(w.get("r", 3.3)))
+
+
+func targets_left(group: String) -> int:
+	return (_targets.get(group, []) as Array).filter(func(t): return t["up"]).size()
+
+
+func next_target(group: String, me: Vector3) -> Vector3:
+	var best := Vector3.INF
+	for t in _targets.get(group, []):
+		if t["up"] and (best == Vector3.INF or me.distance_to(t["pos"]) < me.distance_to(best)):
+			best = t["pos"]
+	return best + Vector3(0, 1.0, 0) if best != Vector3.INF else best
+
+
+## A blast of ours at `p`: which ones are gone? The level's place lets them fall over (`fell(id)`) if it can.
+func hit_targets(p: Vector3, r: float, who: Node, only := "") -> Array:
+	var out := []
+	if who == null or int(who.team) != 1:
+		return out
+	for g in _targets:
+		if only != "" and g != only:
+			continue
+		for t in _targets[g]:
+			if t["up"] and p.distance_to((t["pos"] as Vector3) + Vector3(0, 1, 0)) < r * 0.75 + 1.8:
+				drop_target(t, true)
+				out.append(t)
+	return out
+
+
+func drop_target(t: Dictionary, loud: bool) -> void:
+	t["up"] = false
+	job_gone(t["id"])
+	var w: Dictionary = t["what"]
+	if level.has_method("fell"):
+		level.fell(t["id"])
+	if game.fx and bool(w.get("burn", true)):
+		game.fx.wreck_fire((t["pos"] as Vector3) + Vector3(0, 0.9, 0), 1.5, 3600.0)
+	if loud:
+		for i in int(w.get("bangs", 0)):
+			_later.append([0.3 + i * randf_range(0.25, 0.5), (t["pos"] as Vector3) + Vector3(randf_range(-2.5, 2.5), 1.3, randf_range(-2.5, 2.5))])
+
+
+## The test player: to the next gold bomb pack, away again, B (mission_base presses it).
+func _auto_bombs(safe: Vector3, last: Vector3) -> Vector3:
+	if not game.shots.packs_of(game.me).is_empty():
+		return safe
+	for u in game.uses:
+		if u.get("pack", false):
+			return u["pos"]
+	return last
 
 
 ## A see-through gold bomb pack blinks where the real one goes, as long as the job is there to do.
