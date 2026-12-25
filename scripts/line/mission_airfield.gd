@@ -87,7 +87,7 @@ func _step(n: int) -> void:
 			_houses("hangars", 2, _spot("hole"), ["e_rifle", "e_storm", "e_mg"])
 			for h in _parked:
 				if h["up"]:
-					bomb_job(h["id"], (h["pos"] as Vector3) + (h["node"] as Node3D).global_basis.x * 2.3 + Vector3(0, 0.5, 0), "Helicopter", "put a bomb pack on the helicopter", "blow it up: hold E there", 3.4)
+					bomb_job(h["id"], (h["pos"] as Vector3) + Vector3(0, 0.6, 0), "Helicopter", "put a bomb pack on the helicopter", "blow it up: hold E there", 4.8)          # from any side of it
 			for t in _tanks:
 				if t["up"]:
 					bomb_job(t["id"], (t["pos"] as Vector3) + Vector3(0, 0.4, 0), "Fuel tank", "put a bomb pack on the fuel tank", "blow it up: hold E there", 3.4)
