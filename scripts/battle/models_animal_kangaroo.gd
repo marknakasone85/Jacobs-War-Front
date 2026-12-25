@@ -20,7 +20,7 @@ static var _made: Array = []
 static func build() -> Node3D:
 	if _made.is_empty():
 		_made = _make()
-	return Kit.spawn("kangaroo", _made[0], _made[1], _made[2], {"tall": 0.0, "lean": 0.0, "five": 0.0, "hp": -1.0, "asked": false, "want": false, "hop_in": 4.0 + randf() * 8.0,
+	return Kit.spawn("kangaroo", _made[0], _made[1], _made[2], {"tall": 0.0, "lean": 0.0, "five": 1.0, "pm": 0.0, "hp": -1.0, "asked": false, "want": false, "hop_in": 4.0 + randf() * 8.0,
 		"legs": Kit.legs(_made[0], [["LegHL", "ShinHL", "FootHL", "ToeHL"], ["LegHR", "ShinHR", "FootHR", "ToeHR"]])})
 
 
@@ -189,7 +189,9 @@ static func animate(m: Node3D, a: Dictionary, st: Dictionary, dt: float) -> void
 	# on five legs when it's in no hurry
 	var five := Kit.ease_to(a["five"], 1.0 - Kit.ss(1.15, 1.50, sp), dt, 6.0)
 	a["five"] = five
-	var w5 := five * mw                    # how much it goes on five
+	var pm := Kit.ease_to(a["pm"], 1.0 if sp > 0.06 else 0.0, dt, 4.0)      # it gets down and up again without a jerk
+	a["pm"] = pm
+	var w5 := five * pm * pm * (3.0 - 2.0 * pm)      # how much it goes on five
 	var hw := (1.0 - five) * mw            # how much it bounds
 	# one step: down (both hind feet stay put), then through the air - or, on five legs, carried by paws and tail
 	var f := lerpf(lerpf(1.7, 2.25, Kit.ss(1.2, 5.0, sp)), lerpf(0.80, 1.40, Kit.ss(0.2, 1.1, sp)), five)

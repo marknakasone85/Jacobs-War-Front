@@ -1,16 +1,19 @@
 extends RefCounted
-## Medals and what they buy in the team room (the owner: "maybe can sell a heart beat sensor or something in the upgrade store,
+## Coins, medals and what your coins buy in the team room (the owner: "maybe can sell a heart beat sensor or something in the upgrade store,
 ## garage, team room, whatever to improve detection or also use drone intel guy as time goes on").
 ## Every level gives up to four medals, the best you've done counts: done, hardly ever down, good shooting, on Hard.
-##   earned(stats, difficulty) -> [[text, got]...]     award(level, stats, difficulty)     free()     tier(id)     buy(id)
+## Every level also pays coins: for finishing it, for every new medal, for what you did in it. Coins buy these things and the parts for
+## your guns (arms.gd).
+##   earned(stats, difficulty) -> [[text, got]...]     award(level, stats, difficulty)     cash()  pay(n)     tier(id)     buy(id)
+##   reward(level, stats, difficulty, new_medals) -> [[text, coins]...]       pays it out, too
 
 const ITEMS := [
-	{"id": "sensor", "name": "Heartbeat sensor", "cost": [2, 3], "text": ["A little screen on your wrist. It beeps and puts a dot on your map for everybody within 20 metres, behind walls too.", "Reaches 34 metres."]},
-	{"id": "drone", "name": "Pixel, the drone guy", "cost": [3, 3], "text": ["Press O. Pixel's drone circles where you look and marks everybody there for a while.", "It stays up longer, and he's ready again sooner."]},
-	{"id": "plates", "name": "Better plates", "cost": [2, 3], "text": ["Your armour takes a third more.", "And another third."]},
-	{"id": "pockets", "name": "Bigger pockets", "cost": [1, 2], "text": ["Two more magazines and a grenade.", "Two more again, and a bomb pack for everybody."]},
-	{"id": "firstaid", "name": "First aid course", "cost": [2], "text": ["You get people back on their feet in half the time, and catch your breath sooner."]},
-	{"id": "boots", "name": "Good boots", "cost": [2], "text": ["You walk and run a tenth faster."]},
+	{"id": "sensor", "name": "Heartbeat sensor", "cost": [300, 450], "text": ["A little screen on your wrist. It beeps and puts a dot on your map for everybody within 20 metres, behind walls too.", "Reaches 34 metres."]},
+	{"id": "drone", "name": "Pixel, the drone guy", "cost": [450, 450], "text": ["Press O. Pixel's drone circles where you look and marks everybody there for a while.", "It stays up longer, and he's ready again sooner."]},
+	{"id": "plates", "name": "Better plates", "cost": [300, 450], "text": ["Your armour takes a third more.", "And another third."]},
+	{"id": "pockets", "name": "Bigger pockets", "cost": [150, 300], "text": ["Two more magazines and a grenade.", "Two more again, and a bomb pack for everybody."]},
+	{"id": "firstaid", "name": "First aid course", "cost": [300], "text": ["You get people back on their feet in half the time, and catch your breath sooner."]},
+	{"id": "boots", "name": "Good boots", "cost": [300], "text": ["You walk and run a tenth faster."]},
 ]
 
 
@@ -46,16 +49,43 @@ static func tier(id: String) -> int:
 	return 0
 
 
-static func spent() -> int:
-	var n := 0
-	for it in ITEMS:
-		for i in tier(it["id"]):
-			n += int(it["cost"][i])
-	return n
+## What's in your pocket. Whoever played before there were coins gets some for what they'd done.
+static func cash() -> int:
+	if not Profile.data.has("line_cash"):
+		Profile.data["line_cash"] = total() * 150 + int(Profile.data.get("line_done", 0)) * 300
+	return maxi(0, int(Profile.data["line_cash"]))
 
 
+static func pay(n: int) -> bool:
+	if n > cash():
+		return false
+	Profile.data["line_cash"] = cash() - n
+	return true
+
+
+## (the old name, from when medals were the money)
 static func free_() -> int:
-	return total() - spent()
+	return cash()
+
+
+const TIMES := {"easy": 1.0, "normal": 1.25, "hard": 1.6}
+
+
+static func reward(level: int, stats: Dictionary, difficulty: String, new_medals: int, first: bool) -> Array:
+	var out: Array = [["Level finished" + (" for the first time" if first else ""), 300 if first else 120]]
+	if new_medals > 0:
+		out.append(["%d new medal%s" % [new_medals, "" if new_medals == 1 else "s"], 150 * new_medals])
+	for q in [["Enemies you stopped", mini(int(stats["kills"]), 80), 4], ["Bullseyes", mini(int(stats["heads"]), 60), 4], ["People you picked up", int(stats["revives"]), 25], ["Drums blown up", mini(int(stats["drums"]), 12), 10]]:
+		if int(q[1]) > 0:
+			out.append([str(q[0]), int(q[1]) * int(q[2])])
+	var sum := 0
+	for q in out:
+		sum += int(q[1])
+	var more := int(round(sum * (float(TIMES.get(difficulty, 1.0)) - 1.0)))
+	if more > 0:
+		out.append(["Because it was %s" % difficulty.capitalize(), more])
+	Profile.data["line_cash"] = cash() + sum + more
+	return out
 
 
 ## What the next step of it costs (-1: you have it all).
@@ -69,7 +99,7 @@ static func price(id: String) -> int:
 
 static func buy(id: String) -> bool:
 	var p := price(id)
-	if p < 0 or p > free_():
+	if p < 0 or not pay(p):
 		return false
 	Profile.data["line_gear"][id] = tier(id) + 1
 	Profile.save()
