@@ -235,6 +235,7 @@ func skip() -> void:
 
 ## Everybody gets off here, side by side, on ground you can stand on.
 func put_us(p: Vector3, yaw := 0.0) -> void:
+	game.off_mount()
 	var i := 0
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
 	for u in [game.me] + game.squad():
@@ -256,6 +257,7 @@ func carrier(kind: String, p: Vector3, yaw := 0.0) -> Node3D:
 
 ## Everybody gets on: you first, the others wherever they are.
 func board_all(c: Node3D) -> void:
+	game.off_mount()
 	c.board(game.me)
 	game._ride_yaw = c.rotation.y
 	for u in game.squad():
@@ -267,6 +269,7 @@ func board_all(c: Node3D) -> void:
 
 ## Everybody gets off here.
 func get_off(c: Node3D, p: Vector3, yaw := INF) -> void:
+	game.off_mount()
 	var keep: float = game._yaw
 	for u in c.riders.duplicate():
 		c.let_off(u, p + Vector3(0, 0.2, 0))
@@ -333,6 +336,7 @@ func _slide(dt: float) -> void:
 func _slide_down(u: Dictionary) -> void:
 	if _sliders.any(func(s): return s["who"] == game.me):          # you're on it already (somebody keeps holding E)
 		return
+	game.off_mount()
 	var wait := 0.0
 	for w in [game.me] + game.squad():
 		if _sliders.any(func(s): return s["who"] == w):
@@ -1147,6 +1151,7 @@ func _finish() -> void:
 func give_up() -> void:
 	if not game.me.downed:
 		return
+	game.off_mount()
 	var i := 0
 	for u in [game.me] + game.squad():
 		if u.riding:                       # shot down on the skids: you hang on, and it goes on

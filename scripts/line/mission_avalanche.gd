@@ -363,6 +363,7 @@ func _run_step(_dt: float, me: Vector3) -> void:
 	if gap < 0.0 and level.floor_of(me) < 0:
 		# buried: from the top again, a little slower this time
 		_caught += 1
+		game.off_mount()
 		game.hud.fade()
 		var i := 0
 		for u in [game.me] + game.squad():

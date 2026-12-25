@@ -600,7 +600,7 @@ func _steer(dt: float) -> void:
 		var l := off.length()
 		if l < 0.95 and l > 0.01 and absf(u.global_position.y - me.global_position.y) < 1.5:
 			dir += off / l * (0.95 - l) * 1.3
-	dir = _round_hulls(dir.normalized())
+	dir = _round_drums(_round_hulls(dir.normalized()))
 	var yaw := float(c["yaw"])
 	c["move"] = Vector2(dir.x * cos(yaw) - dir.z * sin(yaw), -dir.x * sin(yaw) - dir.z * cos(yaw))
 	# trying to move without moving
@@ -624,6 +624,24 @@ func _steer(dt: float) -> void:
 		game.stuck_count += 1
 		if _rng.randf() < 0.5:
 			_leave_cover()
+
+
+## Nor about fuel drums: a step to the side in good time.
+func _round_drums(dir: Vector3) -> Vector3:
+	for d in game.shots.drums:
+		var o: Vector3 = (d["pos"] as Vector3) - me.global_position
+		if absf(o.y) > 2.0 or absf(o.x) > 1.9 or absf(o.z) > 1.9:
+			continue
+		o.y = 0.0
+		var ahead := o.dot(dir)
+		if ahead < -0.1 or ahead > 1.7:
+			continue
+		var right := Vector3(-dir.z, 0, dir.x)
+		var off := o.dot(right)                  # how far to the right of our way it stands
+		if absf(off) < 0.78:
+			var s := -signf(off) if absf(off) > 0.05 else _side
+			return (dir * clampf(ahead * 0.6, 0.15, 1.0) + right * s).normalized()
+	return dir
 
 
 ## The walking map doesn't know about cars and wrecks: slide along their sides.

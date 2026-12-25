@@ -405,6 +405,8 @@ func _ashore(p: Vector3, w: float) -> Vector3:
 
 
 func out_of_world(u: Node) -> void:
+	if u.is_player:
+		off_mount()
 	# into the water: they climb out where they fell in
 	if level._has_water() and level.has_method("near"):
 		var w := float(level_plan.get("water", 0.0))
@@ -958,11 +960,17 @@ func _controls(dt: float) -> void:
 func _on_mount(dt: float) -> void:
 	use_now = {}
 	if not me.active() or Input.is_action_just_pressed("use") or Input.is_action_just_pressed("up") or Input.is_action_pressed("back"):
-		mounted.leave()
-		mounted = null
+		off_mount()
 		return
 	mounted.use(dt, Input.is_action_pressed("fire"))
 	me.ctl["fire"] = false
+
+
+## Off the fixed gun: before anything moves you somewhere else, or you'd stay stuck to it.
+func off_mount() -> void:
+	if mounted:
+		mounted.leave()
+		mounted = null
 
 
 func take_mount(m: Node) -> void:
@@ -1126,6 +1134,8 @@ func _auto_step(dt: float) -> void:
 	b._aim(dt)
 	# E on whatever is there
 	for u in uses:
+		if str(u["id"]) == "mount":              # (it wouldn't know what to do with it)
+			continue
 		if (u["pos"] as Vector3).distance_to(me.global_position + Vector3(0, 0.8, 0)) < float(u["r"]) and (not b.sees or mission.auto_runs):
 			use_t += dt
 			if use_t >= float(u["secs"]):
