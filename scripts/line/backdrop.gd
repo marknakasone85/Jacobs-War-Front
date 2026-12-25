@@ -4,7 +4,7 @@ extends Control
 
 const Version := preload("res://scripts/line/version.gd")
 const DIR := "res://art/start_%d.jpg"
-const ROUGH := [2, 4]          # people close to an explosion: only in the REALISTIC version, and never before somebody has picked it
+const ROUGH := [1, 2, 6]          # people close to an explosion: only in the REALISTIC version, and never before somebody has picked it
 const EACH := 11.0
 const FADE := 2.2
 

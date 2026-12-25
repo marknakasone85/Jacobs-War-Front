@@ -20,6 +20,14 @@ func wait(s: float) -> void:
 	await create_timer(s).timeout
 
 
+## Time passes and everything is really drawn, even in a hidden window: smoke needs that.
+func film(s: float) -> void:
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < s * 1000.0:
+		await process_frame
+		RenderingServer.force_draw(false)
+
+
 func at(x: float, y: float, up := 0.0) -> Vector3:
 	return m.at(x, y) + Vector3(0, up, 0)
 
@@ -44,6 +52,16 @@ func wreck(kind: GDScript, x: float, y: float, deg: float) -> void:
 	c._blow_up("test")
 
 
+func pet(kind: String, x: float, y: float, deg: float, st: Dictionary) -> void:
+	var A: GDScript = load("res://scripts/battle/models_animal.gd")
+	var n: Node3D = A.build(kind, 0)
+	g.add_child(n)
+	n.global_position = at(x, y)
+	n.rotation.y = -deg_to_rad(deg)
+	for i in 60:
+		A.animate(n, st.merged({"speed": 0.0}), 1.0 / 30.0)
+
+
 func look(from: Vector3, to: Vector3, fov: float) -> void:
 	cam.look_at_from_position(from, to, Vector3.UP)
 	cam.fov = fov
@@ -51,7 +69,7 @@ func look(from: Vector3, to: Vector3, fov: float) -> void:
 
 func snap(n: int) -> void:
 	await process_frame
-	await RenderingServer.frame_post_draw
+	RenderingServer.force_draw(false)
 	root.get_texture().get_image().save_jpg("%s/start_%d.jpg" % [out, n], 0.9)
 
 
@@ -92,7 +110,7 @@ func _run() -> void:
 		man(us[3], 110.6, 108.5, 80, true)
 		man(us[4], 112.4, 114.2, 100, false)
 		look(at(98.4, 109.4, 0.75), at(114, 111.6, 2.1), 50)
-		await wait(5.0)
+		await film(6.0)
 		await snap(1)
 	if "2" in only:          # the square: the armoured car burns at the top of the steps, the fort behind
 		wreck(Car, 134.5, 148.6, 215.0)
@@ -103,7 +121,7 @@ func _run() -> void:
 		man(us[3], 130.2, 136.0, 14, true)
 		man(us[4], 141.4, 136.2, 340, false)
 		look(at(132.4, 128.8, 0.9), at(134.2, 146, 4.4), 56)
-		await wait(5.0)
+		await film(6.0)
 		await snap(2)
 	if "3" in only:          # from the fort wall over the whole town to the sea
 		for q in [[92, 196], [102, 199], [112, 202]]:
@@ -111,7 +129,7 @@ func _run() -> void:
 		g.fx.wreck_fire(at(150, 146, 1.0), 6.0, 200.0)
 		g.fx.wreck_fire(at(180, 58, 1.0), 6.0, 200.0)
 		look(at(70, 214, 13.0), at(168, 100, 2.0), 58)
-		await wait(6.0)
+		await film(7.0)
 		await snap(3)
 	if "4" in only:          # the landing: the boats, the beach, smoke over the town
 		g.fx.wreck_fire(at(131, 150, 1.0), 8.0, 200.0)
@@ -122,6 +140,31 @@ func _run() -> void:
 		man(us[3], 30.6, 44.8, 50, true)
 		man(us[4], 28.6, 41.8, 20, false)
 		look(at(20.6, 40.4, 1.0), at(46, 74, 7.0), 54)
-		await wait(6.0)
+		await film(7.0)
 		await snap(4)
+	if "5" in only:          # level 3 (--line-level=3 --only=5): Bruno and the squad below the hotel, in the snow
+		for n in g.find_children("saint_bernard*", "Node3D", true, false):          # (the level has put its own there)
+			n.visible = false
+		pet("saint_bernard", 99.4, 74.6, 128.0, {"sit": true})
+		man(us[0], 97.6, 73.4, 40, false)
+		man(us[1], 98.6, 76.6, 20, true)
+		man(us[2], 94.6, 74.6, 330, false)
+		man(us[3], 101.4, 77.4, 60, false)
+		man(us[4], 95.6, 78.6, 350, true)
+		look(at(103.4, 71.0, 1.0), at(95.4, 77.6, 2.7), 60)
+		await film(5.0)
+		await snap(5)
+	if "6" in only:          # level 4 (--line-level=4 --only=6): the airfield, two helicopters burn
+		g.fx.wreck_fire(at(124, 150, 1.0), 6.0, 200.0)
+		g.fx.wreck_fire(at(152, 150, 1.0), 5.0, 200.0)
+		pet("giant_rat", 101.3, 128.2, 60.0, {"alert": true})
+		man(us[0], 102.6, 129.6, 50, false)
+		man(us[1], 100.2, 131.0, 62, true)
+		man(us[2], 105.4, 128.4, 45, false)
+		man(us[3], 99.0, 127.4, 58, false)
+		man(us[4], 107.0, 131.6, 38, true)
+		look(at(96.8, 124.6, 0.75), at(120, 146, 4.6), 54)
+		await film(7.0)
+		await snap(6)
 	quit()
+

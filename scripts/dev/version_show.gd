@@ -62,7 +62,7 @@ func _run() -> void:
 			await process_frame
 		ok("one key press picks %s" % Version.NAMES[real], st.blood == real and Version.asked and not s.has_node("VersionPopup"))
 		ok("then the start screen comes", s._about != null and s._buttons.text.contains("knife") == real)
-		ok("only pictures that fit", s._back._pics.size() == (4 if real else 2), str(s._back._pics.size()))
+		ok("only pictures that fit", s._back._pics.size() == (6 if real else 3), str(s._back._pics.size()))
 		await look("v_start_%s" % ("r" if real else "f"))
 		s = await open()
 		ok("it doesn't ask again the same evening", not s.has_node("VersionPopup") and s._about != null)

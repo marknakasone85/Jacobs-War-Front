@@ -223,11 +223,11 @@ func _ready() -> void:
 	mission = (load(str(level_info["mission"])) as GDScript).new()
 	mission.name = "Mission"
 	add_child(mission)
-	mission.setup(self)
 	finds = Finds.new()
 	finds.name = "Finds"
 	add_child(finds)
 	finds.setup(self)
+	mission.setup(self)
 	if Sfx.has_method("music_play"):
 		Sfx.music_play("battle")
 

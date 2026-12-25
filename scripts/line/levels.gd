@@ -46,7 +46,7 @@ static func row(n: int) -> Dictionary:
 	return r
 
 
-const BUILT := [1, 2]                # finished and tested: these can be picked. Tests can start any other with --line-level.
+const BUILT := [1, 2, 3, 4]                # finished and tested: these can be picked. Tests can start any other with --line-level.
 
 
 ## Can it be played?

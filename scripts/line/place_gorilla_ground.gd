@@ -68,10 +68,16 @@ func setup(p: Dictionary) -> void:
 		var x := float(b[1])
 		var y := float(b[2])
 		var h := float(own["ground"]) if own.has("ground") else _open(x + float(b[3]) * 0.5, y + float(b[4]) * 0.5)
-		level_.append([x, y, x + float(b[3]), y + float(b[4]), snappedf(h, 0.01)])
+		var r := [x, y, x + float(b[3]), y + float(b[4]), snappedf(h, 0.01)]
+		if own.has("stairs"):                                       # a tower's steps need level ground at their foot too
+			r[0 if own["stairs"][0] == "W" else 2] += -1.5 if own["stairs"][0] == "W" else 1.5
+			r[1 if own["stairs"][1] == "n" else 3] += -5.0 if own["stairs"][1] == "n" else 5.0
+		level_.append(r)
 	grid.resize(NX * NY)
+	var paint := WorkerThreadPool.add_task(_paint_mask, true, "the mask")      # (the trees ask it where they may stand)
 	var job := WorkerThreadPool.add_group_task(_row, NY, -1, true, "the ground")
 	WorkerThreadPool.wait_for_group_task_completion(job)
+	WorkerThreadPool.wait_for_task_completion(paint)
 
 
 func _bed(s: Dictionary) -> Dictionary:
@@ -131,7 +137,7 @@ func _shape(x: float, y: float) -> float:
 		var c := on_path(v, q)
 		if c.x < 40.0:
 			var bank := c.y + maxf(0.0, c.x - float(v["w"]) * 0.5) * float(v["side"])
-			h = minf(h, bank) if h < bank - 0.6 or h > bank + 0.6 else (h + bank - 0.6 + (h - bank) * (h - bank) * -0.4166) * 0.5      # (a soft lip)
+			h = minf(h, bank) - pow(maxf(1.4 - absf(h - bank), 0.0), 2.0) / 5.6      # (with a soft lip)
 	return h
 
 
@@ -201,7 +207,7 @@ func place_at(x: float, y: float) -> String:
 
 # ================================================================ drawing it
 func build_town(_geo: Kit.Geo, _sol: Kit.Sol) -> void:
-	_paint_mask()
+	pass
 
 
 func build_paths(_geo: Kit.Geo) -> void:
@@ -324,7 +330,15 @@ func _paint_mask() -> void:
 			if wall < 2.0:
 				var r := Vector2(x, y).distance_to(mid)
 				var bare := 0.72 if r > r3 else 0.45
-				_m[k] = maxi(_m[k], int(bare * (1.0 - smooth(-2.5, 1.0, wall)) * 255.0))
+				var foot := 9.0                                       # weeds along the foot of every wall
+				for e: float in [-wall - 0.4, r - r2, r2 - 0.85 - r, r - r3]:
+					if e > -0.6:
+						foot = minf(foot, absf(e))
+				var weeds := (1.0 - smooth(0.7, 1.9, foot)) * clampf(0.75 + noise.get_noise_2d(x * 3.1, y * 3.1) * 2.2, 0.0, 1.0) if r > r3 - 0.5 else 0.0
+				if r > r3 + 1.0:                                    # and patches of grass where nobody walks
+					weeds = maxf(weeds, 0.9 * smooth(0.10, 0.30, noise.get_noise_2d(x * 1.5 + 60.0, y * 1.5)))
+				_m[k + 3] = maxi(_m[k + 3], int(weeds * 225.0))
+				_m[k] = maxi(_m[k], int(bare * (1.0 - weeds) * (1.0 - smooth(-2.5, 1.0, wall)) * 255.0))
 				_m[k + 2] = int((1.0 - smooth(r3 - 2.6, r3 - 0.6, r)) * 255.0)
 	for e: Array in level_:                                        # bare earth round every house
 		var c := Vector2((float(e[0]) + float(e[2])) * 0.5, (float(e[1]) + float(e[3])) * 0.5)
