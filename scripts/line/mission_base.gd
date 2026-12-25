@@ -322,7 +322,7 @@ func _slide(dt: float) -> void:
 		if float(s["s"]) == 0.0:
 			u.set_physics_process(false)
 			if u == game.me:
-				game.bank.play_flat("knife/swish", 2.0, 0.6)
+				game.bank.play_flat("knife/swish", -4.0, 0.6)
 		s["v"] = minf(13.0, float(s["v"]) + 9.0 * dt)
 		s["s"] = float(s["s"]) + float(s["v"]) * dt
 		var k := float(s["s"]) / a.distance_to(b)

@@ -101,6 +101,7 @@ static func _make() -> Array:
 				pale = 0.55
 		elif p.y > 0.30 and p.z < 0.16:
 			pale = Kit.ss(0.05, 0.42, -n.z + 0.10 * w - Kit.ss(0.10, 0.16, ax) * 0.5) * 0.95
+			pale *= 1.0 - 0.85 * Kit.ss(0.085, 0.130, ax) * Kit.ss(0.68, 0.58, p.y)      # its knees are red: they stick up when it crouches
 		elif p.y <= 0.30 and p.z < 0.30:
 			pale = 0.35 * (1.0 - Kit.ss(0.06, 0.30, p.y))
 			d = Kit.ss(0.14, 0.24, -p.z) * 0.8
@@ -305,7 +306,7 @@ static func animate(m: Node3D, a: Dictionary, st: Dictionary, dt: float) -> void
 			ps.world(ih, q)
 	ps.turn(r.id("Pack"), -0.10 * push * hw + 0.06 * air * hw + 1.0 * w5, 0.0, 0.0, Vector3(0, 0.012 * air * hw - 0.008 * push * hw + 0.012 * jair, 0))
 	# the tail, a third of its weight: down as the body goes up, up as it comes down. On five legs it's the fifth
-	var sw := 0.115 * rise * hw * clampf(sp * 0.4, 0.5, 1.0) + 0.10 * jrise
+	var sw := 0.115 * rise * hw * clampf(sp * 0.4, 0.5, 1.0) + 0.045 * jrise
 	var fl2 := Kit.ss(0.3, 0.75, lean)
 	var st5 := air * w5                     # it pushes: stretched out behind, pressed on the ground
 	ps.turn(r.id("Tail1"), lean * 0.12 - rock + sw - 0.09 * up + 1.35 * w5 + 0.45 * hump - 0.05 * push * w5 + 0.06 * jdip - 0.10 * jair, -bend * 0.4)

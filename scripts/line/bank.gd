@@ -18,7 +18,7 @@ const LOUD := {
 	"loop": -6.0, "reload/pistol": -5.0, "reload/pump": -17.5, "reload/rifle": -8.4, "reload/rifle_b": -12.5,
 	"reload/shotgun": -17.0, "knife/swish": -15.0, "fire/crackle": -11.0, "step/concrete": -12.2, "step/grass": -1.0, "step/gravel": -7.7, "step/mud": -4.6,
 	"step/snow": -13.0, "step/stairs": -13.7, "step/stone": -6.7, "step/wood": -16.2, "weather/siren": 14.7,
-	"weather/thunder": -6.0, "ape/drum": 0.0, "ape/grunt": -5.0, "ape/hoot": -6.0, "ape/munch": -20.0, "sloth/up": -10.0, "sloth/stars": -6.0, "ape/slam": 6.0}
+	"weather/thunder": -6.0, "ape/drum": -7.0, "ape/grunt": -5.0, "ape/hoot": -14.0, "ape/munch": -20.0, "sloth/up": -10.0, "sloth/stars": -6.0, "ape/slam": 6.0}
 ## The same for your own gun, hands and feet (play_flat).
 const MINE := {
 	"knife/swish": -8.0,
