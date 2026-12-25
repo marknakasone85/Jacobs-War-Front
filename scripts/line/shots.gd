@@ -132,10 +132,10 @@ func _bullet(who: Node, g: Dictionary, from: Vector3, dir: Vector3, tip: Vector3
 
 func _mark(body: Object, p: Vector3, n: Vector3, g: Dictionary) -> void:
 	var surf := str(body.get_meta("surface", "stone"))
-	var look: String = {"stone": "concrete", "gravel": "dirt", "glass": "concrete"}.get(surf, surf)
+	var look: String = {"stone": "concrete", "gravel": "dirt", "glass": "concrete", "ice": "concrete"}.get(surf, surf)
 	if game.fx:
 		game.fx.impact(p, n, look, clampf(float(g["dmg"]) / 90.0, 0.2, 0.7))
-	var snd: String = {"metal": "hit/metal", "wood": "hit/wood", "water": "", "sand": "", "grass": ""}.get(surf, "hit/stone")
+	var snd: String = {"metal": "hit/metal", "wood": "hit/wood", "water": "", "sand": "", "grass": "", "snow": "", "mud": ""}.get(surf, "hit/stone")
 	if snd != "" and game.near_camera(p, 45.0):
 		game.bank.play(snd, p, 0.0, 1.5 if snd == "hit/stone" else 1.1)
 

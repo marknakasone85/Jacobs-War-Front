@@ -91,6 +91,10 @@ func _build() -> void:
 		go.add_theme_color_override(cn, Color(0.08, 0.07, 0.05))
 	go.pressed.connect(func() -> void:
 		Profile.save()
+		go.disabled = true
+		_loading()
+		for i in 3:                          # so it's on the screen before the work starts
+			await get_tree().process_frame
 		get_tree().change_scene_to_file("res://scenes/line.tscn"))
 	v.add_child(go)
 	go.grab_focus.call_deferred()
@@ -151,6 +155,23 @@ func _build() -> void:
 		(_quality[q] as Button).custom_minimum_size = Vector2(100, 40)
 	_buttons = _label(side, "", 17, Color(0.88, 0.88, 0.85))
 	_refresh()
+
+
+## Making a town and everybody in it takes some seconds: say what's going on.
+func _loading() -> void:
+	var lv: Dictionary = Levels.row(int(Profile.data.get("line_level", 1)))
+	var back := ColorRect.new()
+	back.color = Color(0.01, 0.015, 0.02, 0.86)
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(back)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 16)
+	back.add_child(v)
+	_label(v, str(lv["name"]).to_upper(), 64, GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(v, str(lv["clock"]), 26, Color(0.92, 0.92, 0.9)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(v, "Your squad is packing. A few seconds...", 20, Color(0.75, 0.75, 0.72)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _label(v: Control, t: String, size_px: int, c: Color) -> Label:

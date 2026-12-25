@@ -77,6 +77,26 @@ the leaves, and Scorn's soldiers run when they come. They never use a gun and no
 **New code:** `troop.gd` (the gorillas: follow you, charge, throw, break, rest, eat), `scripts/battle/models_animal_gorilla.gd`,
 walls that break in `place_gorilla.gd`, bananas in `finds.gd` and in your hand (`view_extras.gd`).
 
+## Level 7, Sloth Border: Flash and the giant sloth slap (the owner's idea)
+
+2026-12-25: "the sloths can be somewhat cartoonish, so you can bribe them with like the leaves, and in addition to putting
+charges, they can also get into places, but they can take people out with a kind of giant sloth slap. So they slap soldiers
+till they're like unconscious... It's pretty funny." `sloth.gd` (what he does), kind "flash" (the model).
+
+- **Leaves** are to Flash what bananas are to the gorillas: 5 in your pack, more on the trees. One leaf, one job.
+- **F on a soldier:** Flash is suddenly behind him (nobody ever sees a sloth move), tiptoes the last two metres, lifts one arm
+  in ridiculous slow motion while the hand grows enormous, and SLAP: the soldier spins away, stars round his head. FAMILY: he
+  sits there dizzy and vanishes in a puff. REALISTIC: out cold on the ground.
+- **F on a bulldozer or the fuel:** he carries the charge there and pats it; B sets it off once he's clear.
+- **F with nothing in sight:** he goes up to the canopy and marks everybody (as before).
+
+## Goodbye to the animals (the owner's idea)
+
+2026-12-25: "where there is animal allies, there could be like a cool cutscene when the level is complete of the soldiers or fire
+team saying goodbye to the animal, and you get some nice scenes of the animal with the fire team." `farewell.gd`: four
+pictures, about twenty seconds, before the wall map; every animal has its own row in `WHO` (lines, medal, what it does). A
+place can name the spot (`spots.goodbye`), otherwise it finds an open one near where the mission ended.
+
 ## How the code is split
 
 | File | What it does | Who changes it |

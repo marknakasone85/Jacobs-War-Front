@@ -348,7 +348,7 @@ func _start_slide() -> void:
 	if _cabin == null:
 		_cabin = _make_cabin()
 		game.add_child(_cabin)
-	_cabin.global_position = _spot("cabin") + Vector3(0, 0.0, 0)
+	_cabin.global_position = _list("cabin_out")[0] if not _list("cabin_out").is_empty() else _spot("cabin")
 
 
 func _run_step(_dt: float, me: Vector3) -> void:

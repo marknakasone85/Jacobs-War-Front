@@ -35,6 +35,10 @@ func _set_up() -> void:
 	troop.wall_down.connect(_on_wall_down)
 
 
+func goodbye() -> String:
+	return "gorilla"
+
+
 # ---------------------------------------------------------------- the ride in
 func _ride() -> void:
 	var way: Array = level.spots.get("river", [])

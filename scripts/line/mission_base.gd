@@ -34,6 +34,8 @@ var crates: Array = []            # green ammo boxes
 var gates: Array = []             # shut gates for the map: [[x0, y0], [x1, y1]] in the plan
 var animal: Node3D                # the level's helper
 var animal_name := ""
+var animal_kind := ""
+var farewell: Node3D = null        # the goodbye at the end (farewell.gd), while it runs
 var animal_state := "none"        # none waiting going back clear
 var charges := false              # the animal's charges are where they should be, and it's clear: B
 
@@ -159,6 +161,8 @@ func ride_in(cars: Array, secs: float, land: Callable) -> void:
 
 ## True while the mission moves the camera.
 func camera(dt: float) -> bool:
+	if farewell != null and is_instance_valid(farewell):
+		return farewell.camera(dt)
 	if step != 0 or done or _cars.is_empty():
 		return false
 	_ride_t += dt
@@ -830,6 +834,7 @@ func put_animal(kind: String, nm: String, p: Vector3, yaw := 0.0, bags := false)
 		return
 	animal = Animals.build(kind, 1)
 	animal_name = nm
+	animal_kind = kind
 	game.add_child(animal)
 	animal.global_position = p
 	animal.rotation.y = yaw
@@ -1104,6 +1109,11 @@ func _strike(dt: float) -> void:
 			game.shots.explode(s["pos"] + Vector3(0, 0.2, 0), 170.0, float(s["r"]), null, 0)
 
 
+## Which animal gets a goodbye at the end ("" = none).
+func goodbye() -> String:
+	return animal_kind if is_instance_valid(animal) else ""
+
+
 func _finish() -> void:
 	done = true
 	game.playing = false
@@ -1116,6 +1126,12 @@ func _finish() -> void:
 	Profile.data["line_done"] = maxi(int(Profile.data.get("line_done", 0)), int(info.get("n", 1)))
 	if Profile.has_method("save"):
 		Profile.save()
+	if goodbye() != "" and (not game.auto or Settings.has_arg("farewell")):          # first: goodbye to whoever helped you
+		farewell = (load("res://scripts/line/farewell.gd") as GDScript).new()
+		game.add_child(farewell)
+		farewell.play(game, goodbye(), animal_name)
+		await farewell.finished
+		farewell = null
 	game.hud.show_end()
 	if game.auto and Settings.has_arg("probe"):          # a test: no need to go on
 		await get_tree().create_timer(2.0).timeout
