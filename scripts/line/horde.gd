@@ -12,7 +12,7 @@ const POSES := 8
 const RUN := 3.9
 const ROWS := 4                       # abreast
 const GAP := 1.45
-const SLOT := 10.5                    # at the end of its road every group has its own place in the column
+const SLOT := 17.0                    # at the end of its road every group has its own place in the column
 
 static var _poses: Array = []        # [kind][pose] -> Mesh
 static var _mats: Array = []
@@ -22,6 +22,7 @@ var groups: Array = []               # {mm, node, way, len, s: [], off: [], aliv
 var trucks: Array = []               # {node, way, len, s, up}
 var pace := 1.0
 var _t := 0.0
+var _home := false
 var _flying: Array = []              # {node, p, v, spin, t}
 var _tick := 0
 
@@ -50,7 +51,7 @@ func setup(g: Node, ways: Array, each := 60) -> void:
 			mmi.layers = 4
 			mmi.custom_aabb = AABB(Vector3(-400, -100, -400), Vector3(800, 300, 800))
 			add_child(mmi)
-			var gr := {"mm": mm, "kind": k % _poses.size(), "way": way, "len": total, "s": PackedFloat32Array(), "off": PackedFloat32Array(), "y": PackedFloat32Array(), "alive": PackedByteArray(), "phase": k * 3 % POSES, "stop": total - k * SLOT}
+			var gr := {"mm": mm, "node": mmi, "kind": k % _poses.size(), "way": way, "len": total, "s": PackedFloat32Array(), "off": PackedFloat32Array(), "y": PackedFloat32Array(), "alive": PackedByteArray(), "phase": k * 3 % POSES, "stop": total - k * SLOT}
 			for i in here:
 				gr["s"].append(-float(k) * 11.5 - float(i / ROWS) * GAP * 1.25 + randf_range(-0.35, 0.35))
 				gr["off"].append((float(i % ROWS) - (ROWS - 1) * 0.5) * GAP + randf_range(-0.3, 0.3))
@@ -62,6 +63,23 @@ func setup(g: Node, ways: Array, each := 60) -> void:
 				var tn: Node3D = tm.build()
 				add_child(tn)
 				trucks.append({"node": tn, "way": way, "len": total, "s": -float(k) * 11.5 + 5.0, "up": true, "stop": total - k * SLOT + 3.6})
+
+
+## Whoever is left has had enough: they turn round and run home.
+func flee() -> void:
+	_home = true
+	pace = 1.5
+
+
+## So many metres further along, all of them (they were on their way before you saw them).
+func ahead(d: float) -> void:
+	for gr in groups:
+		var s: PackedFloat32Array = gr["s"]
+		for i in s.size():
+			s[i] += d
+		gr["s"] = s
+	for t in trucks:
+		t["s"] = float(t["s"]) + d
 
 
 ## The far-away shape of a soldier, bent into eight moments of a run: the lowest level of detail of the real one, skinned here.
@@ -184,11 +202,13 @@ func _physics_process(dt: float) -> void:
 		var y: PackedFloat32Array = g["y"]
 		var alive: PackedByteArray = g["alive"]
 		var way: PackedVector3Array = g["way"]
+		var lo := Vector3(INF, INF, INF)
+		var hi := -lo
 		for i in s.size():
 			if alive[i] == 0:
 				mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -500, 0)))
 				continue
-			s[i] = minf(float(g["stop"]) - float(i / ROWS) * 0.6, s[i] + v * dt)
+			s[i] = s[i] - v * dt if _home else minf(float(g["stop"]) - float(i / ROWS) * 1.5, s[i] + v * dt)
 			if s[i] < 0.0:
 				mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -500, 0)))
 				continue
@@ -198,11 +218,17 @@ func _physics_process(dt: float) -> void:
 			if y[i] < -900.0 or (_tick + i + gi) % 12 == 0:
 				y[i] = game.level.ground_at(p.x, p.z)
 			p.y = lerpf(p.y, y[i], 1.0 if absf(y[i] - p.y) < 3.0 else 0.0)
-			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.z)), p))
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.z) + (PI if _home else 0.0)), p))
+			lo = lo.min(p)
+			hi = hi.max(p)
 		g["s"] = s
 		g["y"] = y
+		var mi := g["node"] as MultiMeshInstance3D            # only where they are: else all of them are drawn into every shadow map
+		mi.visible = lo.x < INF
+		if mi.visible:
+			mi.custom_aabb = AABB(lo - Vector3(2, 1, 2), hi - lo + Vector3(4, 4, 4))
 	for t in trucks:
-		if not t["up"]:
+		if not t["up"] or _home:
 			continue
 		t["s"] = minf(minf(float(t["stop"]), float(t["len"]) - 9.0), float(t["s"]) + v * dt)
 		var n: Node3D = t["node"]
@@ -246,7 +272,7 @@ func fall(p: Vector3, r: float) -> int:
 				continue
 			alive[i] = 0
 			n += 1
-			if _flying.size() < 46:             # some of them you see fly; the rest are gone in the dust
+			if Settings.blood and _flying.size() < 46:             # some of them you see fly; the rest are gone in the dust
 				var mi := MeshInstance3D.new()
 				mi.mesh = _poses[g["kind"]][(i * 3) % POSES]
 				mi.material_override = _mats[g["kind"]]

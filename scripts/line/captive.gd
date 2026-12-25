@@ -15,6 +15,7 @@ var _path := PackedVector3Array()
 var _pi := 0
 var _path_t := -9.0
 var _v := 0.0
+var wait_t := 0.0                    # he stands still so long first, looking at you: you want to see him in zip ties
 
 
 func setup(g: Node, id: String, p: Vector3) -> void:
@@ -43,6 +44,13 @@ func _physics_process(dt: float) -> void:
 		Models.animate_soldier(model, _st, dt)
 		return
 	var me: Vector3 = game.me.global_position
+	if wait_t > 0.0:
+		wait_t -= dt
+		rotation.y = lerp_angle(rotation.y, atan2(global_position.x - me.x, global_position.z - me.z), minf(1.0, dt * 4.0))
+		_st["speed"] = 0.0
+		_st["move"] = Vector2.ZERO
+		Models.animate_soldier(model, _st, dt)
+		return
 	var b := Basis(Vector3.UP, float(game.me.ctl["yaw"]))
 	var to: Vector3 = me + b * Vector3(1.1, 0, 2.3)
 	var d := Vector2(to.x - global_position.x, to.z - global_position.z).length()

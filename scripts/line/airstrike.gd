@@ -106,7 +106,7 @@ func _physics_process(dt: float) -> void:
 
 func _boom(p: Vector3) -> void:
 	if game.fx:
-		game.fx.explosion(p + Vector3(0, 0.5, 0), Vector3.UP, 11.0, "ground")
+		game.fx.explosion(p + Vector3(0, 0.5, 0), Vector3.UP, 7.0, "ground")          # (11: the flash made the whole picture white)
 	game.bank.play("big/howitzer", p, 6.0, randf_range(0.8, 1.05))
 	game.shake(p, 26.0)
 	if _hit.is_valid():

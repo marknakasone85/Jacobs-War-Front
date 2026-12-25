@@ -19,6 +19,7 @@ var _bird: Node3D
 var _horde: Node3D
 var _film: Array = []              # what the camera shows: [seconds, from, to, zoom]
 var _film_t := 0.0
+var _film_secs := 26.7
 var _said_t := 0.0
 var _strikes := 0
 var _air: Array = []
@@ -154,6 +155,7 @@ func _wall_fell(id: String) -> void:
 
 func _skipped(n: int) -> void:
 	_troop_on()
+	game.uses = game.uses.filter(func(u): return not str(u["id"]).begins_with("weak_"))
 	if n >= 2:
 		for w in (level.get("weak") if level.get("weak") is Array else []):
 			if not bool(w["broken"]):
@@ -331,6 +333,13 @@ func _he_waits(dt: float, me: Vector3) -> void:
 		var sea: Vector3 = _spot("beach") - _spot("scorn")
 		_boss.rotation.y = atan2(-sea.x, -sea.z)
 	var d := _boss.global_position.distance_to(me)
+	for u in game.uses:
+		if str(u["id"]) == "scorn":
+			aim = Vector3.INF if d < 8.0 else _spot("scorn")          # no marker in front of his face
+			if d < 8.0:
+				u.erase("mark")
+			else:
+				u["mark"] = "Magnus Scorn"
 	if d < 40.0:
 		if d < 7.5:
 			var to := me - _boss.global_position
@@ -351,6 +360,7 @@ func _catch(loud: bool) -> void:
 	_scorn.setup(game, "scorn", _by(_spot("scorn")))
 	if not loud:
 		return
+	_scorn.wait_t = 5.0                        # there he stands, in zip ties
 	game.bank.play("reload/pistol", _spot("scorn"), 6.0, 0.7)
 	game.hud.banner("You have Magnus Scorn!", "Alive, and in zip ties. Now get him out of here.")
 	game.calls.say("Scorn", "You took five kings. Kings are cheap. I have an army.", 5, "", 0.0, _spot("scorn"))
@@ -391,7 +401,12 @@ func _last_stand(dt: float, me: Vector3) -> void:
 				title = "Hold the line"
 				hint = ""
 				counter = ""
-				_shoot_film([[4.2, _cam_of(0), _horde_at(0), 50.0], [3.6, _cam_of(1), _horde_at(1), 46.0]])
+				var f: Array = level.spots.get("film", [])
+				if f.size() >= 2:
+					_horde.ahead(46.0)              # they're pouring out already when you see them
+					_shoot_film([[4.6, f[0][0], f[0][1], f[0][2]], [4.0, f[1][0], f[1][1], f[1][2]]])
+				else:
+					_shoot_film([[4.2, _cam_of(0), _horde_at(0), 50.0], [3.6, _cam_of(1), _horde_at(1), 46.0]])
 				say("sniper", "The mountain. It's opening. There are... I can't count them.", "p3", _horde_at(0), 1.0)
 				say("medic", "That's not a wave. That's all of them.", "p4")
 				game.calls.say("Scorn", "I told you. An army.", 5, "", 0.0)
@@ -417,7 +432,7 @@ func _last_stand(dt: float, me: Vector3) -> void:
 				game.hud.banner("OVERRUN", "They're through on every side.")
 				game.calls.say(HQ, "All call signs... Home Plate is overr...", 5, "", 0.0)
 				game.bank.play_flat("weather/siren", -6.0, 0.7)
-				_horde.pace = 0.35
+				_horde.pace = 1.5                  # right up to the edge of the pad
 				_strikes = 0
 		4:                                     # static. A crackle. And then:
 			_shoot_at_horde()
@@ -436,7 +451,11 @@ func _last_stand(dt: float, me: Vector3) -> void:
 		6:
 			counter = "%d m to the helicopter" % int(me.distance_to(aim))
 		7:
-			if _t > 11.0:
+			var bye: Array = level.spots.get("bye", [])
+			if _t > 3.6 and bye.size() >= 2 and not _said.has("bye"):       # the last pictures: off into the sun, and the island behind them
+				_said["bye"] = true
+				_shoot_film([[4.6, bye[0][0], _bird, bye[0][2]], [6.0, bye[1][0], bye[1][1], bye[1][2]]])
+			if _t > (14.0 if bye.size() >= 2 else 11.0):
 				_finish()
 
 
@@ -479,22 +498,31 @@ func _shoot_film(cuts: Array) -> void:
 	_film_t = 0.0
 
 
+const LEAD := 2.6                          # a jet needs 3.4 s to its first bomb: the camera is there a second before
+const CUT := 4.3
+
 func _air_support() -> void:
 	game.playing = false                       # you watch this one
 	_horde.pace = 0.8
-	var ways: Array = level.spots.get("horde_ways", [])
-	var cuts := []
-	for i in ways.size():
-		var w: Array = Array(ways[i])
-		var a: Vector3 = w[int(w.size() * 0.30)]
-		var b: Vector3 = w[w.size() - 1].lerp(w[w.size() - 2], 0.75)
-		get_tree().create_timer(0.3 + i * 4.3, true, true).timeout.connect(func() -> void:
+	var runs: Array = level.spots.get("strikes", [])          # [from, to, camera, look, zoom]: the place knows where the sea is
+	if runs.is_empty():
+		var ways: Array = level.spots.get("horde_ways", [])
+		for i in ways.size():
+			var w: Array = Array(ways[i])
+			var a: Vector3 = w[int(w.size() * 0.30)]
+			var b: Vector3 = w[w.size() - 1].lerp(w[w.size() - 2], 0.75)
+			runs.append([a, b, _cam_of(i), a.lerp(b, 0.5), [52.0, 40.0, 34.0, 46.0][i % 4]])
+	var sun: Array = level.spots.get("sun_cam", [_cam_of(9), _spot("pad"), 46.0])
+	var cuts := [[LEAD, sun[0], sun[1], sun[2]]]
+	for i in runs.size():
+		var e: Array = runs[i]
+		get_tree().create_timer(0.3 + i * CUT, true, true).timeout.connect(func() -> void:
 			var s := Strike.new()
 			game.add_child(s)
-			s.run(game, a, b, 10, func(p: Vector3, r: float) -> void:
-				_strikes += _horde.fall(p, r)
-				game.stats["kills"] += 0))
-		cuts.append([4.3, _cam_of(i), a.lerp(b, 0.5), [52.0, 40.0, 34.0, 46.0][i % 4]])
+			s.run(game, e[0], e[1], 10, func(p: Vector3, r: float) -> void:
+				_strikes += _horde.fall(p, r)))
+		cuts.append([CUT, e[2], e[3], e[4]])
+	_film_secs = LEAD + CUT * runs.size() + 5.2
 	for u in game.foes():
 		if u.brain:
 			u.brain.scare(_spot("pad"), 20.0)
@@ -506,16 +534,12 @@ func _air_support() -> void:
 
 
 func _after_film(_dt: float) -> void:
-	var ways: int = level.spots.get("horde_ways", []).size()
-	if _t < 4.3 * ways + 5.2:
+	if _t < _film_secs:
 		return
 	for u in game.foes():                       # nobody feels like fighting any more
 		if u.brain:
 			u._die(Vector3.ZERO, "gave up", false)
-	if _horde.left() > 0:
-		for w in level.spots.get("horde_ways", []):
-			for p in w:
-				_horde.fall(p, 30.0)
+	_horde.flee()                               # whoever is left runs home
 	if level.has_method("dawn"):                # and the sun is up
 		level.dawn(1.0, 5.0)
 	game.playing = true
@@ -573,8 +597,11 @@ func camera(dt: float) -> bool:
 	var c: Array = _film[0]
 	var k := clampf(_film_t / float(c[0]), 0.0, 1.0)
 	var from: Vector3 = c[1]
-	var to: Vector3 = c[2]
-	game.cam.global_position = from + (to - from) * 0.05 * k + Vector3(sin(_film_t * 9.0), cos(_film_t * 7.0), 0) * 0.03 * game._shake
+	if c[2] is Node3D and not is_instance_valid(c[2]):
+		_film.clear()
+		return super.camera(dt)
+	var to: Vector3 = (c[2] as Node3D).global_position if c[2] is Node3D else c[2]          # (somebody who moves)
+	game.cam.global_position = from + (Vector3.ZERO if c[2] is Node3D else (to - from) * 0.05 * k) + Vector3(sin(_film_t * 9.0), cos(_film_t * 7.0), 0) * 0.03 * game._shake
 	game.cam.look_at(to + Vector3(0, 1.5, 0), Vector3.UP)
 	game.cam.fov = lerpf(float(c[3]), float(c[3]) * 0.86, k)
 	if _film_t >= float(c[0]):
