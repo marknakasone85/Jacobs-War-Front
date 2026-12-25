@@ -68,6 +68,7 @@ var _scale_down := 0.0
 var _slow_t := 0.0
 var _want_slot := 0
 var _carried := ""
+var _grenade_t := -1.0             # you pressed G while your hands were busy: until when it still counts
 const PISTOLS := ["pistol", "p45", "p57", "wheel"]
 var _knife_t := 0.0                 # until the next stab
 var _stab_t := -1.0                 # until this one lands
@@ -1014,7 +1015,10 @@ func throw_from(u: Node) -> void:
 		shots.throw_grenade(u)
 		return
 	if not view.busy():
+		_grenade_t = -1.0
 		view.throw_grenade()
+	else:                                      # hands full (the machine gun takes five seconds to reload): it flies as soon as they're free
+		_grenade_t = clock + 6.0
 
 
 func _on_released() -> void:
@@ -1503,7 +1507,11 @@ func _camera(dt: float) -> void:
 		view.visible = me.active() and not scoped and mounted == null
 		if me.shot_count != _seen_shots:
 			view.fire()
-		view.update(dt, {"speed": me.speed, "sprint": me.sprinting, "crouch": me.crouch, "aim": me.ads, "air": not me.is_on_floor() and me.riding == null, "look": _look_d})
+		if _grenade_t > 0.0 and not view.busy():
+			if clock < _grenade_t and me.grenades > 0 and me.active():
+				throw_from(me)
+			_grenade_t = -1.0
+		view.update(dt, {"speed": me.speed, "sprint": me.sprinting, "crouch": me.crouch, "aim": me.ads, "air": not me.is_on_floor() and me.riding == null, "look": _look_d, "ammo": int(me.gun()["ammo"])})
 	stats["shots"] += maxi(0, me.shot_count - _seen_shots)
 	_seen_shots = me.shot_count
 	_look_d = Vector2.ZERO

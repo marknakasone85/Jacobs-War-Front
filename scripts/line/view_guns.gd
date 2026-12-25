@@ -339,6 +339,42 @@ static func build(id: String, fit := {}) -> Dictionary:
 	return out
 
 
+## Where the belt runs (right, up): out of the box, up the left side, and into the gun under its cover.
+const BELT: Array[Vector2] = [Vector2(-0.0405, -0.0130), Vector2(-0.0430, 0.000), Vector2(-0.0455, 0.0120), Vector2(-0.0470, 0.0240), Vector2(-0.0470, 0.0360), Vector2(-0.0450, 0.0480), Vector2(-0.0410, 0.0595), Vector2(-0.0340, 0.0690), Vector2(-0.0240, 0.0745), Vector2(-0.0120, 0.0770), Vector2(0.0, 0.0775)]
+
+
+## Puts the rounds of a belt in their places: `phase` 0..1 is how far they are on their way to the next one, `left` how many there still are
+## (the last ones leave an empty box behind), `sway` how much it's being shaken.
+static func lay_belt(node: Node3D, phase: float, left := 99, sway := 0.0) -> void:
+	var n := node.get_child_count()
+	var home: Vector2 = BELT[4]
+	var turn := (BELT[5] - BELT[3]).angle()
+	for i in n:
+		var c := node.get_child(i) as Node3D
+		c.visible = n - 1 - i < left
+		if not c.visible:
+			continue
+		var p := clampf(i + phase, 0.0, BELT.size() - 1.001)
+		var k := int(p)
+		var q := BELT[k].lerp(BELT[k + 1], p - k)
+		var t := (BELT[mini(k + 2, BELT.size() - 1)] - BELT[k]).lerp(BELT[k + 1] - BELT[maxi(k - 1, 0)], 1.0 - (p - k))
+		q.x -= sway * sin(p * 1.9 + phase * TAU) * sin(PI * clampf(p / 9.0, 0.0, 1.0))
+		c.position = Vector3(q.x - home.x, q.y - home.y, 0)
+		c.rotation.z = t.angle() - turn
+
+
+static func _links(mi: MeshInstance3D, mat: Material) -> void:
+	var one := mi.mesh
+	mi.mesh = ArrayMesh.new()
+	for i in BELT.size() - 1:
+		var c := MeshInstance3D.new()
+		c.mesh = one
+		c.material_override = mat
+		_vm(c)
+		mi.add_child(c)
+	lay_belt(mi, 0.0)
+
+
 static func _nodes(sp: Dictionary, root: Node3D, mat: Material) -> Dictionary:
 	var parts := {}
 	for n: String in sp["meshes"]:
@@ -351,6 +387,8 @@ static func _nodes(sp: Dictionary, root: Node3D, mat: Material) -> Dictionary:
 		mi.visible = not (sp.get("spare", []) as Array).has(n)
 		root.add_child(mi)
 		parts[n] = mi
+		if n == "Belt":
+			_links(mi, mat)
 	return parts
 
 
@@ -1176,17 +1214,17 @@ static func _mg(k: Kit) -> Dictionary:
 	m.box(at(-0.0585, -0.0120, 0.150), Vector3(0.0040, 0.0260, 0.0160), 0.0012)
 	m.mat(Color(0.75, 0.66, 0.25), 0.7, 0.0, 0.2, 0.3)
 	m.box(at(-0.0572, -0.0300, 0.150), Vector3(0.0006, 0.0030, 0.0500), 0.0)
-	var belt := k.part("Belt", at(-0.024, 0.076, 0.150))
-	var bp := [v2(-0.0430, 0.000), v2(-0.0455, 0.0120), v2(-0.0470, 0.0240), v2(-0.0470, 0.0360), v2(-0.0450, 0.0480), v2(-0.0410, 0.0595), v2(-0.0340, 0.0690), v2(-0.0240, 0.0745), v2(-0.0120, 0.0770)]
-	for i in bp.size():
-		var q: Vector2 = bp[i]
-		_round(belt, at(q.x, q.y, 0.118), 0.0056, 0.068)
-		var t: Vector2 = ((bp[mini(i + 1, bp.size() - 1)] as Vector2) - (bp[maxi(i - 1, 0)] as Vector2)).normalized()
-		belt.steel(0.9)
-		for ff: float in [0.131, 0.146]:
-			belt.at(at(q.x, q.y, ff), Basis(Vector3(t.x, t.y, 0), Vector3(-t.y, t.x, 0), Vector3.BACK))
-			belt.along(O.oval(0.0134, 0.0128, 12, 2.4), -0.0045, 0.0045, 0.0004, 0.0004)
-			belt.pop()
+	# the belt: ONE round in its link, built where the belt hangs free. lay_belt() puts ten of them along BELT and moves them up one place
+	# with every shot (a kid who played it for two hours, 2026-12-25: "the belt-fed machine gun isn't feeding from the belt")
+	var q: Vector2 = BELT[4]
+	var t: Vector2 = (BELT[5] - BELT[3]).normalized()
+	var belt := k.part("Belt", at(q.x, q.y, 0.150))
+	_round(belt, at(q.x, q.y, 0.118), 0.0056, 0.068)
+	belt.steel(0.9)
+	for ff: float in [0.131, 0.146]:
+		belt.at(at(q.x, q.y, ff), Basis(Vector3(t.x, t.y, 0), Vector3(-t.y, t.x, 0), Vector3.BACK))
+		belt.along(O.oval(0.0134, 0.0128, 12, 2.4), -0.0045, 0.0045, 0.0004, 0.0004)
+		belt.pop()
 	# handguard and heat shield
 	b.poly()
 	b.along(O.make([v2(-0.0150, 0.0160), v2(0.0150, 0.0160), v2(0.0260, 0.0300), v2(0.0260, 0.0560), v2(0.0180, 0.0620), v2(-0.0180, 0.0620), v2(-0.0260, 0.0560), v2(-0.0260, 0.0300)], 0.004, 3), 0.218, 0.408, 0.003, 0.004)

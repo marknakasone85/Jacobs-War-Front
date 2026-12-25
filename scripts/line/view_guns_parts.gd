@@ -666,7 +666,12 @@ static func _fill(node: Node3D, k: String) -> void:
 		mi.layers = 1
 		mi.extra_cull_margin = 0.0
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if not mi.visible:
+		for c in mi.get_children():            # (the rounds of a belt)
+			if c is MeshInstance3D:
+				c.layers = 1
+				c.extra_cull_margin = 0.0
+				c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if not mi.visible or mi.mesh.get_surface_count() == 0:
 			continue
 		var bb := mi.mesh.get_aabb()
 		bb.position += mi.position

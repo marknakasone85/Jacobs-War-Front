@@ -320,6 +320,51 @@ func _combos(only: String) -> void:
 	Settings.quit_game(1 if bad else 0)
 
 
+## The machine gun's belt: does it feed? Every shot moves it one place, it's level again before the next one, and it runs out.
+func _belt() -> void:
+	print("--- the machine gun's belt")
+	view._next = ""
+	view._act = ""
+	view._swap("mg")
+	view._up = 1.0
+	_run(1.0, _st({"ammo": 40}))
+	var b: Node3D = view.gun["parts"]["Belt"]
+	var shown := func() -> int:
+		var n := 0
+		for c in b.get_children():
+			n += 1 if c.visible else 0
+		return n
+	var say := func(good: bool, what: String) -> void:
+		print("%s %s" % ["ok  " if good else "BAD ", what])
+		bad += 0 if good else 1
+	say.call(shown.call() == 10, "%d rounds hang between the box and the gun" % shown.call())
+	var c4 := b.get_child(4) as Node3D
+	var rest := c4.position
+	var next := (b.get_child(5) as Node3D).position
+	view.fire()
+	var far := 0.0
+	for i in 6:
+		view.update(0.016, _st({"ammo": 39}))
+		far = maxf(far, c4.position.distance_to(rest))
+	say.call(far > rest.distance_to(next) * 0.6, "a shot moves a round %.0f mm of the %.0f to the next place" % [far * 1000.0, rest.distance_to(next) * 1000.0])
+	_run(0.4, _st({"ammo": 39}))
+	say.call(c4.position.distance_to(rest) < 0.0005, "and then the next one hangs where it was")
+	for i in 30:                               # a burst at its real speed: it keeps up
+		view.fire()
+		_run(60.0 / 620.0, _st({"ammo": 38 - i}))
+	say.call(view._feed_to - view._fed < 1.01, "it keeps up with a long burst (%.2f behind)" % (view._feed_to - view._fed))
+	_run(0.5, _st({"ammo": 3}))
+	say.call(shown.call() == 3, "with 3 left you see %d" % shown.call())
+	_run(0.5, _st({"ammo": 0}))
+	say.call(shown.call() == 0, "and with none left the box is empty")
+	view.reload(5.2, true)
+	_run(5.2 * 0.40, _st({"ammo": 0}))
+	say.call(shown.call() == 0, "the old box goes away empty")
+	_run(5.2 * 0.20, _st({"ammo": 0}))
+	say.call(shown.call() == 10, "the new one comes with a full belt")
+	view._act = ""
+
+
 func _check() -> void:
 	print("--- hands: %d triangles an arm (glove, guards, sleeve)" % int((Hand.meshes("blue")[0] as Mesh).get_meta("tris")))
 	print("--- guns: how the hands hold them")
@@ -443,6 +488,7 @@ func _check() -> void:
 						_fail("%s %s: broken bone in %s" % [cls, camo, st])
 			print("  %-9s %-7s %d triangles" % [cls, camo, Models.triangle_count(m)])
 			m.queue_free()
+	_belt()
 	print("done, %d failed" % bad)
 	Settings.quit_game(1 if bad else 0)
 
@@ -494,6 +540,11 @@ func _pictures() -> void:
 				view.fire()
 				view.update(0.001, how)
 				_run(float(v.trim_prefix("fire").trim_prefix("sight")) / 100.0, how)
+			elif v.begins_with("belt"):          # belt3_04: 3 rounds left, 0.04 s after a shot
+				var bn := v.trim_prefix("belt").split("_")
+				_run(0.6, _st({"ammo": int(bn[0])}))
+				view.fire()
+				_run(float(bn[1]) / 100.0 if bn.size() > 1 else 0.02, _st({"ammo": int(bn[0])}))
 			elif v.begins_with("burst") or v.begins_with("floor"):
 				_run(0.5, _st())
 				var nums := v.substr(5).split("_")

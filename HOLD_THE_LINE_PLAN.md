@@ -303,3 +303,8 @@ After the campaign, in this order:
    Burrower (worm), Duskwing (moth) and Old Granite (rock giant) are there already; new: a dragon, a giant anaconda, and one more.
 3. **Quick campaign** ("the same maps, but doing campaigns against like a force", "a quick campaign from like Goat Wars"): pick a map and an army.
 4. **Capture the flag** ("different areas of the map against bots").
+
+## The first kid plays it: 2026-12-25, 19:23 to 21:11
+108 minutes in one go, no crash, on Easy with the heavy gunner: levels 1, 2, 5, 7, 8 and 9 finished (he picked them himself), the shop used from the
+first coins on. His one complaint: "the belt-fed machine gun isn't feeding from the belt". It does now (`view_guns.lay_belt`). The owner:
+"Everything looks good. Overall, I think it's got really promising game." Found on the way: G did nothing while you were reloading (now it's remembered).

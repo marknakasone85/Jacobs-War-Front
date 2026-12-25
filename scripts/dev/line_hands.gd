@@ -117,9 +117,17 @@ func _run() -> void:
 	await tap("reload")
 	await wait(0.2)
 	ok("R reloads", float(me.gun()["reload"]) > 0.0)
-	await wait(4.0)
-	# grenades
+	# grenades: pressed while you're still reloading, it flies as soon as your hands are free
 	var n0: int = me.grenades
+	await tap("grenade")
+	var early: bool = me.grenades == n0
+	for i in 70:
+		await wait(0.1)
+		if me.grenades < n0:
+			break
+	ok("G while reloading: it's thrown right afterwards", early and me.grenades == n0 - 1, "%d left" % me.grenades)
+	await wait(4.5)
+	n0 = me.grenades
 	await tap("grenade")
 	await wait(0.6)
 	ok("F throws one grenade", me.grenades == n0 - 1 and mine() == 1, "%d left, %d in the air" % [me.grenades, mine()])

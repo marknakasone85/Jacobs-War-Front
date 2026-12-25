@@ -111,6 +111,9 @@ var _grenade: Node3D
 var _banana: MeshInstance3D
 var calm := false                  # gun down (level 5: a gorilla is looking at you)
 var _calm := 0.0
+var _fed := 0.0                     # the machine gun's belt: how many rounds have gone in, and how many should have
+var _feed_to := 0
+var _belt_left := 99
 var skip: Array[RID] = []           # bodies the laser shines through (your own)
 var _blade: Node3D
 var _watch: Node3D
@@ -217,6 +220,7 @@ func fire() -> void:
 	_bolt = 0.0
 	_pull = 1.0
 	_trig = 1.0
+	_feed_to += 1
 	_aim_muzzle((gun["root"] as Node3D).transform)
 	fx.shot((gun["root"] as Node3D).transform, _aim)
 	_run = minf(_run, 0.3)
@@ -343,6 +347,8 @@ func _swap(w: String) -> void:
 	_kick = Vector4.ZERO
 	_kick_v = Vector4.ZERO
 	_bolt = 9.0
+	_fed = 0.0
+	_feed_to = 0
 	_reset_parts()
 	fx.swap(id, gun)
 
@@ -365,6 +371,9 @@ func update(dt: float, st: Dictionary) -> void:
 		return
 	dt = clampf(dt, 0.0, 0.05)
 	_clock += dt
+	# the belt: one place further with every shot, a little faster than the next one comes; a fresh one once the new box is on
+	_fed = move_toward(_fed, float(_feed_to), dt * 15.0)
+	_belt_left = 99 if _act == "reload" and _act_t > _act_len * 0.46 else int(st.get("ammo", 99))
 	var speed := absf(float(st.get("speed", 0.0)))
 	var busy_hands := _act == "reload" or _act == "throw" or _act == "stab" or _act == "offer" or _calm > 0.3
 	_calm = move_toward(_calm, 1.0 if calm else 0.0, dt / 0.45)
@@ -1070,6 +1079,9 @@ func _parts(m: Dictionary) -> void:
 			"Mag", "Belt":
 				var mo: Vector3 = pv["Mag"]
 				p.transform = Transform3D(Basis.IDENTITY, mo) * (m.get("mag", Transform3D.IDENTITY) as Transform3D) * Transform3D(Basis.IDENTITY, o - mo)
+				if n == "Belt":
+					var phase := fposmod(_fed, 1.0)
+					Guns.lay_belt(p, phase, _belt_left + (1 if phase > 0.001 else 0), 0.0016 * clampf(1.0 - _bolt * 5.0, 0.0, 1.0))
 			"Hammer":
 				var hm: Array = gun["hammer"]
 				var hk := float(m.get("hammer", 0.0))
