@@ -95,11 +95,11 @@ The owner wants this game redone as an **infantry** game (Goat War Front is the 
 decisions: `HOLD_THE_LINE_PLAN.md`; story, 12 levels, mission 1, radio: `HOLD_THE_LINE_STORY.md`; sounds: `SOUND_LIST.md`,
 `sounds/CREDITS.md`. `main` stays at 0.11 until the owner has tried the first town and likes it. **Step 1 is done and
 waiting for the owner and Jacob to play it**: level 1, Harbour at Dawn, single player. Not yet: Wi-Fi play, the
-blueprint, drones, base weapons you fire, night vision, the armoured car, the other levels.
+blueprint, drones, base weapons you fire, night vision, the other levels. Don't start step 2 (bases) before they have.
 - Code: `scripts/line/` (nothing in `scripts/battle/` depends on it). `CONTRACT.md` there has the sizes, physics layers
   and what each file offers. `game.gd` (root of `scenes/line.tscn`, your controls and camera, answers for brains),
   `fighter.gd` (one soldier: you, squad, enemy), `brain.gd` (AI), `guns.gd` (**all balance numbers**, kits, difficulty),
-  `shots.gd` (bullets, grenades, drums, blood), `mission.gd` (the steps), `calls.gd` (radio), `hud.gd`, `bank.gd`
+  `shots.gd` (bullets, grenades, drums, blood), `car.gd`, `mission.gd` (the steps), `calls.gd` (radio), `hud.gd`, `bank.gd`
   (recorded sounds), `start.gd` (`scenes/line_start.tscn`, now the main scene).
 - The town: `level.gd` + `town_*.gd` build it from `design/harbour_town.json`. Walking map `scenes/line/harbour_nav.res`:
   after changing the town's shape raise `NAV_VERSION` and run `scenes/dev/harbour_check.tscn -- --bake`. The check walks
@@ -111,8 +111,18 @@ blueprint, drones, base weapons you fire, night vision, the armoured car, the ot
   --line-auto --profile=test --probe --no-fx --exit-after=900` plays the whole mission and prints STEP / MISSION DONE
   lines. `--line-step=N`, `--difficulty=`, `--kit=`, `--stub` (plain stand-in town), `--line-look=x,y`,
   `--line-shots=<dir> --shot-every=S` (needs a window: `open -g -j -n -W ... Godot.app`), `--start-shot=<png>`.
-- Results 2026-12-25 (the test player, who never dodges or hides well): Easy done in ~10 min with 1-2 downs, Normal ~12
-  min with ~15, Hard not finished in 18 min. About 90-120 frames a second on the M5 at 1280x720 to 1600x900.
+- `scripts/dev/line_hands.gd` presses the real keys and checks what a person would notice (29 checks; the auto player skips
+  the controls, menus and E): `godot --headless --fixed-fps 60 --path . -s res://scripts/dev/line_hands.gd -- --line-hands
+  --profile=test --kit=engineer --difficulty=easy --no-fx`. Run it and a few whole missions after every change.
+- Sound levels are measured, not guessed: `scenes/dev/sound_levels.tscn` in movie mode + `tools/sound_levels.py`; the
+  numbers are in `bank.gd` (LOUD, MINE). Aim: explosions, then your gun, then others' guns, then steps.
+- The armoured car (`car.gd`, wave 3): body layer 512 ("hull"), brains steer round `game.hulls`. It must never stop where it
+  plugs the road, and must see the square, or the wave can't end.
+- Freed objects: write `if not is_instance_valid(x)`, not `x != null and not is_instance_valid(x)` (a freed object counts as
+  null in that comparison, so the check is skipped).
+- Results 2026-12-25 (the test player, who never dodges or hides well): Easy ~9-10 min with 0-3 downs, Normal 10-18 min
+  with 7-21, Hard 14-21 min with 24-55; every kit finishes. Full screen (2880x1800, M5, the biggest fight): ~60 frames
+  a second on Best, ~90 on High, ~120 on Low (`game.gd render_scale`, which also steps down by itself).
 - Tips have their own setting (`line_help`), because `show_help` may be off from the vehicle game.
 
 ## Layout

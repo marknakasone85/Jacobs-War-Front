@@ -7,6 +7,7 @@ const GOLD := Color(1.0, 0.82, 0.38)
 
 var _kits := {}
 var _levels := {}
+var _quality: Array = []
 var _desc: Label
 
 
@@ -63,6 +64,7 @@ func _ready() -> void:
 		Profile.save()
 		get_tree().change_scene_to_file("res://scenes/line.tscn"))
 	v.add_child(go)
+	go.grab_focus.call_deferred()
 	_label(v, "Your call sign", 18, GOLD)
 	var name_box := LineEdit.new()
 	name_box.text = str(Profile.data.get("line_sign", ""))
@@ -101,7 +103,16 @@ func _ready() -> void:
 	row.add_child(side)
 	_label(side, "Settings", 24, GOLD)
 	Hud.settings_rows(side)
-	_label(side, "\nW A S D  walk      Shift  run\nC  crouch      Space  jump\nMouse  look      Click  fire\nQ or right click  sights on and off\n1 2  your two guns      R  reload\nF  grenade      E (hold)  help, plant, open\nB  set off bombs      G  send the animal\nT  talk to your squad      Esc  pause", 17, Color(0.88, 0.88, 0.85))
+	var qr := HBoxContainer.new()
+	side.add_child(qr)
+	_label(qr, "Graphics", 18, Color(0.9, 0.9, 0.88)).autowrap_mode = TextServer.AUTOWRAP_OFF
+	for q in 3:
+		_quality.append(_choice(qr, ["Low", "High", "Best"][q], func() -> void:
+			Settings.quality = q
+			Settings.save()
+			_refresh()))
+		(_quality[q] as Button).custom_minimum_size = Vector2(100, 40)
+	_label(side, "\nW A S D  walk      Shift  run\nC  crouch      Space  jump\nMouse  look      Click  fire\nQ or right click  sights on and off\n1 2  your two guns      R  reload\nF  grenade      E (hold)  help, plant, open\nB  bomb pack down, again: boom      G  send the animal\nT  talk to your squad      Esc  pause\nU  stuck? back to the checkpoint", 17, Color(0.88, 0.88, 0.85))
 	_refresh()
 	if Settings.has_arg("start-shot"):
 		await get_tree().create_timer(1.5).timeout
@@ -139,5 +150,7 @@ func _refresh() -> void:
 	var d := str(Profile.data.get("line_difficulty", "easy"))
 	for i in _levels:
 		(_levels[i] as Button).button_pressed = i == d
+	for q in _quality.size():
+		(_quality[q] as Button).button_pressed = q == Settings.quality
 	_desc.text = str(G.KIT[k]["desc"])
 	Profile.save()

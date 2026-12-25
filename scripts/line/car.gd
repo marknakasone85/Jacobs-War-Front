@@ -8,7 +8,7 @@ const Models := preload("res://scripts/battle/models.gd")
 
 const SPEED := 5.0
 const TURRET := 1.1               # radians a second
-const EDGE := 256                 # people walk into this, bullets don't (level.gd BARRIER)
+const HULL := 512                 # you can't walk through it; brains steer round it instead (brain.gd _round_hulls)
 
 var game: Node
 var uid := 0
@@ -36,6 +36,7 @@ var last_shooter := 0
 var suppressed := 0.0
 var fired_t := 0.0
 var grenades := 0
+var died_t := 0.0
 
 var _gun := {}
 var _road := PackedVector3Array()
@@ -71,7 +72,7 @@ func setup(g: Node, id: int, road: PackedVector3Array) -> void:
 		cs.position = spec[1]
 		add_child(cs)
 	var wall := AnimatableBody3D.new()
-	wall.collision_layer = EDGE
+	wall.collision_layer = HULL
 	wall.collision_mask = 0
 	wall.sync_to_physics = false
 	var ws := CollisionShape3D.new()
@@ -147,7 +148,7 @@ func _drive(dt: float) -> void:
 			# somebody's in the way (not one of theirs): slow down, don't drive over people
 			want = SPEED
 			for u in game.fighters:
-				if u != self and u.alive and u.global_position.distance_to(global_position - global_basis.z * 5.5) < 3.0:
+				if u != self and u.alive and u.team == 1 and u.global_position.distance_to(global_position - global_basis.z * 5.5) < 3.0:
 					want = 0.0
 			var yaw := atan2(-to.x, -to.z)
 			rotation.y = rotate_toward(rotation.y, yaw, dt * 0.8)
@@ -181,7 +182,7 @@ func _aim(dt: float) -> void:
 		_err = Vector2(randfn(0.0, deg_to_rad(e)), randfn(0.0, deg_to_rad(e * 0.5)))
 	var yaw := rotation.y
 	var pitch := 0.0
-	if _target and is_instance_valid(_target):
+	if is_instance_valid(_target):
 		var to: Vector3 = _target.chest() - eye()
 		yaw = atan2(-to.x, -to.z) + _err.x
 		pitch = atan2(to.y, Vector2(to.x, to.z).length()) + _err.y
@@ -192,7 +193,7 @@ func _aim(dt: float) -> void:
 	if _barrel:
 		_barrel.rotation.x = _pitch - rotation.x
 	_gun["cool"] = maxf(0.0, float(_gun["cool"]) - dt)
-	if _target == null or not is_instance_valid(_target) or not game.playing:
+	if not is_instance_valid(_target) or not game.playing:
 		_burst = 0.0
 		return
 	if _burst > 0.0:
@@ -235,7 +236,7 @@ func _blow_up(how: String) -> void:
 	Models.set_wrecked(model)
 	if _engine:
 		_engine.stop()
-	collision_layer = 1                 # a wreck is a wall
+	collision_layer = HULL              # a wreck stops bullets and you
 	set_meta("surface", "metal")
 	game.on_dead(self, how)
 	game.fighters.erase(self)            # it stays where it is, as cover

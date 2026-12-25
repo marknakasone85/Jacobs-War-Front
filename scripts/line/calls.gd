@@ -119,7 +119,9 @@ func _speak(q: Dictionary) -> void:
 	if _noise.stream:
 		_noise.play()
 	Sfx.play2d("ui_click", -16.0)
-	if _voices.is_empty():
+	if Settings.radio_english and _voices.is_empty() and DisplayServer.get_name() != "headless":
+		_voices = Radio.pick_voices(DisplayServer.tts_get_voices())     # switched on in the pause menu
+	if _voices.is_empty() or not Settings.radio_english:
 		_spoke = false
 		return
 	_spoke = true

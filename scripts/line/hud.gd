@@ -95,8 +95,10 @@ func toggle_answers() -> void:
 func _input(e: InputEvent) -> void:
 	if not _answers or get_tree().paused:
 		return
+	const PAD := [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT]
 	for i in ANSWERS.size():
-		if e.is_action_pressed("weapon%d" % (i + 1)):
+		var pad: bool = e is InputEventJoypadButton and e.pressed and int(e.button_index) == int(PAD[i])
+		if e.is_action_pressed("weapon%d" % (i + 1)) or pad:
 			_answers = false
 			game.calls.answer(ANSWERS[i][2])
 			get_viewport().set_input_as_handled()
@@ -316,9 +318,17 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 			_txt(Vector2(sz.x * 0.5, sz.y * 0.62), "R: reload", 20, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_txt(r - Vector2(0, 48), str(g["name"]), 18, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	var extra := "F: grenades %d" % me.grenades
-	var packs: int = game.shots.packs_of(me).size()
+	var out: Array = game.shots.packs_of(me)
+	var packs: int = out.size()
 	if packs > 0:
+		var near := 1e9
+		for k in out:
+			near = minf(near, me.global_position.distance_to(k["pos"]))
+		var ok: bool = near > float(G.SATCHEL["blast"])
 		extra = "B: SET OFF THE PACK     " + extra
+		_txt(Vector2(sz.x * 0.5, sz.y * 0.76), "SAFE: press B" if ok else "TOO CLOSE: get %d m further away" % maxi(1, int(float(G.SATCHEL["blast"]) - near) + 1), 24, GREEN if ok else RED, HORIZONTAL_ALIGNMENT_CENTER)
+	elif me.satchels > 0:
+		extra = "B: bomb pack %d     " % me.satchels + extra
 	_txt(r - Vector2(0, 74), extra, 17, GOLD if packs > 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	if _wep_t > 0.0 and Settings.line_help:
 		_txt(r - Vector2(0, 104), str(g["how"]), 17, Color(INK, minf(1.0, _wep_t)), HORIZONTAL_ALIGNMENT_RIGHT)
@@ -532,7 +542,8 @@ func _paint_down(sz: Vector2, me: Node) -> void:
 	if h > 0.0:
 		_txt(Vector2(sz.x * 0.5, sz.y * 0.42 + 42), "Somebody's got you. Hold on.", 24, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
-		_txt(Vector2(sz.x * 0.5, sz.y * 0.42 + 42), "Your medic is coming: %d s" % int(me.bleed), 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		var hope := "Nobody can reach you. Back to the checkpoint: %d s" if game.alone() else "Your squad is coming: %d s"
+		_txt(Vector2(sz.x * 0.5, sz.y * 0.42 + 42), hope % int(me.bleed), 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_txt(Vector2(sz.x * 0.5, sz.y * 0.42 + 78), "Space: start again from the last checkpoint", 19, DIM, HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -559,7 +570,7 @@ func _paint_answers(sz: Vector2) -> void:
 	var p := Vector2(sz.x * 0.5 - 130, sz.y * 0.55)
 	draw.draw_rect(Rect2(p - Vector2(18, 32), Vector2(296, 152)), Color(0.02, 0.03, 0.03, 0.8))
 	for i in ANSWERS.size():
-		_txt(p + Vector2(0, i * 34), ANSWERS[i][0], 22, GOLD)
+		_txt(p + Vector2(0, i * 34), ["↑", "→", "↓", "←"][i] if not Input.get_connected_joypads().is_empty() else ANSWERS[i][0], 22, GOLD)
 		_txt(p + Vector2(32, i * 34), ANSWERS[i][1], 22, INK)
 
 
@@ -569,7 +580,12 @@ func toggle_pause() -> void:
 		return
 	var on := not get_tree().paused
 	get_tree().paused = on
+	if on:
+		_pause.queue_free()            # built afresh, so its switches show how things are now
+		_build_pause()
 	_pause.visible = on
+	if on:
+		_focus_first(_pause)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
 
 
@@ -581,8 +597,15 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	# the window lost the keyboard: pause, so nobody shoots you while you're away
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.playing and not game.auto and not get_tree().paused and DisplayServer.get_name() != "headless":
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.me and (game.playing or game.mission.step == 0) and not game.auto and not get_tree().paused and DisplayServer.get_name() != "headless":
 		toggle_pause()
+
+
+## Something has to have the focus, or a controller can't press anything.
+static func _focus_first(n: Node) -> void:
+	var b := n.find_children("*", "Button", true, false)
+	if not b.is_empty():
+		(b[0] as Button).grab_focus.call_deferred()
 
 
 func _panel(title: String) -> Array:
@@ -624,8 +647,12 @@ func _build_pause() -> void:
 	settings_rows(v)
 	_button(v, "Back to the last checkpoint", func() -> void:
 		toggle_pause()
+		if game.mission.step == 0:
+			game.mission.skip()
+			return
 		if not game.me.downed:
 			game.me._go_down()
+			game.stats["downs"] -= 1          # you asked for it, nobody shot you
 		game.mission.give_up())
 	_button(v, "Leave the mission", func() -> void:
 		get_tree().paused = false
@@ -696,5 +723,6 @@ func show_end() -> void:
 		b.add_theme_color_override("font_color", GOLD)
 		h.add_child(b)
 		v.add_child(h)
+	_focus_first.call_deferred(_end)
 	_button(v, "Play it again", func() -> void: get_tree().reload_current_scene())
 	_button(v, "Back to the start screen", func() -> void: get_tree().change_scene_to_file("res://scenes/line_start.tscn"))

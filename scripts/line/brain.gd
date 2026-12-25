@@ -93,8 +93,9 @@ func step(dt: float) -> void:
 
 # ---------------------------------------------------------------- thinking
 func _think() -> void:
-	if target != null and not is_instance_valid(target):
+	if not is_instance_valid(target):       # gone (a freed object also counts as null)
 		target = null
+		sees = false
 	_watch()
 	var c: Dictionary = me.ctl
 	c["reload"] = false
@@ -336,7 +337,7 @@ func _think_squad() -> void:
 	c["ads"] = sees and me.speed < 2.0
 	var boss: Node = game.me
 	# somebody's bleeding: the medic goes, or whoever is nearest when the medic can't
-	if helping == null or not is_instance_valid(helping) or not helping.downed or not helping.alive:
+	if not is_instance_valid(helping) or not helping.downed or not helping.alive:
 		helping = game.who_to_help(me)
 	if helping:
 		tactic = "help"
@@ -495,7 +496,7 @@ func _steer(dt: float) -> void:
 		var l := off.length()
 		if l < 0.95 and l > 0.01 and absf(u.global_position.y - me.global_position.y) < 1.5:
 			dir += off / l * (0.95 - l) * 1.3
-	dir = dir.normalized()
+	dir = _round_hulls(dir.normalized())
 	var yaw := float(c["yaw"])
 	c["move"] = Vector2(dir.x * cos(yaw) - dir.z * sin(yaw), -dir.x * sin(yaw) - dir.z * cos(yaw))
 	# trying to move without moving
@@ -521,12 +522,33 @@ func _steer(dt: float) -> void:
 			_leave_cover()
 
 
+## The walking map doesn't know about cars and wrecks: slide along their sides.
+func _round_hulls(dir: Vector3) -> Vector3:
+	for h in game.hulls:
+		if not is_instance_valid(h):
+			continue
+		var p: Vector3 = h.global_transform.affine_inverse() * me.global_position
+		if absf(p.x) > 2.7 or absf(p.z) > 5.2:
+			continue
+		var side := signf(p.x) if absf(p.x) > 0.25 else _side
+		var ax: Vector3 = _flat(h.global_basis.x).normalized()
+		var az: Vector3 = _flat(h.global_basis.z).normalized()
+		var along := az * signf(dir.dot(az) if absf(dir.dot(az)) > 0.05 else p.z)
+		if absf(p.z) > 3.9:
+			return (ax * side + dir * 0.35).normalized()         # at the nose or the tail: out to the side first
+		return (along + ax * side * clampf(2.6 - absf(p.x), 0.0, 1.2)).normalized()
+	return dir
+
+
 # ---------------------------------------------------------------- aiming and pulling the trigger
 func _aim(dt: float) -> void:
 	var c: Dictionary = me.ctl
 	var eye: Vector3 = me.eye()
 	var at := Vector3.INF
-	if sees and target and is_instance_valid(target) and target.alive:
+	if not is_instance_valid(target):       # gone (a freed object also counts as null)
+		target = null
+		sees = false
+	if sees and target and target.alive:
 		_on_target += dt
 		at = target.chest() + Vector3(target.velocity.x, 0, target.velocity.z) * 0.06
 	elif awake and known != Vector3.INF and game.clock - seen_t < 7.0 and me.team == 0:
@@ -546,7 +568,7 @@ func _aim(dt: float) -> void:
 		return
 	var to := at - eye
 	var d := to.length()
-	if sees:
+	if sees and target:
 		# the error shrinks while they keep looking at you, grows when you run or they're being shot at
 		_err_t -= dt
 		if _err_t <= 0.0:

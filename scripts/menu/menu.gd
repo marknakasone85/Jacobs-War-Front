@@ -109,9 +109,9 @@ void fragment() {
 	var left := VBoxContainer.new()
 	left.position = Vector2(60, 190)
 	left.custom_minimum_size = Vector2(300, 0)
-	left.add_theme_constant_override("separation", 12)
+	left.add_theme_constant_override("separation", 5)
 	add_child(left)
-	for item in [["CAMPAIGN", "campaign"], ["MONSTER HUNT", "monsters"], ["QUICK BATTLE", "quick"], ["PLAY ON WI-FI", "wifi"], ["GARAGE", "garage"], ["WEAPONS GUIDE", "weapons"], ["SETTINGS", "settings"], ["QUIT", "quit"]]:
+	for item in [["HOLD THE LINE", "line"], ["CAMPAIGN", "campaign"], ["MONSTER HUNT", "monsters"], ["QUICK BATTLE", "quick"], ["PLAY ON WI-FI", "wifi"], ["GARAGE", "garage"], ["WEAPONS GUIDE", "weapons"], ["SETTINGS", "settings"], ["QUIT", "quit"]]:
 		var b := Button.new()
 		b.text = item[0]
 		b.custom_minimum_size = Vector2(300, 54)
@@ -121,6 +121,8 @@ void fragment() {
 			Sfx.play2d("ui_click")
 			if page == "quit":
 				Settings.quit_game()
+			elif page == "line":
+				get_tree().change_scene_to_file("res://scenes/line_start.tscn")
 			else:
 				_show(page))
 		left.add_child(b)

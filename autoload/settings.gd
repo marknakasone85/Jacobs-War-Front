@@ -119,6 +119,11 @@ func _setup_inputs() -> void:
 			var e := InputEventJoypadButton.new()
 			e.button_index = j
 			InputMap.action_add_event(action, e)
+	# a controller's A button presses buttons in menus
+	var acc := InputEventJoypadButton.new()
+	acc.button_index = JOY_BUTTON_A
+	if InputMap.has_action("ui_accept") and not InputMap.action_has_event("ui_accept", acc):
+		InputMap.action_add_event("ui_accept", acc)
 	# controller sticks and triggers
 	_axis("forward", JOY_AXIS_LEFT_Y, -1.0)
 	_axis("back", JOY_AXIS_LEFT_Y, 1.0)

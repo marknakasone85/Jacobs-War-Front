@@ -44,6 +44,7 @@ var last_shooter := 0
 var suppressed := 0.0               # bullets close by: people keep their heads down
 var fired_t := 0.0
 var shot_count := 0
+var died_t := 0.0
 var sprinting := false
 var carried_by := 0
 
@@ -303,7 +304,6 @@ func _shoot(dt: float) -> void:
 				game.bank.play_flat("hit/metal", -14.0, 1.8)
 	var throwing: bool = ctl["grenade"]
 	if throwing and not _was_grenade and grenades > 0:
-		grenades -= 1
 		game.throw_from(self)
 	_was_grenade = throwing
 
@@ -379,6 +379,7 @@ func _die(push: Vector3, how: String, blown: bool) -> void:
 	if not alive:
 		return
 	alive = false
+	died_t = game.clock
 	downed = false
 	collision_layer = 0
 	velocity = push

@@ -50,6 +50,12 @@ var _kick_v := Vector2.ZERO
 var _shake := 0.0
 var _look_d := Vector2.ZERO
 var _crouch_on := false
+var _no_jump := false
+var _unstick_t := 0.0
+var _wall_t := -9.0
+var _scale := 1.0
+var _scale_down := 0.0
+var _slow_t := 0.0
 var _want_slot := 0
 var _air := false
 var _tokens: Array = []             # [shooter, until]
@@ -69,9 +75,40 @@ var _down_cam := 0.0
 var _auto_brain = null
 var _seen_shots := 0
 var _paths_left := 2
+var _blaster: Node = null           # whose explosion is breaking walls now
+var hulls: Array = []               # cars and wrecks: brains walk round them
+
+
+## Sharp screens have four times the pixels: draw fewer and sharpen them (FSR). If the game still runs slowly, step down.
+func render_scale() -> void:
+	var vp := get_viewport()
+	var sharp := DisplayServer.screen_get_scale() >= 1.5 or DisplayServer.window_get_size().y >= 1500
+	var k: float = [0.5, 0.58, 0.67][clampi(Settings.quality, 0, 2)] if sharp else [0.7, 0.85, 1.0][clampi(Settings.quality, 0, 2)]
+	if Settings.has_arg("render-scale"):
+		k = clampf(float(Settings.arg("render-scale")), 0.3, 1.0)
+	_scale = maxf(0.4, k - _scale_down)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if _scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = _scale
+	vp.fsr_sharpness = 0.3
+
+
+func _watch_speed(dt: float) -> void:
+	if not playing or get_tree().paused or DisplayServer.get_name() == "headless":
+		return
+	_slow_t = _slow_t + dt if Engine.get_frames_per_second() < 50.0 else maxf(0.0, _slow_t - dt * 2.0)
+	if _slow_t > 2.5 and _scale > 0.42 and clock > 8.0:
+		_slow_t = 0.0
+		_scale_down += 0.07
+		render_scale()
+		print("LINE slow: drawing at %.2f" % _scale)
+
+
+func _exit_tree() -> void:
+	get_viewport().scaling_3d_scale = 1.0          # menus are drawn in full
 
 
 func _ready() -> void:
+	render_scale()
 	difficulty = Settings.arg("difficulty", str(Profile.data.get("line_difficulty", "easy")))
 	if not G.LEVELS.has(difficulty):
 		difficulty = "easy"
@@ -92,6 +129,8 @@ func _ready() -> void:
 	if level.has_method("light"):
 		level.light(Settings.quality)
 	level.build(plan, Settings.quality)
+	if level.has_signal("wall_broke"):
+		level.connect("wall_broke", func(p: Vector3, _n: Vector3) -> void: on_wall_broken(p, _blaster))
 	print("LINE town built in %d ms: %d places, %d posts, %d covers" % [Time.get_ticks_msec() - t0, level.places.size(), level.posts.size(), level.covers.size()])
 	for c in level.covers:
 		var k := _cell(c["pos"])
@@ -163,6 +202,7 @@ func add_brain(f: Node, mode: String) -> Object:
 func take_over(f: Node) -> void:
 	me = f
 	f.is_player = true
+	f.collision_mask |= 512           # cars and wrecks are solid for you
 	_yaw = float(f.ctl["yaw"])
 	if f.model:
 		f.model.visible = false
@@ -404,6 +444,10 @@ func help_up(u: Node, hurt: Node, dt: float) -> void:
 
 ## Somebody who can't get anywhere is put back on the nearest walkable ground (when you're not looking, if possible).
 func free_up(u: Node) -> void:
+	if Settings.has_arg("probe") and u.brain:
+		print("STUCK %s at plan(%.1f, %.1f) h=%.2f ground=%.2f %s going to plan(%.1f, %.1f) path=%d/%d on_floor=%s cover=%s" % [u.kit_id, u.global_position.x + 130.0, 116.0 - u.global_position.z,
+			u.global_position.y, level.ground_at(u.global_position.x, u.global_position.z), u.brain.tactic if u.brain else "", u.brain._path_to.x + 130.0, 116.0 - u.brain._path_to.z, u.brain._pi, u.brain._path.size(),
+			str(u.is_on_floor()), str(not u.brain._cover.is_empty())])
 	_ray.from = cam.global_position
 	_ray.to = u.chest()
 	_ray.collision_mask = 1
@@ -471,6 +515,7 @@ func on_dead(u: Node, how: String) -> void:
 ## Bodies stay for the eye, but the lists only hold the living and the recent.
 func _tidy() -> void:
 	var bodies := fighters.filter(func(o): return not o.alive)
+	bodies.sort_custom(func(a, b): return a.died_t < b.died_t)
 	while bodies.size() > 26:
 		var b: Node = bodies.pop_front()
 		fighters.erase(b)
@@ -482,6 +527,8 @@ func on_down(u: Node) -> void:
 	u.set_meta("help", 0.0)
 	if u.is_player:
 		stats["downs"] += 1
+		if alone():
+			u.bleed = minf(u.bleed, 7.0)          # nobody is coming: don't make them wait
 		sight_on = false
 		_crouch_on = false
 	calls.on_down(u)
@@ -511,6 +558,11 @@ func on_reload(u: Node) -> void:
 	calls.on_reload(u)
 
 
+## Nobody left who can come for you.
+func alone() -> bool:
+	return not squad().any(func(s): return s.active())
+
+
 func on_grenade(u: Node) -> void:
 	calls.on_grenade(u)
 
@@ -529,8 +581,13 @@ func on_drum(p: Vector3, who: Node) -> void:
 	calls.on_drum(p)
 
 
-func on_wall_broken(p: Vector3, _who: Node) -> void:
-	hud.tip("wall", "You blew a hole in the wall. A new way in!", 6.0)
+func on_wall_broken(p: Vector3, who: Node) -> void:
+	if clock - _wall_t < 0.5:
+		return                          # one blast can take out several pieces
+	_wall_t = clock
+	bank.play("break/rock", p, 3.0, 0.85)
+	if who != null and is_instance_valid(who) and who == me:
+		hud.tip("wall", "You blew a hole in the wall. A new way in!", 6.0)
 	calls.on_wall(p)
 
 
@@ -551,13 +608,16 @@ func on_my_weapon() -> void:
 ## Your hand has to swing first: the grenade leaves when it opens (viewmodel's signal), everybody else's at once.
 func throw_from(u: Node) -> void:
 	if u != me or view == null or not view.has_signal("grenade_released") or auto:
+		u.grenades -= 1
 		shots.throw_grenade(u)
 		return
-	view.throw_grenade()
+	if not view.busy():
+		view.throw_grenade()
 
 
 func _on_released() -> void:
-	if me and me.active():
+	if me and me.active() and me.grenades > 0:
+		me.grenades -= 1
 		shots.throw_grenade(me)
 
 
@@ -580,8 +640,6 @@ func _unhandled_input(e: InputEvent) -> void:
 		_look_d += e.relative
 	elif e.is_action_pressed("menu"):
 		hud.toggle_pause()
-	elif e.is_action_pressed("zoom"):
-		sight_on = not sight_on
 	elif e.is_action_pressed("crouch"):
 		_crouch_on = not _crouch_on
 	elif e.is_action_pressed("weapon_next") or e.is_action_pressed("weapon_prev"):
@@ -594,18 +652,44 @@ func _unhandled_input(e: InputEvent) -> void:
 		Settings.line_help = not Settings.line_help
 		Settings.save()
 	elif e.is_action_pressed("boom"):
-		if not mission.blow_gate() and shots.set_off(me) > 0:
-			calls.on_boom()
+		_bomb_key()
 	elif e.is_action_pressed("answer"):
-		hud.toggle_answers()
+		if mission.step > 0 and me.active():
+			hud.toggle_answers()
 	elif e.is_action_pressed("animal"):
 		mission.on_animal_key()
-	elif e.is_action_pressed("unstuck"):
+	elif e.is_action_pressed("unstuck") and mission.step > 0 and clock > _unstick_t:
+		_unstick_t = clock + 8.0
 		me.global_position = mission.checkpoint() + Vector3(0, 0.2, 0)
+		me.velocity = Vector3.ZERO
+		me._fall = 0.0
 	elif e.is_action_pressed("up") and me.downed and me.bleed < G.BLEED - 1.5:      # Space is jump too: not by accident
 		mission.give_up()
 	elif e.is_action_pressed("up") and mission.step == 0:
 		mission.skip()
+
+
+## B: Barnaby's charges, then your own packs that are out there, and otherwise (engineers) a new pack goes down: on the wall
+## or thing in front of you, or at your feet.
+func _bomb_key() -> void:
+	if not me.active() or mission.blow_gate():
+		return
+	if shots.set_off(me) > 0:
+		return
+	if me.satchels <= 0:
+		return
+	me.satchels -= 1
+	_ray.from = cam.global_position
+	_ray.to = _ray.from - cam.global_basis.z * 2.6
+	_ray.collision_mask = 1 | 512
+	_ray.exclude = []
+	var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
+	if hit.is_empty():
+		hit = ground_under(me.global_position)
+	if hit.is_empty():
+		hit = {"position": me.global_position, "normal": Vector3.UP}
+	shots.plant(me, hit["position"], hit["normal"])
+	hud.tip("mypack", "Bomb pack down. Get well back, then press B again.", 7.0)
 
 
 func _zoom_now() -> float:
@@ -622,7 +706,7 @@ func _controls(dt: float) -> void:
 		_yaw = float(c["yaw"])
 		_pitch = float(c["pitch"])
 		return
-	var on: bool = playing and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var on: bool = playing and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or Settings.has_arg("line-hands"))     # --line-hands: scripts/dev/line_hands.gd
 	# a controller's right stick
 	for pad in Input.get_connected_joypads():
 		var s := Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
@@ -645,8 +729,12 @@ func _controls(dt: float) -> void:
 		sight_on = false
 	if Input.is_action_just_pressed("up") and _crouch_on:
 		_crouch_on = false
-	else:
-		c["jump"] = Input.is_action_pressed("up")
+		_no_jump = true
+	if not Input.is_action_pressed("up"):
+		_no_jump = false
+	c["jump"] = Input.is_action_pressed("up") and not _no_jump
+	if Input.is_action_just_pressed("zoom"):
+		sight_on = not sight_on
 	c["crouch"] = _crouch_on
 	c["ads"] = sight_on
 	c["fire"] = Input.is_action_pressed("fire")
@@ -658,6 +746,10 @@ func _controls(dt: float) -> void:
 
 ## Hold E: help somebody up, crack the safe, plant a bomb...
 func _use(dt: float, held: bool) -> void:
+	if not me.active():
+		use_now = {}
+		use_t = 0.0
+		return
 	var best := {}
 	var bd := 1e9
 	for o in fighters:
@@ -764,6 +856,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	_watch_speed(dt)
 	_music_t -= dt
 	if _music_t <= 0.0:
 		_music_t = 0.25
@@ -814,6 +907,11 @@ func _camera(dt: float) -> void:
 
 
 func _print_probe() -> void:
+	for h in hulls:
+		if is_instance_valid(h) and h.alive:
+			print("CAR hp=%.0f/%.0f plan(%.1f, %.1f) road=%d/%d speed=%.1f sees=%s | seen by %s | rockets %s" % [h.hp, h.max_hp, h.global_position.x + 130.0, 116.0 - h.global_position.z, h._at, h._road.size(), h.speed,
+				str(h._target.call_sign) if h._target and is_instance_valid(h._target) else "-", ", ".join(fighters.filter(func(u): return u.team == 1 and u.active() and can_see(u, h)).map(func(u): return u.kit_id)),
+				str(squad().filter(func(u): return u.kit_id == "heavy").map(func(u): return int(u.guns[1]["ammo"]) + int(u.guns[1]["spare"])))])
 	var tac := {}
 	for u in fighters:
 		if u.team == 0 and u.alive and u.brain:

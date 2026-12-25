@@ -4,7 +4,7 @@ extends Node3D
 
 const G := preload("res://scripts/line/guns.gd")
 
-const HIT_MASK := 1 | 4 | 64
+const HIT_MASK := 1 | 4 | 64 | 512       # the world, people, glass, wrecks
 const RANGE := 300.0
 const TRACERS := 56
 const POOLS := 48                 # blood on the ground
@@ -106,7 +106,7 @@ func _bullet(who: Node, g: Dictionary, from: Vector3, dir: Vector3, tip: Vector3
 			game.bank.play("break/glass", p, -4.0)
 			skip.append(hit["rid"])
 			continue
-		if body.has_method("take_hit"):
+		if body.has_method("take_hit") and (body.collision_layer & 512) == 0:
 			if int(body.team) == int(who.team) or not body.alive:
 				skip.append(hit["rid"])       # no friendly fire: the bullet goes past
 				continue
@@ -243,7 +243,7 @@ func _fly(dt: float) -> void:
 		var b := a + v * dt
 		_q.from = a
 		_q.to = b + v.normalized() * 0.06
-		_q.collision_mask = 1 | 64 | (4 if str(f["kind"]) == "rocket" else 0)
+		_q.collision_mask = 1 | 64 | 512 | (4 if str(f["kind"]) == "rocket" else 0)
 		var who = f["who"]
 		_q.exclude = [who.get_rid()] as Array[RID] if is_instance_valid(who) else [] as Array[RID]
 		var hit := space.intersect_ray(_q)
@@ -289,10 +289,8 @@ func explode(p: Vector3, dmg: float, r: float, who: Node, team: int, big := fals
 	game.bank.play("boom/distant", p, -2.0, 0.7)
 	game.noise(p, 60.0, who)
 	game.shake(p, r)
-	var broke: int = game.level.blast(p, r * 0.62, dmg)
-	if broke > 0:
-		game.bank.play("break/rock", p, 3.0, 0.85)
-		game.on_wall_broken(p, who)
+	game._blaster = who
+	game.level.blast(p, r * 0.62, dmg)
 	var shooter: int = int(who.uid) if who else 0
 	for u in game.fighters.duplicate():
 		if not is_instance_valid(u) or not u.alive:

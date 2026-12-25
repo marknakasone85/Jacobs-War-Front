@@ -28,6 +28,9 @@ var _mine: Array = []             # enemies of this step
 var _t := 0.0
 var _phase := 0
 var _wave := 0
+var _flush_t := 0.0
+var _rocket_t := 0.0
+var _lost := false                # the square was taken back once in this wave
 var _hold := 0.0
 var _ride_t := 0.0
 var _boats: Array = []            # [node, from, to]
@@ -294,7 +297,7 @@ func _come(n: int, from: Vector3, to: Vector3, kits: Array, spread := 3.5) -> vo
 
 
 func _left() -> int:
-	_mine = _mine.filter(func(u): return is_instance_valid(u) and u.alive)
+	_mine = _mine.filter(func(u): return is_instance_valid(u) and u.alive and not u.is_queued_for_deletion())
 	return _mine.size()
 
 
@@ -306,6 +309,11 @@ func on_dead(_u: Node) -> void:
 func _begin(n: int) -> void:
 	step = n
 	_t = 0.0
+	_mine = []                       # whoever you slipped past is still there, but doesn't count any more
+	_replace_lost()
+	for u in game.squad():
+		if u.brain:
+			u.brain.holding = Vector3.INF
 	for u in [game.me] + game.squad():
 		refill(u, false)
 	_phase = 0
@@ -495,12 +503,16 @@ func _square(dt: float, me: Vector3) -> void:
 				say("hq", "They want that square back. Company's coming from the north and the east. Dig in.", "q1", at(131, 160), 0.7)
 				game.hud.tip("hold", "Stay near the fountain. If they push you all out of the square, they take it back.", 9.0)
 		1:
-			progress = clampf(_t / 24.0, 0.0, 1.0)
+			var wait := 14.0 if _lost else 24.0
+			progress = clampf(_t / wait, 0.0, 1.0)
 			progress_text = "They're coming"
-			if _t > 24.0:
+			if _t > wait:
 				_phase = 2
-				_wave = 1
-				_send_wave()
+				_hold = 5.0
+				_wave = maxi(1, _wave)
+				if not _lost or _left() < 4:
+					_send_wave()
+				_lost = false
 		2:
 			var n := _left()
 			counter = "Wave %d of 3: %d left" % [_wave, n]
@@ -510,10 +522,12 @@ func _square(dt: float, me: Vector3) -> void:
 				_hold = minf(5.0, _hold + dt)
 			progress = _hold / 5.0
 			progress_text = "The square is ours" if ours else "They're taking it!"
-			aim = c
+			aim = c if n > 3 else _nearest_foe(c)          # the last few: show where they are
+			_flush(dt, n)
 			if _hold <= 0.0:
 				say("medic", "We've lost the square! Fall back to the school!", "", at(118, 100), 0.9)
 				_phase = 0
+				_lost = true
 				title = "Take the square back"
 				hint = "Clear everybody out from round the fountain."
 				_hold = 0.0
@@ -536,16 +550,50 @@ func _square(dt: float, me: Vector3) -> void:
 				_send_wave()
 
 
+## The car can't sit there for ever because everybody has run out: the gunner digs up another rocket now and then.
+func _more_rockets(dt: float) -> void:
+	if not game.hulls.any(func(h): return is_instance_valid(h) and h.alive):
+		return
+	for s in game.squad():
+		if s.kit_id == "heavy" and s.active() and int(s.guns[1]["ammo"]) + int(s.guns[1]["spare"]) == 0:
+			_rocket_t += dt
+			if _rocket_t > 13.0:
+				_rocket_t = 0.0
+				s.guns[1]["spare"] = 1
+				game.calls.say(s.call_sign, ["Found another rocket!", "One more rocket! Cover me!", "Last one, I promise!"][randi() % 3], 3, "rocket", 10.0)
+
+
+## The last few of a wave don't sit somewhere for ever: after a while they come at you.
+func _flush(dt: float, n: int) -> void:
+	_more_rockets(dt)
+	if n == 0 or n > 3:
+		_flush_t = 0.0
+		return
+	_flush_t += dt
+	if _flush_t < 22.0:
+		return
+	_flush_t = 0.0
+	for u in _mine:
+		if is_instance_valid(u) and u.alive and u.brain:
+			u.brain.mode = "wave"
+			u.brain.goal = game.me.global_position
+			u.brain._leave_cover()
+			u.brain.alert(game.me.global_position, true)
+
+
 ## The big one: down Fort Road, round the corner, to the top of the steps.
 func _car() -> void:
 	var road := PackedVector3Array()
 	for p in plan["car"]:
 		road.append(at(float(p[0]), float(p[1])))
+	road[road.size() - 1] = at(128.2, 156.0)
+	road.append(at(127.8, 149.6))                          # the left edge of the steps: it sees the square, others can pass
 	var c := Car.new()
 	game.add_child(c)
 	c.setup(game, game.next_uid(), road)
 	c.start()
 	game.fighters.append(c)
+	game.hulls.append(c)
 	_mine.append(c)
 
 
@@ -746,6 +794,7 @@ func on_use(u: Dictionary) -> void:
 			say("hq", "Read me the stamp on that file.", "s3")
 			say("medic", "A black circle, with a line through it.", "s4")
 			say("hq", "That's not the Regent's. Who else is in this war? Get that file down to the boats!", "s5", at(20, 47), 0.7)
+			_check = at(58, 205)
 			title = "Get the file to the boats"
 			hint = "Down through the town, back to the beach. Don't stop to fight."
 			aim = at(22, 47)
@@ -865,20 +914,24 @@ func give_up() -> void:
 		u.velocity = Vector3.ZERO
 		if u.brain:
 			u.brain.helping = null
+			u.brain.holding = Vector3.INF
 			u.brain._leave_cover()
 		i += 1
 	_replace_lost()
 	game.hud.fade()
-	# whoever was chasing you loses you for a moment
+	# nobody is waiting where you come back, and whoever was chasing you loses you for a moment
 	for u in game.foes():
-		if u.brain and u.brain.mode != "wave":
-			u.brain.sees = false
-			u.brain.target = null
-			u.brain.seen_t = -99.0
+		if u.brain == null:
+			continue
+		if u.global_position.distance_to(_check) < 26.0:
+			game.fighters.erase(u)
+			u.brain._leave_cover()
+			u.queue_free()
+			continue
+		u.brain.sees = false
+		u.brain.target = null
+		u.brain.seen_t = -99.0
 	if step == 4 and _phase == 2:
-		for u in _mine:
-			if is_instance_valid(u) and u.alive and u.global_position.distance_to(at(131, 128)) < 25.0:
-				u.take_hit(9999.0, u.global_position, 0, u.chest(), "retreat")
 		_hold = 5.0
 
 
