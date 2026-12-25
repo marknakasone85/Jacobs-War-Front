@@ -1,6 +1,7 @@
 # Jacob's War Front: Hold the Line (the plan for version 1.0)
 
-Planned 2026-12-24. **Status: a plan only. Nothing here is built yet**, and work starts when the owner says so.
+Planned 2026-12-24. **Status 2026-12-25: step 1 (the first town, single player) is built on the branch
+`hold-the-line` and waits for the owner and Jacob to play it.** Steps 2 to 5 aren't started.
 The game people can download today is 0.11.0, and it stays on the Releases page.
 
 ## The idea

@@ -39,13 +39,13 @@ static func environment(quality: int) -> Environment:
 	env.adjustment_saturation = 1.06
 	env.adjustment_contrast = 1.06
 	env.fog_light_color = Color(0.86, 0.70, 0.70)
-	env.fog_density = 0.0007
-	env.fog_sun_scatter = 0.18
+	env.fog_density = 0.0005
+	env.fog_sun_scatter = 0.08
 	env.fog_aerial_perspective = 0.75
 	env.fog_sky_affect = 0.08
 	env.ssao_radius = 1.1
 	env.ssao_intensity = 2.0
-	env.volumetric_fog_density = 0.0026
+	env.volumetric_fog_density = 0.0009            # a little haze: enemies have to be seen against the sun
 	env.volumetric_fog_albedo = Color(0.96, 0.84, 0.76)
 	env.volumetric_fog_anisotropy = 0.6
 	env.volumetric_fog_length = 90.0
@@ -61,7 +61,7 @@ static func sun(quality: int) -> DirectionalLight3D:
 	s.rotation = Vector3(-deg_to_rad(SUN_ELEV), deg_to_rad(SUN_AZ), 0.0)
 	s.light_color = Color(1.0, 0.79, 0.57)
 	s.light_energy = 3.3
-	s.light_volumetric_fog_energy = 1.1
+	s.light_volumetric_fog_energy = 0.7
 	s.directional_shadow_max_distance = [110.0, 170.0, 220.0][q]      # close fighting: spend the shadow map near the eye
 	s.directional_shadow_split_1 = 0.07 if q >= 1 else 0.16
 	s.directional_shadow_split_2 = 0.20

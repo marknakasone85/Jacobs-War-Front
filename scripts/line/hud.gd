@@ -5,11 +5,11 @@ extends CanvasLayer
 const G := preload("res://scripts/line/guns.gd")
 
 const INK := Color(0.94, 0.95, 0.92)
-const DIM := Color(0.78, 0.8, 0.76, 0.85)
+const DIM := Color(0.86, 0.88, 0.84)
 const GOLD := Color(1.0, 0.82, 0.38)
 const RED := Color(1.0, 0.3, 0.22)
 const GREEN := Color(0.55, 0.9, 0.55)
-const SHADE := Color(0, 0, 0, 0.55)
+const BIG := 1.12                    # every text a little bigger than its number says
 const ANSWERS := [["1", "Help me here!", "help"], ["2", "Attack with me!", "attack"], ["3", "Hold this spot!", "hold"], ["4", "Medic!", "medic"]]
 const JOBS := {"sniper": "Sniper", "medic": "Medic", "engineer": "Engineer", "heavy": "Gunner", "rifleman": "Rifleman"}
 
@@ -29,6 +29,9 @@ var _end: Control
 var _fade := 0.0
 var _feed: Array = []               # [text, time left]
 var _wep_t := 0.0
+var _over: Node = null              # who is under the crosshair
+var _over_t := 0.0
+var _ray := PhysicsRayQueryParameters3D.new()
 
 
 func setup(g: Node) -> void:
@@ -75,7 +78,7 @@ func on_weapon() -> void:
 
 ## Each tip shows once a game (or again after a long while), one at a time.
 func tip(key: String, text: String, secs: float) -> void:
-	if not Settings.show_help or _seen.has(key):
+	if not Settings.line_help or _seen.has(key):
 		return
 	_seen[key] = true
 	_tips.append([text, secs])
@@ -121,14 +124,20 @@ func _process(dt: float) -> void:
 
 
 # ---------------------------------------------------------------- drawing
+func _wide(s: String, size: int) -> float:
+	return font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(size * BIG)).x
+
+
 func _txt(p: Vector2, s: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
 	if align == HORIZONTAL_ALIGNMENT_CENTER and w < 0.0:
-		p.x -= font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5
+		p.x -= _wide(s, size) * 0.5
 		align = HORIZONTAL_ALIGNMENT_LEFT
 	elif align == HORIZONTAL_ALIGNMENT_RIGHT and w < 0.0:
-		p.x -= font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		p.x -= _wide(s, size)
 		align = HORIZONTAL_ALIGNMENT_LEFT
-	draw.draw_string_outline(font, p, s, align, w, size, maxi(3, size / 5), Color(0, 0, 0, 0.6 * c.a))
+	size = int(size * BIG)
+	draw.draw_string(font, p + Vector2(1.5, 2.0), s, align, w, size, Color(0, 0, 0, 0.55 * c.a))
+	draw.draw_string_outline(font, p, s, align, w, size, maxi(2, size / 8), Color(0.02, 0.02, 0.03, 0.72 * c.a))
 	draw.draw_string(font, p, s, align, w, size, c)
 
 
@@ -138,14 +147,14 @@ func _para(p: Vector2, s: String, size: int, c: Color, width: float) -> float:
 	var y := 0.0
 	for word in s.split(" "):
 		var t := word if line == "" else line + " " + word
-		if font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width and line != "":
+		if _wide(t, size) > width and line != "":
 			_txt(p + Vector2(0, y), line, size, c)
-			y += size * 1.3
+			y += size * BIG * 1.25
 			line = word
 		else:
 			line = t
 	_txt(p + Vector2(0, y), line, size, c)
-	return y + size * 1.3
+	return y + size * BIG * 1.25
 
 
 func _paint() -> void:
@@ -240,7 +249,7 @@ func _paint_mission(sz: Vector2) -> void:
 	draw.draw_rect(Rect2(x - 12, 18, 4, 78), GOLD)
 	_txt(Vector2(x, y), m.title, 28, INK)
 	y += 26
-	if Settings.show_help or m.counter == "":
+	if Settings.line_help or m.counter == "":
 		y += _para(Vector2(x, y), m.hint, 17, DIM, minf(430.0, sz.x * 0.3))
 	if m.counter != "":
 		_txt(Vector2(x, y + 2), m.counter, 19, GOLD)
@@ -262,11 +271,11 @@ func _paint_squad(sz: Vector2) -> void:
 		var job := str(JOBS.get(s.kit_id, ""))
 		if s.downed:
 			job = "WOUNDED  %d s" % int(s.bleed)
-		_txt(Vector2(190, y), job, 14, Color(c, 0.8))
+		_txt(Vector2(212, y), job, 14, Color(c, 0.8))
 		var w := 74.0
 		if s.active():
-			draw.draw_rect(Rect2(292, y - 10, w, 6), Color(0, 0, 0, 0.5))
-			draw.draw_rect(Rect2(292, y - 10, w * clampf(s.hp / s.max_hp, 0.0, 1.0), 6), GREEN if s.hp > s.max_hp * 0.4 else GOLD)
+			draw.draw_rect(Rect2(312, y - 10, w, 6), Color(0, 0, 0, 0.5))
+			draw.draw_rect(Rect2(312, y - 10, w * clampf(s.hp / s.max_hp, 0.0, 1.0), 6), GREEN if s.hp > s.max_hp * 0.4 else GOLD)
 		y -= 24.0
 
 
@@ -278,8 +287,8 @@ func _paint_radio(sz: Vector2, bottom := -1.0, middle := false) -> void:
 		var a := clampf(float(l[2]) / 1.2, 0.0, 1.0) * (1.0 if i == lines.size() - 1 else 0.62)
 		var who := str(l[0]) + ":  "
 		var fs := 22 if middle else 18
-		var ww := font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var tw := font.get_string_size(str(l[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var ww := _wide(who, fs)
+		var tw := _wide(str(l[1]), fs)
 		var x := sz.x * 0.5 - (ww + tw) * 0.5 if middle else 28.0
 		_txt(Vector2(x, y), who, fs, Color(GOLD if bool(l[3]) else Color(0.62, 0.82, 1.0), a))
 		_txt(Vector2(x + ww, y), str(l[1]), fs, Color(INK, a))
@@ -298,7 +307,7 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 		draw.draw_rect(Rect2(r.x - 180, r.y + 8, 180 * k, 5), GOLD)
 	else:
 		var spare := " / %d" % int(s["spare"])
-		var sw := font.get_string_size(spare, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		var sw := _wide(spare, 22)
 		_txt(r, spare, 22, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 		_txt(r - Vector2(sw + 2, 0), str(int(s["ammo"])), 46, RED if low else INK, HORIZONTAL_ALIGNMENT_RIGHT)
 		if int(s["ammo"]) == 0 and int(s["spare"]) == 0:
@@ -311,7 +320,7 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 	if packs > 0:
 		extra = "B: SET OFF THE PACK     " + extra
 	_txt(r - Vector2(0, 74), extra, 17, GOLD if packs > 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	if _wep_t > 0.0 and Settings.show_help:
+	if _wep_t > 0.0 and Settings.line_help:
 		_txt(r - Vector2(0, 104), str(g["how"]), 17, Color(INK, minf(1.0, _wep_t)), HORIZONTAL_ALIGNMENT_RIGHT)
 	# health, and how you're standing
 	var hw := 150.0
@@ -321,18 +330,37 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 		_txt(Vector2(r.x - hw - 12, r.y + 27), "CROUCHING", 14, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
+## Who you're aiming at: their name in blue, or what they are in red.
+func _look_who(me: Node) -> void:
+	_over = null
+	var from: Vector3 = game.cam.global_position
+	_ray.from = from
+	_ray.to = from - game.cam.global_basis.z * 95.0
+	_ray.collision_mask = 1 | 4
+	_ray.exclude = [me.get_rid()] as Array[RID]
+	var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(_ray)
+	if not hit.is_empty() and (hit["collider"] as Object).has_method("take_hit") and hit["collider"].alive:
+		_over = hit["collider"]
+
+
 func _paint_cross(sz: Vector2, me: Node) -> void:
 	var c := sz * 0.5
+	_look_who(me)
+	if _over:
+		var foe: bool = int(_over.team) == 0
+		var label: String = str(G.KIT[_over.kit_id]["name"]) if foe else str(_over.call_sign)
+		_txt(c + Vector2(0, sz.y * 0.1), label, 16, RED if foe else Color(0.62, 0.82, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 	var a: float = 1.0 - me.ads
 	if me.sprinting:
 		a = 0.0
 	if a > 0.02:
 		var px := tan(deg_to_rad(me.spread())) / tan(deg_to_rad(game.cam.fov) * 0.5) * sz.y * 0.5
 		var gap := clampf(px, 5.0, 90.0)
+		var tint := INK if _over == null else (RED if int(_over.team) == 0 else Color(0.62, 0.82, 1.0))
 		for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
 			draw.draw_line(c + d * gap, c + d * (gap + 9.0), Color(0, 0, 0, a * 0.5), 4.0)
-			draw.draw_line(c + d * gap, c + d * (gap + 9.0), Color(INK, a), 2.0)
-		draw.draw_circle(c, 1.6, Color(INK, a))
+			draw.draw_line(c + d * gap, c + d * (gap + 9.0), Color(tint, a), 2.0)
+		draw.draw_circle(c, 1.6, Color(tint, a))
 	if _hit_t > 0.0:
 		var col: Color = [INK, GOLD, RED][_hit_kind]
 		var r := 9.0 + (4.0 if _hit_kind == 2 else 0.0)
@@ -518,12 +546,12 @@ func _paint_feed(sz: Vector2) -> void:
 
 
 func _paint_tip(sz: Vector2) -> void:
-	if _tips.is_empty() or _tip_t < 0.0 or not Settings.show_help:
+	if _tips.is_empty() or _tip_t < 0.0 or not Settings.line_help:
 		return
 	var t := str(_tips[0][0])
 	var a := minf(1.0, minf(_tip_t * 4.0, (float(_tips[0][1]) - _tip_t) * 2.0))
-	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
-	var c := Vector2(sz.x * 0.5, sz.y - 150.0)
+	var w := _wide(t, 21)
+	var c := Vector2(sz.x * 0.5, 176.0)          # under the compass: the radio has the bottom left
 	draw.draw_rect(Rect2(c.x - w * 0.5 - 18, c.y - 27, w + 36, 40), Color(0.02, 0.03, 0.03, 0.72 * a))
 	draw.draw_rect(Rect2(c.x - w * 0.5 - 18, c.y - 27, 4, 40), Color(GOLD, a))
 	_txt(c, t, 21, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
@@ -631,7 +659,7 @@ static func settings_rows(v: Control) -> void:
 			Settings.save())
 		h.add_child(s)
 		v.add_child(h)
-	for box in [["Blood", "blood"], ["The radio speaks out loud", "radio_english"], ["Tips and help on the screen (H)", "show_help"], ["Mouse up and down the other way round", "invert_y"]]:
+	for box in [["Blood", "blood"], ["The radio speaks out loud", "radio_english"], ["Tips and help on the screen (H)", "line_help"], ["Mouse up and down the other way round", "invert_y"]]:
 		var c := CheckBox.new()
 		c.text = box[0]
 		c.add_theme_font_size_override("font_size", 18)

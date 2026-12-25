@@ -264,7 +264,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, shadows_disabled, fog_disabled;
 uniform float vm_fov = 54.0;
 uniform vec3 glow : source_color = vec3(1.0, 0.12, 0.05);
-uniform float power = 1.7;
+uniform float power = 2.6;
 uniform int style = 0;
 varying vec3 lpos;
 varying vec3 eye;
@@ -280,7 +280,7 @@ void fragment() {
 	vec2 a = (lpos.xy - eye.xy) / max(eye.z - lpos.z, 0.01);
 	float r = length(a);
 	float px = max(fwidth(a.x), fwidth(a.y)) * 1.1;
-	float d = 1.0 - smoothstep(0.0022, 0.0022 + px, r);
+	float d = 1.0 - smoothstep(0.0040, 0.0040 + px, r);
 	float halo = exp(-r * 420.0) * 0.25;
 	float k = d + halo;
 	if (style == 1) {
@@ -296,8 +296,11 @@ void fragment() {
 		}
 		k += ring(r, 0.034, 0.0008, px) * step(-0.004, a.y) * 0.5;
 	}
-	ALBEDO = glow * power;
-	ALPHA = clamp(k, 0.0, 1.0);
+	// a dark rim round the dot, so it shows against a bright sky too
+	float lit = clamp(k, 0.0, 1.0);
+	float rim = (1.0 - smoothstep(0.0058, 0.0058 + px, r)) * 0.55;
+	ALPHA = max(lit, rim);
+	ALBEDO = glow * power * (lit / max(ALPHA, 0.001));
 }
 """
 

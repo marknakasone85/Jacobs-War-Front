@@ -90,14 +90,30 @@ model for the Wi-Fi code).
     (shots and explosions within 450 m, damage to you; decays), `Settings.music_volume` (Settings page and
     the Esc menu).
 
-## Next: version 1.0, "Hold the Line" (planned 2026-12-24, not started)
-The owner wants this game redone as an **infantry** game (Goat War Front is the vehicle one): first person, urban
-combat, holding positions, a base you lay out on a blueprint (artillery, rocket launchers, drones, radar), a story
-campaign of 12 levels with cutscenes. The whole plan, what the owner decided and what's only suggested: `HOLD_THE_LINE_PLAN.md`.
-Also ready: the story, 12 levels, mission 1 and radio calls (`HOLD_THE_LINE_STORY.md`), the first town as data and a
-map (`design/harbour_town.json`, checked and drawn by `tools/draw_town.py`), and real sounds (`sounds/`, cut by
-`tools/make_sounds.py`; see `SOUND_LIST.md`, `sounds/CREDITS.md`). The owner said to start building once Cryptid
-Forest's next release is out (after v0.15.1).
+## Version 1.0, "Hold the Line" (branch `hold-the-line`, started 2026-12-25)
+The owner wants this game redone as an **infantry** game (Goat War Front is the vehicle one). Plan and the owner's
+decisions: `HOLD_THE_LINE_PLAN.md`; story, 12 levels, mission 1, radio: `HOLD_THE_LINE_STORY.md`; sounds: `SOUND_LIST.md`,
+`sounds/CREDITS.md`. `main` stays at 0.11 until the owner has tried the first town and likes it. **Step 1 is done and
+waiting for the owner and Jacob to play it**: level 1, Harbour at Dawn, single player. Not yet: Wi-Fi play, the
+blueprint, drones, base weapons you fire, night vision, the armoured car, the other levels.
+- Code: `scripts/line/` (nothing in `scripts/battle/` depends on it). `CONTRACT.md` there has the sizes, physics layers
+  and what each file offers. `game.gd` (root of `scenes/line.tscn`, your controls and camera, answers for brains),
+  `fighter.gd` (one soldier: you, squad, enemy), `brain.gd` (AI), `guns.gd` (**all balance numbers**, kits, difficulty),
+  `shots.gd` (bullets, grenades, drums, blood), `mission.gd` (the steps), `calls.gd` (radio), `hud.gd`, `bank.gd`
+  (recorded sounds), `start.gd` (`scenes/line_start.tscn`, now the main scene).
+- The town: `level.gd` + `town_*.gd` build it from `design/harbour_town.json`. Walking map `scenes/line/harbour_nav.res`:
+  after changing the town's shape raise `NAV_VERSION` and run `scenes/dev/harbour_check.tscn -- --bake`. The check walks
+  soldiers through every house. Invisible edges are layer bit 256 (fighters collide, bullets don't).
+- Hands and guns: `viewmodel.gd` + `view_*.gd`, check with `scenes/dev/viewmodel_show.tscn -- --check`. Enemy look
+  `camo = "scorn"`: our own design. No gas masks with glowing eyes, no long coats (too close to an existing game).
+- No religious buildings or symbols: the clock tower has a fish weather vane.
+- Tests (headless runs 10-20 times real speed): `godot --headless --fixed-fps 60 --path . res://scenes/line.tscn --
+  --line-auto --profile=test --probe --no-fx --exit-after=900` plays the whole mission and prints STEP / MISSION DONE
+  lines. `--line-step=N`, `--difficulty=`, `--kit=`, `--stub` (plain stand-in town), `--line-look=x,y`,
+  `--line-shots=<dir> --shot-every=S` (needs a window: `open -g -j -n -W ... Godot.app`), `--start-shot=<png>`.
+- Results 2026-12-25 (the test player, who never dodges or hides well): Easy done in ~10 min with 1-2 downs, Normal ~12
+  min with ~15, Hard not finished in 18 min. About 90-120 frames a second on the M5 at 1280x720 to 1600x900.
+- Tips have their own setting (`line_help`), because `show_help` may be off from the vehicle game.
 
 ## Layout
 - `scripts/data/game_data.gd` (`GD`): every number: soldier classes, weapons (speed, drop, drag, damage,

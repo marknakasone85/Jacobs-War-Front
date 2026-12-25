@@ -951,7 +951,7 @@ func _hills() -> void:
 		var pick := rng.randf()
 		_tree("scrub" if pick < 0.62 else ("olive" if pick < 0.84 else "cypress"), x, y, hh - 0.15, rng.randf_range(0.9, 1.6))
 		made += 1
-	# far houses, a chapel with a blue dome, windmills on the ridge
+	# far houses, a farmhouse with an upper room, windmills on the ridge
 	for e: Array in [[-34.0, 120.0], [-52.0, 104.0], [-66.0, 142.0], [-44.0, 160.0], [288.0, 118.0], [302.0, 142.0], [322.0, 104.0], [280.0, 176.0], [-96.0, 118.0], [348.0, 136.0], [96.0, 262.0], [168.0, 270.0]]:
 		var hh := g.nature(e[0], e[1])
 		var w := rng.randf_range(6.0, 9.0)
@@ -963,8 +963,7 @@ func _hills() -> void:
 	var ch := W(-28.0, 190.0, g.nature(-28.0, 190.0))
 	var m := geo(-28.0, 190.0)
 	m.box(ch.x - 3.4, ch.y - 3.0, ch.z - 5.0, ch.x + 3.4, ch.y + 4.2, ch.z + 5.0, WHITE, 1)
-	m.tube(ch + Vector3(0, 4.2, 0), ch + Vector3(0, 5.4, 0), 2.7, 2.7, 20, WHITE, false, false)
-	m.dome(ch + Vector3(0, 5.4, 0), Vector3(2.7, 2.5, 2.7), 22, 8, Kit.CK(Kit.PAINT, Color(0.08, 0.27, 0.52)))
+	m.box(ch.x - 1.6, ch.y + 4.2, ch.z - 3.4, ch.x + 2.4, ch.y + 6.8, ch.z + 1.2, WHITE, 1)
 	for q in 4:
 		var x := 262.0 + q * 17.0
 		var y := 232.0 + q * 7.0

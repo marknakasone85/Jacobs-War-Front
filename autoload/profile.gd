@@ -23,7 +23,7 @@ func defaults() -> Dictionary:
 		"kills": 0, "deaths": 0, "wins": 0, "battles": 0, "champion": false,
 		"monsters": 0, "monster_hunter": false,
 		# Hold the Line (scripts/line/)
-		"line_difficulty": "normal", "line_kit": "rifleman", "line_squad": [], "line_sign": "", "line_level1": false}
+		"line_difficulty": "easy", "line_kit": "rifleman", "line_squad": [], "line_sign": "", "line_level1": false}
 
 
 func load_profile() -> void:

@@ -1,6 +1,6 @@
 # Hold the Line: the story, the levels, the first mission
 
-Written 2026-12-24 with the owner's ideas. **Nothing here is built yet.** The rules of the game are in
+Written 2026-12-24 with the owner's ideas. **Mission 1 is built (without the armoured car); levels 2 to 12 aren't.** The rules of the game are in
 `HOLD_THE_LINE_PLAN.md`.
 
 ## The villain

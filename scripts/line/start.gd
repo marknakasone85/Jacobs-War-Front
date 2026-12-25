@@ -52,6 +52,13 @@ func _ready() -> void:
 	go.custom_minimum_size = Vector2(420, 72)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	go.add_theme_font_size_override("font_size", 30)
+	for st in [["normal", GOLD], ["hover", Color(1.0, 0.9, 0.55)], ["pressed", Color(0.85, 0.66, 0.25)], ["focus", GOLD]]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = st[1]
+		box.set_corner_radius_all(6)
+		go.add_theme_stylebox_override(st[0], box)
+	for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		go.add_theme_color_override(cn, Color(0.08, 0.07, 0.05))
 	go.pressed.connect(func() -> void:
 		Profile.save()
 		get_tree().change_scene_to_file("res://scenes/line.tscn"))
@@ -129,7 +136,7 @@ func _refresh() -> void:
 		k = "rifleman"
 	for i in _kits:
 		(_kits[i] as Button).button_pressed = i == k
-	var d := str(Profile.data.get("line_difficulty", "normal"))
+	var d := str(Profile.data.get("line_difficulty", "easy"))
 	for i in _levels:
 		(_levels[i] as Button).button_pressed = i == d
 	_desc.text = str(G.KIT[k]["desc"])

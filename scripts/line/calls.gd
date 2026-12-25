@@ -7,6 +7,12 @@ const Radio := preload("res://scripts/battle/radio.gd")
 const DIRS := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 const KEEP := 7.0
 const HQ := "Home Plate"
+const NUMBERS := ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+## Shops are said the way people say them.
+const SPOKEN := {"Doctor": "doctor's", "Grocer": "grocer's", "Barber": "barber's", "Carpenter": "carpenter's", "Fisher's House": "fisherman's house",
+	"Bakery": "bakery", "School": "school", "Cinema": "cinema", "Hotel Aegean": "hotel", "Library": "library", "Pharmacy": "pharmacy", "Bank": "bank",
+	"Café": "café", "Garage": "garage", "Workshop": "workshop", "Warehouse": "warehouse", "Stables": "stables", "Barracks": "barracks",
+	"Headquarters": "headquarters", "Fish Market": "fish market", "Clock Tower": "clock tower", "Water Tower": "water tower", "Taverna": "taverna"}
 
 var game: Node
 var lines: Array = []             # shown on screen: [speaker, text, seconds left, team colour]
@@ -145,12 +151,14 @@ func where(p: Vector3) -> String:
 	if n == "":
 		return _beside(p)
 	var f: int = game.level.floor_of(p)
+	var shown := n
+	n = str(SPOKEN.get(n, n))
 	var the := "" if n.ends_with("Street") or n.ends_with("Lane") or n.ends_with("Road") or n.begins_with("the ") else "the "
 	if f < 0:
 		return the + n
 	var floors := 1
 	for pl in game.level.places:
-		if str(pl["name"]) == n:
+		if str(pl["name"]) == shown:
 			floors = int(pl.get("floors", 1))
 	if f >= floors:
 		return "the roof of the " + n
@@ -172,7 +180,7 @@ func _beside(p: Vector3) -> String:
 		if d < bd:
 			bd = d
 			best = str(pl["name"])
-	return "by the " + best if best != "" else ""
+	return "by the " + str(SPOKEN.get(best, best)) if best != "" else ""
 
 
 func far_word(p: Vector3) -> String:
@@ -243,7 +251,7 @@ func _contact(s: Node, e: Node) -> void:
 	var p: Vector3 = e.global_position
 	var w := where(p)
 	var kind: String = e.kit_id
-	var who := "one soldier" if group <= 1 else ("%d soldiers" % group)
+	var who := "one soldier" if group <= 1 else ("%s soldiers" % (NUMBERS[group] if group < 11 else "a lot of"))
 	var text := ""
 	var pri := 2
 	match kind:

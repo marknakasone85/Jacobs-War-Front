@@ -72,9 +72,9 @@ var _paths_left := 2
 
 
 func _ready() -> void:
-	difficulty = Settings.arg("difficulty", str(Profile.data.get("line_difficulty", "normal")))
+	difficulty = Settings.arg("difficulty", str(Profile.data.get("line_difficulty", "easy")))
 	if not G.LEVELS.has(difficulty):
-		difficulty = "normal"
+		difficulty = "easy"
 	level_data = G.LEVELS[difficulty]
 	kit = Settings.arg("kit", str(Profile.data.get("line_kit", "rifleman")))
 	if not G.KIT.has(kit) or kit.begins_with("e_"):
@@ -586,7 +586,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("weapon2"):
 		_want_slot = mini(1, me.guns.size() - 1)
 	elif e.is_action_pressed("help"):
-		Settings.show_help = not Settings.show_help
+		Settings.line_help = not Settings.line_help
 		Settings.save()
 	elif e.is_action_pressed("boom"):
 		if not mission.blow_gate() and shots.set_off(me) > 0:
@@ -597,7 +597,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		mission.on_animal_key()
 	elif e.is_action_pressed("unstuck"):
 		me.global_position = mission.checkpoint() + Vector3(0, 0.2, 0)
-	elif e.is_action_pressed("up") and me.downed:
+	elif e.is_action_pressed("up") and me.downed and me.bleed < G.BLEED - 1.5:      # Space is jump too: not by accident
 		mission.give_up()
 	elif e.is_action_pressed("up") and mission.step == 0:
 		mission.skip()
@@ -708,6 +708,9 @@ func _auto_step(dt: float) -> void:
 				b._go(goal, me.global_position.distance_to(goal) > 12.0 and _heat < 0.4)
 			else:
 				b._stop()
+	if Settings.has_arg("line-look") and not b.sees:
+		var q := Settings.arg("line-look").split(",")
+		b._look_at = mission.at(float(q[0]), float(q[1])) + Vector3(0, 0.9, 0)
 	b._steer(dt)
 	b._aim(dt)
 	# E on whatever is there

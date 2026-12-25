@@ -13,6 +13,7 @@ var fov := 70.0
 var show_help := true     # the controls bar and tips (H hides them)
 var radio_english := true # the radio speaks real English with the computer's own voices (when it has some)
 var blood := true         # Hold the Line: people bleed (Settings page switch)
+var line_help := true     # Hold the Line: tips on the screen (its own switch: the vehicle game's may be off)
 var args := {}
 
 
@@ -149,6 +150,7 @@ func _load() -> void:
 	show_help = bool(c.get_value("controls", "show_help", show_help))
 	radio_english = bool(c.get_value("audio", "radio_english", radio_english))
 	blood = bool(c.get_value("game", "blood", blood))
+	line_help = bool(c.get_value("game", "line_help", line_help))
 
 
 func save() -> void:
@@ -162,6 +164,7 @@ func save() -> void:
 	c.set_value("controls", "show_help", show_help)
 	c.set_value("audio", "radio_english", radio_english)
 	c.set_value("game", "blood", blood)
+	c.set_value("game", "line_help", line_help)
 	c.save(SAVE_PATH)
 
 
