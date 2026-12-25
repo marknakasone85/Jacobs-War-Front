@@ -26,17 +26,21 @@ func defaults() -> Dictionary:
 		"line_difficulty": "easy", "line_kit": "rifleman", "line_squad": [], "line_sign": "", "line_level": 1, "line_done": 0, "line_best": {}, "line_gear": {}}
 
 
+## What isn't there until the first time it's needed (coins: gear.gd cash() works out what somebody who played before gets). Without this
+## list they were saved, but never read again: coins, gun parts and the mode were gone when the game was opened the next time.
+const LATER := {"line_cash": TYPE_INT, "line_arms": TYPE_DICTIONARY, "line_mode": TYPE_STRING, "line_army": TYPE_STRING, "line_hunt": TYPE_INT, "line_hunts": TYPE_DICTIONARY}
+
+
+## Hold the Line keeps its own copy (line.json): the vehicle game up to 0.11 shares profile.json and drops everything it doesn't know
+## when it saves. Tests of both: scripts/dev/save_check.gd.
+func line_path() -> String:
+	return path.replace("user://profile", "user://line")
+
+
 func load_profile() -> void:
 	data = defaults()
-	if FileAccess.file_exists(path):
-		var f := FileAccess.open(path, FileAccess.READ)
-		var d = JSON.parse_string(f.get_as_text()) if f else null
-		if typeof(d) == TYPE_DICTIONARY:
-			for k in d:
-				if data.has(k) and typeof(d[k]) == typeof(data[k]):
-					data[k] = d[k]
-				elif data.has(k) and typeof(data[k]) == TYPE_INT and typeof(d[k]) == TYPE_FLOAT:
-					data[k] = int(d[k])   # JSON brings every number back as a float
+	_read(path, "")
+	_read(line_path(), "line_")
 	data["coins"] = maxi(0, int(data["coins"]))
 	data["campaign"] = clampi(int(data["campaign"]), 0, GD.FACTIONS.size())
 	data["monsters"] = clampi(int(data["monsters"]), 0, GD.MONSTER_STAGES.size())
@@ -46,10 +50,35 @@ func load_profile() -> void:
 		data["vehicle"] = "mbt"
 
 
+## Everything in `file` that this version knows (and only what starts with `only`).
+func _read(file: String, only: String) -> void:
+	if not FileAccess.file_exists(file):
+		return
+	var f := FileAccess.open(file, FileAccess.READ)
+	var d = JSON.parse_string(f.get_as_text()) if f else null
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	for k in d:
+		if not str(k).begins_with(only):
+			continue
+		var want: int = LATER[k] if LATER.has(k) else (typeof(data[k]) if data.has(k) else -1)
+		if want == typeof(d[k]):
+			data[k] = d[k]
+		elif want == TYPE_INT and typeof(d[k]) == TYPE_FLOAT:
+			data[k] = int(d[k])   # JSON brings every number back as a float
+
+
 func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data, "\t"))
+	var mine := {}
+	for k in data:
+		if str(k).begins_with("line_"):
+			mine[k] = data[k]
+	var l := FileAccess.open(line_path(), FileAccess.WRITE)
+	if l:
+		l.store_string(JSON.stringify(mine, "\t"))
 
 
 func player_name() -> String:
