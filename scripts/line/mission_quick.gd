@@ -25,6 +25,7 @@ var won := false
 var fight := "force"
 var army := {}
 var reserve := 0                   # of them still to come
+var at_first := 1                  # how many there were at the start
 var points := POINTS
 var flags: Array = []              # {pos, name, own (-1 theirs, 0 nobody's, 1 ours), k (-1..1), cloth, mat}
 var _ours := Vector3.ZERO
@@ -45,6 +46,7 @@ func _set_up() -> void:
 	fight = "flags" if mode() == "flags" else "force"
 	army = ARMIES.get(Settings.arg("army", str(Profile.data.get("line_army", "rifles"))), ARMIES["rifles"])
 	reserve = int(float(HOW_MANY[game.difficulty]) * float(army["many"]))
+	at_first = reserve
 	_find()
 	_check = _ours
 	for d in _some_places(5, 22.0):
@@ -224,7 +226,6 @@ func _flag(p: Vector3, i: int) -> void:
 	if where in ["", "outside"]:
 		where = game.calls.where(p)
 	flags.append({"pos": p, "name": where, "own": 0, "k": 0.0, "cloth": cloth, "mat": mat, "ring": glow})
-	game.uses.append({"id": "flag_%d" % i, "pos": p + Vector3(0, 6.9, 0), "r": 0.0, "text": "", "secs": 1.0, "mark": LETTERS[i], "job": ""})
 
 
 static func _wave_mesh() -> ArrayMesh:
@@ -417,16 +418,8 @@ func _paint_tasks() -> void:
 		aim = _nearest_foe(_theirs) if left <= 6 or _mine.any(func(u): return u.global_position.distance_to(game.me.global_position) < 40.0) else _theirs + Vector3(0, 1.5, 0)
 		aim_name = "" if left <= 6 else "Their side"
 		return
-	counter += "     you: %d" % int(ceilf(points))
-	tasks = []
-	for i in flags.size():
-		var o := int(flags[i]["own"])
-		tasks.append(["%s  %s" % [LETTERS[i], flags[i]["name"]], o == 1, "ours" if o == 1 else ("theirs" if o == -1 else "nobody's")])
-		for u in game.uses:
-			if str(u["id"]) == "flag_%d" % i:
-				u["mark"] = str(LETTERS[i]) + (" ours" if o == 1 else (" theirs" if o == -1 else ""))
-	aim = _nearest_flag(game.me.global_position, 1) + Vector3(0, 2.0, 0)
-	aim_name = "Next flag"
+	counter = ""                               # (the row of letters at the top of the screen says it all: hud._paint_flags)
+	aim = Vector3.INF
 
 
 ## Everybody down costs something here.
@@ -467,6 +460,7 @@ func _finish() -> void:
 
 
 func _auto() -> Vector3:
+	aim = _nearest_flag(game.me.global_position, 1) if fight == "flags" else aim
 	if fight == "flags":
 		var here := flags.filter(func(f): return _on(game.me, f["pos"]) and (int(f["own"]) != 1 or absf(float(f["k"])) < 1.0))
 		return here[0]["pos"] if not here.is_empty() else _by(aim)

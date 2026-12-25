@@ -433,6 +433,13 @@ func _paint_over() -> void:
 		var sp := _at(plan(s["pos"]))
 		o.draw_circle(sp, float(s["r"]) * _ppm, Color(RED, 0.25))
 		o.draw_arc(sp, float(s["r"]) * _ppm, 0, TAU, 28, RED, 2.0, true)
+	if m.get("flags") is Array:                # capture the flag: the letters, in their colours
+		for i in m.flags.size():
+			var fp := _at(plan(m.flags[i]["pos"]))
+			var own := int(m.flags[i]["own"])
+			o.draw_circle(fp, 9.0 * z, Color(0.16, 0.38, 0.80) if own == 1 else (Color(0.74, 0.16, 0.13) if own == -1 else Color(0.36, 0.37, 0.38)))
+			o.draw_arc(fp, 9.0 * z, 0, TAU, 20, Color(1, 1, 1, 0.7), 1.2, true)
+			o.draw_string(ThemeDB.fallback_font, fp + Vector2(-4.5, 5.0) * z, m.LETTERS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, int(14 * z), Color.WHITE)
 	for u in game.uses:
 		if u.has("mark"):
 			var up := _at(plan(u["pos"]))

@@ -322,6 +322,7 @@ func _paint() -> void:
 	_paint_compass(sz, me)
 	if game.pixel and me.active() and not scoped:
 		game.pixel.paint(draw, Vector2(sz.x * 0.5 - 275.0, sz.y - 74.0), 50.0)
+	_paint_flags(sz, me)
 	_paint_mission(sz)
 	_paint_squad(sz)
 	if Settings.line_keys:                    # the left belongs to the buttons: the radio is under the picture, like in a film
@@ -498,7 +499,7 @@ func _paint_mission(sz: Vector2, beside := false) -> void:
 		y += 4.0
 	if m.progress >= 0.0:
 		var w := 360.0
-		var c := Vector2(28.0 + w * 0.5, y + 20.0) if beside else Vector2(sz.x * 0.5, 84.0)
+		var c := Vector2(28.0 + w * 0.5, y + 20.0) if beside else Vector2(sz.x * 0.5, 84.0 if not m.get("flags") else 126.0)
 		draw.draw_rect(Rect2(c.x - w * 0.5 - 2, c.y, w + 4, 14), Color(0, 0, 0, 0.6))
 		draw.draw_rect(Rect2(c.x - w * 0.5, c.y + 2, w * m.progress, 10), GOLD if m.progress_text != "They're taking it!" else RED)
 		_txt(Vector2(c.x, c.y + 36), m.progress_text, 19, INK, HORIZONTAL_ALIGNMENT_CENTER)
@@ -875,6 +876,61 @@ func _floor_word(me: Node, at: Vector3) -> String:
 	if absf(dy) < 2.3 or Vector2(at.x - me.global_position.x, at.z - me.global_position.z).length() > 26.0 or game.level.floor_of(at) < 0:
 		return ""
 	return "  upstairs" if dy > 0.0 else "  downstairs"
+
+
+## Capture the flag: all of them in a row at the top, blue for us, red for them, a ring that fills as one is being taken; how many of
+## them are left and how long we can go on, on both sides. And the same letters in the world, over the flags.
+func _paint_flags(sz: Vector2, me: Node) -> void:
+	var m: Node = game.mission
+	var list: Array = m.get("flags") if m.get("flags") is Array else []
+	if list.is_empty():
+		return
+	var gap := 50.0
+	var y := 74.0
+	var x := sz.x * 0.5 - gap * (list.size() - 1) * 0.5
+	var wide := gap * list.size() * 0.5 + 150.0
+	draw.draw_rect(Rect2(sz.x * 0.5 - wide, y - 24, wide * 2.0, 48), Color(0, 0, 0, 0.34))
+	for i in list.size():
+		_badge(Vector2(x + gap * i, y), 17.0, m.LETTERS[i], int(list[i]["own"]), float(list[i]["k"]), 1.0)
+	var l := sz.x * 0.5 - wide + 16.0
+	var r := sz.x * 0.5 + wide - 16.0
+	var left: int = int(m.reserve) + m._mine.size()
+	_txt(Vector2(l, y - 3), "US", 15, OURS)
+	_txt(Vector2(l + 34, y), str(int(ceilf(m.points))), 24, INK)
+	draw.draw_rect(Rect2(l, y + 8, 116, 6), Color(0, 0, 0, 0.5))
+	draw.draw_rect(Rect2(l, y + 8, 116.0 * clampf(m.points / m.POINTS, 0.0, 1.0), 6), OURS)
+	_txt(Vector2(r, y - 3), "THEM", 15, RED, HORIZONTAL_ALIGNMENT_RIGHT)
+	_txt(Vector2(r - 56, y), str(left), 24, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	draw.draw_rect(Rect2(r - 116, y + 8, 116, 6), Color(0, 0, 0, 0.5))
+	var part := clampf(float(left) / maxf(1.0, float(m.at_first)), 0.0, 1.0)
+	draw.draw_rect(Rect2(r - 116.0 * part, y + 8, 116.0 * part, 6), RED)
+	for i in list.size():
+		var p: Vector3 = list[i]["pos"]
+		var far := p.distance_to(me.global_position)
+		if far < 7.0:
+			continue
+		var s := _spot(sz, p + Vector3(0, 7.0, 0))
+		var q: Vector2 = s[0]
+		if q.y < y + 46.0 and absf(q.x - sz.x * 0.5) < wide + 20.0:
+			q.y = y + 46.0
+		_badge(q, 14.0 if s[1] else 12.0, m.LETTERS[i], int(list[i]["own"]), float(list[i]["k"]), 0.92 if s[1] else 0.7)
+		if not s[1]:
+			var d: Vector2 = s[2]
+			var n := Vector2(-d.y, d.x)
+			draw.draw_colored_polygon(PackedVector2Array([q + d * 30, q + d * 19 + n * 8, q + d * 19 - n * 8]), Color(1, 1, 1, 0.7))
+		_txt(q + Vector2(0, 32), "%d m" % int(far), 14, Color(INK, 0.9 if s[1] else 0.6), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+const OURS := Color(0.35, 0.62, 1.0)
+
+
+func _badge(p: Vector2, r: float, letter: String, own: int, k: float, a: float) -> void:
+	var c: Color = Color(0.16, 0.38, 0.80) if own == 1 else (Color(0.74, 0.16, 0.13) if own == -1 else Color(0.36, 0.37, 0.38))
+	draw.draw_circle(p, r, Color(c, 0.92 * a))
+	draw.draw_arc(p, r, 0, TAU, 28, Color(1, 1, 1, 0.55 * a), 1.5, true)
+	if absf(k) > 0.02 and absf(k) < 0.995:
+		draw.draw_arc(p, r + 4.0, -PI * 0.5, -PI * 0.5 + TAU * absf(k), 28, Color(OURS if k > 0.0 else RED, a), 4.0, true)
+	_txt(p + Vector2(0, r * 0.42), letter, int(r * 1.15), Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _diamond(s: Array, c: Color, label: String, a: float) -> void:
