@@ -217,15 +217,22 @@ func _space() -> void:
 	if look != "concrete":
 		for e: Array in [[-0.36, -0.36, w + 0.36, 0.0], [-0.36, d, w + 0.36, d + 0.36], [-0.36, 0.0, 0.0, d], [w, 0.0, w + 0.36, d]]:
 			inn.quad(P(e[0], e[3], -0.03), P(e[2], e[3], -0.03), P(e[2], e[1], -0.03), P(e[0], e[1], -0.03), Vector3.UP, FLOOR)
-	sol.box(o.x - TH, z0 - 0.5, o.z - d - TH, o.x + w + TH, z0, o.z + TH, "concrete")
+	sol.box(o.x - 0.3, z0 - 0.5, o.z - d - 0.3, o.x + w + 0.3, z0, o.z + 0.3, "concrete")      # (a sloping way starts 0.45 m out)
 	sol.box(o.x - TH, z0 + top, o.z - d - TH, o.x + w + TH, z0 + top + 0.5, o.z + TH, "stone")
 	# the walls
 	for side: String in ["S", "N", "W", "E"]:
 		var f := _frame(side)
 		var ln := w if side in ["S", "N"] else d
 		var mine := ways.filter(func(e: Dictionary) -> bool: return e["side"] == side)
-		var al := _steps_between(0.0, ln, 1.25)
-		var hl := _steps_between(0.0, spring, 1.15)
+		var clear := func(v: float, end: float, cuts_: Array) -> bool:      # no slivers beside a door
+			return v < 0.01 or v > end - 0.01 or cuts_.all(func(c: float) -> bool: return absf(v - c) > 0.5)
+		var ac := []
+		var hc := []
+		for e: Dictionary in mine:
+			ac.append_array([float(e["at"]) - float(e["w"]) * 0.5, float(e["at"]) + float(e["w"]) * 0.5])
+			hc.append_array([float(e["b0"]), float(e["b1"])])
+		var al := _steps_between(0.0, ln, 1.25).filter(func(v: float) -> bool: return clear.call(v, ln, ac))
+		var hl := _steps_between(0.0, spring, 1.15).filter(func(v: float) -> bool: return clear.call(v, spring, hc))
 		for e: Dictionary in mine:
 			al.append_array([float(e["at"]) - float(e["w"]) * 0.5, float(e["at"]) + float(e["w"]) * 0.5])
 			hl.append_array([float(e["b0"]), float(e["b1"])])
@@ -245,7 +252,7 @@ func _space() -> void:
 			for e: Dictionary in mine:                             # straight where a door's frame sits
 				if absf(a - float(e["at"])) < float(e["w"]) * 0.5 + 0.02 and h < float(e["b1"]) + 0.02 and h > float(e["b0"]) - 0.02:
 					t = 0.0
-			return fp(f, a, h, -t)
+			return fp(f, a, h if j > 0 else -0.12, -t)
 		for i in aa.size() - 1:
 			for j in hh.size() - 1:
 				if open.call((aa[i] + aa[i + 1]) * 0.5, (hh[j] + hh[j + 1]) * 0.5):
@@ -462,7 +469,7 @@ func _window(e: Dictionary) -> void:
 
 # ================================================================ lamps, pipes, arrows
 func _lamp_box(p: Vector3, along: Vector3) -> void:
-	var bs := Basis(along.cross(Vector3.UP).normalized(), Vector3.UP, along)
+	var bs := Basis(Vector3.UP.cross(along).normalized(), Vector3.UP, along)
 	inn.obox(Transform3D(bs, p), Vector3(0.20, 0.09, 0.95), STEEL, 0)
 	var c: Color = lamp_colour(str(row.get("light", "white")))
 	inn.obox(Transform3D(bs, p - Vector3(0, 0.055, 0)), Vector3(0.13, 0.05, 0.85), Color(c.r * 0.95, c.g * 0.95, c.b * 0.95, Kit.GLOW / 255.0), 2)
@@ -774,9 +781,7 @@ func _generator(u: float, v: float, rot: int) -> void:
 		for q in 6:
 			ib(4.96 + (q % 3) * 0.18, bb - (0.012 if s == 0 else -0.012), 1.55 - (q / 3) * 0.18, 5.05 + (q % 3) * 0.18, bb + 0.02, 1.64 - (q / 3) * 0.18, Kit.C(Kit.GLOW, 0.10, 0.75, 0.25) if q % 4 else Kit.C(Kit.GLOW, 0.95, 0.12, 0.05))
 		ib(5.05, bb - (0.05 if s == 0 else -0.05), 1.12, 5.33, bb + 0.05, 1.26, Kit.C(Kit.METAL, 0.62, 0.07, 0.05), 0)
-	isol(-0.25, -0.2, ln + 0.25, wd + 0.2, 0.20, "concrete")
-	isol(0.0, 0.2, 3.2, wd - 0.2, 1.9, "metal", true)
-	isol(3.2, 0.25, ln, wd - 0.25, 1.9, "metal", true)
+	isol(-0.25, -0.2, ln + 0.25, wd + 0.2, 1.9, "metal", true)      # (nobody climbs onto its foot: all of it is in the way)
 
 
 ## The north or east wall full of screens, and desks in front of it.

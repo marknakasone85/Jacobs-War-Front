@@ -30,6 +30,39 @@ func make() -> void:
 	inn = keep_inn
 
 
+## A big room has more than one lamp.
+func _plan_rooms(k: int) -> Array:
+	var walls := super._plan_rooms(k)
+	for r: Dictionary in rooms[k]:
+		var a := float(r["u1"]) - float(r["u0"])
+		var b := float(r["v1"]) - float(r["v0"])
+		if r["hall"] or not r["lit"] or a * b < 70.0:
+			continue
+		var l: Light = r["light"]
+		var na := maxi(1, roundi(a / 5.2))
+		var nb := maxi(1, roundi(b / 5.2))
+		r["more"] = []
+		l.lamps.clear()
+		l.warm.clear()
+		for i in na:
+			for j in nb:
+				var c := Vector2(float(r["u0"]) + a * (i + 0.5) / na, float(r["v0"]) + b * (j + 0.5) / nb)
+				r["more"].append(c)
+				l.lamps.append(P(c.x, c.y, (k + 1) * fh - SLAB - 0.45))
+				l.warm.append(0.80)
+		r["lamp"] = r["more"][0]
+	return walls
+
+
+func _lamp(k: int, r: Dictionary) -> void:
+	if not r.has("more"):
+		super._lamp(k, r)
+		return
+	for c: Vector2 in r["more"]:
+		r["lamp"] = c
+		super._lamp(k, r)
+
+
 # ================================================================ the roof
 func _gable_roof() -> void:
 	var h := floors * fh
@@ -86,8 +119,8 @@ func _gable_roof() -> void:
 		inn.lit = null
 		sol.hull(PackedVector3Array([a, b, c, e, a + up, b + up, c + up * 2.4, e + up * 2.4]), "snow")
 		_roof_snow(a + up, b + up, c + up, e + up, out)
-		if quality_of_ice() > 0.0:
-			Snow.icicles(det, a + out * 0.02, b + out * 0.02, vis, quality_of_ice())
+		if not (cfg.get("dry", false) and s == 0):                 # (its south eave is under another roof)
+			Snow.icicles(det, a + out * 0.02, b + out * 0.02, vis, float(cfg.get("icicles", 1.0)))
 	var col: Color = cfg["wall2"] if cfg.has("wall2") and floors > 1 else cfg["wall"]
 	var inside: Color = (cfg.get("inside", Rooms.INSIDE) as Array)[0]
 	for s in 2:                                                    # the gables, and a small window high up in each
@@ -127,14 +160,10 @@ func _gable_roof() -> void:
 	var ch := pt.call(ln * float(cfg.get("chimney", 0.66)), span * 0.5 + 1.0, 0.0) as Vector3
 	var y1 := top.y + 0.95
 	var y0 := z0 + h + rise - 1.0 * pitch - 0.3
-	shell.box(ch.x - 0.42, y0, ch.z - 0.42, ch.x + 0.42, y1, ch.z + 0.42, Kit.C(Kit.MASONRY, 0.50, 0.48, 0.46), 3)
+	shell.box(ch.x - 0.42, y0, ch.z - 0.42, ch.x + 0.42, y1, ch.z + 0.42, Kit.C(Kit.MASONRY, 0.50, 0.48, 0.46), Kit.SKIP_TOP)
 	shell.box(ch.x - 0.50, y1, ch.z - 0.50, ch.x + 0.50, y1 + 0.10, ch.z + 0.50, Kit.C(Kit.CONCRETE, 0.45, 0.44, 0.43))
 	shell.dome(Vector3(ch.x, y1 + 0.08, ch.z), Vector3(0.56, 0.36, 0.56), 9, 4, Snow.WHITE)
 	sol.box(ch.x - 0.42, y0, ch.z - 0.42, ch.x + 0.42, y1 + 0.3, ch.z + 0.42, "stone")
-
-
-func quality_of_ice() -> float:
-	return float(cfg.get("icicles", 1.0))
 
 
 ## Half a metre of snow on one side of a roof: a - b the eave, e - c the ridge. It bulges over the edge.
@@ -230,8 +259,8 @@ func _wood_balcony(side: String, k: int) -> void:
 func _firewood(side: String, bay: int) -> void:
 	var f := _frame(side)
 	var bl := bw if side in ["S", "N"] else bh
-	var c := (bay + 0.5) * bl
-	var hw := minf(bl * 0.5 - 0.15, 1.25)
+	var c := (bay + 0.5) * bl + 0.05
+	var hw := minf(bl * 0.5 - 0.20, 1.25)
 	var h0 := int(cfg.get("front_floor", 0)) * fh
 	var n := roundi(hw * 2.0 / 0.158)
 	fbox(det, f, c - hw, c + hw, h0 - 0.05, h0 + 0.84, -0.40, -0.02, Kit.C(Kit.WOOD, 0.13, 0.095, 0.065), 1)
@@ -294,17 +323,7 @@ func _furnish_more(k: int, r: Dictionary) -> void:
 			if place(r, 1.2, 0.36, "wall"):
 				Rooms._draw(self, "shelf", r)
 		"tickets":
-			for q in 2:
-				if place(r, 2.6, 0.65, "mid"):
-					Rooms._draw(self, "counter", r)
-			for q in 4:
-				if place(r, 1.6, 0.42, "wall"):
-					Rooms._draw(self, "bench", r)
-			for q in 2:
-				if place(r, 2.0, 0.55, "wall"):
-					_ski_rack()
-			if place(r, 1.1, 0.95, "wall"):
-				_tiled_stove()
+			_booth(k, r)
 			_turnstiles(k, r)
 			for e: String in ["files", "crates"]:
 				var s: Array = Rooms.SIZE[e]
@@ -312,7 +331,10 @@ func _furnish_more(k: int, r: Dictionary) -> void:
 					Rooms._draw(self, e, r)
 		"engine":
 			_engine(k, r)
-			for e: String in ["worktable", "rack", "barrels", "rack", "crates", "locker"]:
+			for q in 2:
+				if place(r, 1.3, 2.4, "mid"):
+					_reel()
+			for e: String in ["worktable", "rack", "barrels", "rack", "crates", "locker", "planks", "crates", "rack"]:
 				var s: Array = Rooms.SIZE[e]
 				if place(r, s[0], s[1], s[2]):
 					Rooms._draw(self, e, r)
@@ -373,10 +395,73 @@ func f_along() -> Vector3:
 	return Vector3(1, 0, 0) if it_rot % 2 == 0 else Vector3(0, 0, -1)
 
 
-func _turnstiles(k: int, r: Dictionary) -> void:
-	var v := float(r["v0"]) + 3.4
+## The hall of the station: posts that carry the floor above, benches back to back, a ticket booth with a lit window, ski
+## racks by the way out to the cabins, a big clock.
+func _booth(k: int, r: Dictionary) -> void:
+	var u0 := float(r["u0"])
+	var u1 := float(r["u1"])
+	var v0 := float(r["v0"])
+	var v1 := float(r["v1"])
+	var h := k * fh
+	if place_at(k, u0 + 1.2, v0 + 8.3, 3.6, 2.6, 0, 0.6):             # the booth
+		var board := Kit.C(Kit.WOOD, 0.44, 0.30, 0.18)
+		ib(0.0, 0.0, 0.0, 3.6, 0.10, 1.05, board)
+		ib(0.0, 2.5, 0.0, 3.6, 2.6, 2.6, board)
+		ib(0.0, 0.0, 0.0, 0.10, 2.6, 1.05, board)
+		ib(3.5, 0.0, 0.0, 3.6, 2.6, 2.6, board)
+		ib(-0.12, -0.22, 1.05, 3.6, 0.22, 1.11, Rooms.DARKOAK, 0)
+		ib(-0.14, -0.14, 2.45, 3.74, 2.74, 2.62, Rooms.DARKOAK, 0)
+		for a: float in [0.0, 1.17, 2.33]:
+			ib(a, 0.0, 1.11, a + 0.07, 0.08, 2.45, Rooms.DARKOAK, 3)
+			ib(0.0, a * 0.72, 1.05, 0.08, a * 0.72 + 0.07, 2.45, Rooms.DARKOAK, 3)
+		ib(0.12, 0.12, 2.38, 3.48, 2.48, 2.44, Kit.C(Kit.GLOW, 0.80, 0.52, 0.26), 2)
+		ib(0.5, 0.9, 0.0, 3.0, 1.5, 0.95, Rooms.OAK)
+		isol(0.0, 0.0, 3.6, 2.6, 1.08, "wood", true)
+		isol(3.4, 0.0, 3.6, 2.6, 2.6, "wood")
+		isol(0.0, 2.4, 3.6, 2.6, 2.6, "wood")
+		isol(-0.1, -0.1, 3.7, 2.7, 2.62, "wood", false, 2.4)
+	for i in 2:
+		for j in 2:
+			var u := lerpf(u0, u1, (i + 1) / 3.0)
+			var v := v0 + 4.7 + j * 4.6
+			if place_at(k, u - 0.22, v - 0.22, 0.44, 0.44, 0):
+				ib(0.0, 0.0, 0.0, 0.44, 0.44, fh - SLAB, Kit.C(Kit.WOOD, 0.33, 0.225, 0.145), 3)
+				ib(-0.08, -0.08, 0.0, 0.52, 0.52, 0.45, Kit.C(Kit.CONCRETE, 0.46, 0.46, 0.45))
+				isol(0.0, 0.0, 0.44, 0.44, fh - SLAB, "wood", true)
+	for i in 3:                                                    # benches back to back
+		if place_at(k, u1 - 4.0, v0 + 3.0 + i * 2.9, 2.4, 1.15, 0, 0.7):
+			for s in 2:
+				var b0 := 0.0 if s == 0 else 0.65
+				ib(0.0, b0, 0.42, 2.4, b0 + 0.5, 0.48, Rooms.LYING, 0)
+				ib(0.06, b0 + 0.05, 0.0, 0.14, b0 + 0.45, 0.42, Rooms.IRON)
+				ib(2.26, b0 + 0.05, 0.0, 2.34, b0 + 0.45, 0.42, Rooms.IRON)
+			ib(0.0, 0.50, 0.48, 2.4, 0.56, 1.02, Rooms.LYING, 0)
+			ib(0.0, 0.59, 0.48, 2.4, 0.65, 1.02, Rooms.LYING, 0)
+			isol(0.0, 0.0, 2.4, 1.15, 0.98, "wood", true)
+	for q in 4:
+		if place(r, 2.0, 0.55, "wall"):
+			_ski_rack()
 	for q in 3:
-		var u := float(r["u0"]) + 3.2 + q * 2.1
+		if place(r, 1.6, 0.42, "wall"):
+			Rooms._draw(self, "bench", r)
+	if place(r, 1.1, 0.95, "wall"):
+		_tiled_stove()
+	var c := P(u0 + 0.02, (v0 + v1) * 0.5, h + 2.75)                 # twenty past eight
+	var N := Vector3(1, 0, 0)
+	inn.tube(c, c + N * 0.06, 0.52, 0.52, 26, Kit.C(Kit.PLAIN, 0.06, 0.07, 0.08), false, true)
+	inn.tube(c + N * 0.06, c + N * 0.075, 0.46, 0.46, 26, Kit.C(Kit.PLAIN, 0.84, 0.83, 0.78), false, true)
+	for q in 12:
+		var a := q * TAU / 12.0
+		inn.box(c.x + 0.075, c.y + cos(a) * 0.39 - 0.02, c.z - sin(a) * 0.39 - 0.02, c.x + 0.085, c.y + cos(a) * 0.39 + 0.02, c.z - sin(a) * 0.39 + 0.02, Kit.C(Kit.PLAIN, 0.06, 0.06, 0.07))
+	for e: Array in [[4.36, 0.24, 0.03], [2.09, 0.36, 0.02]]:
+		var to := Vector3(0, cos(e[0]), -sin(e[0])) * float(e[1])
+		inn.tube(c + N * 0.09, c + N * 0.09 + to, e[2], e[2], 5, Kit.C(Kit.PLAIN, 0.06, 0.06, 0.07), true, true)
+
+
+func _turnstiles(k: int, r: Dictionary) -> void:
+	var v := float(r["v0"]) + 2.6
+	for q in 4:
+		var u := float(r["u0"]) + 5.2 + q * 1.9
 		if u < float(r["u1"]) - 1.0 and place_at(k, u, v, 0.34, 1.1, 0, 0.5):
 			ib(0.0, 0.0, 0.0, 0.32, 1.1, 0.98, Kit.C(Kit.METAL, 0.42, 0.44, 0.45))
 			ib(-0.02, -0.02, 0.98, 0.34, 1.12, 1.03, Kit.C(Kit.METAL, 0.16, 0.17, 0.18), 0)
@@ -410,6 +495,19 @@ func _engine(k: int, r: Dictionary) -> void:
 		ib(3.72, 1.35 + q * 0.38, 0.35, 3.75, 1.45 + q * 0.38, 1.02, Rooms.IRON)
 	isol(0.3, 0.5, 3.6, 3.9, 1.3, "metal", true)
 	isol(3.6, 0.4, 5.1, 4.0, 1.15, "metal", true)
+
+
+## A wooden drum with spare cable on it.
+func _reel() -> void:
+	var c := Rooms._at(self, 0.65, 1.2, 1.12)
+	var a := (Rooms._at(self, 1.0, 1.2, 0.0) - Rooms._at(self, 0.0, 1.2, 0.0)).normalized()
+	for s: float in [-1.0, 1.0]:
+		inn.tube(c + a * s * 0.46, c + a * s * 0.55, 1.12, 1.12, 22, Kit.C(Kit.WOOD, 0.46, 0.35, 0.23), true, true)
+		inn.tube(c + a * s * 0.55, c + a * s * 0.58, 0.20, 0.20, 12, Rooms.IRON, true, true)
+	inn.tube(c - a * 0.46, c + a * 0.46, 0.78, 0.78, 22, Rooms.IRON, false, false)
+	for s: float in [0.75, 1.5]:
+		ib(0.0, s, 0.0, 1.3, s + 0.16, 0.12, Rooms.OAK)
+	isol(0.05, 0.15, 1.25, 2.25, 2.2, "wood", true)
 
 
 ## A cafe along the big windows: rows of tables, a long bar at the back.

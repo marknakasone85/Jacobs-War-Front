@@ -21,6 +21,8 @@ const RAISE := 0.34
 const RELEASE := 0.26
 const THROW := 0.95
 const STAB := 0.62
+const OFFER := 1.75
+const Banana := preload("res://scripts/line/banana.gd")
 
 signal grenade_released
 
@@ -87,6 +89,9 @@ var _act_n := 0
 var _wait_cycle := -1.0
 var _loaded := true                 # launcher: is there a rocket in it?
 var _grenade: Node3D
+var _banana: MeshInstance3D
+var calm := false                  # gun down (level 5: a gorilla is looking at you)
+var _calm := 0.0
 var _blade: Node3D
 var _watch: Node3D
 var _day := 0.0                     # the time of day when the watch was put on (seconds)
@@ -223,6 +228,28 @@ func stab() -> void:
 	_wait_cycle = -1.0
 
 
+## A banana on your open hand, held out. It's taken 1.15 s after the call.
+func offer() -> void:
+	if gun.is_empty():
+		return
+	if _banana == null:
+		_banana = Banana.build(0)
+		Guns._vm(_banana)
+		_all.add_child(_banana)
+	_act = "offer"
+	_act_t = 0.0
+	_act_len = OFFER
+	_act_n = 0
+	_wait_cycle = -1.0
+
+
+func _offer(m: Dictionary) -> void:
+	var t := _act_t
+	m["left"] = [[0.0, "low"], [0.35, "gift"], [1.15, "gift2"], [1.35, "gift2"], [1.70, "low"], [OFFER, "fore"]]
+	m["u"] = t
+	_banana.visible = t > 0.02 and t < 1.15
+
+
 func muzzle() -> Node3D:
 	return _muz
 
@@ -287,7 +314,8 @@ func update(dt: float, st: Dictionary) -> void:
 	dt = clampf(dt, 0.0, 0.05)
 	_clock += dt
 	var speed := absf(float(st.get("speed", 0.0)))
-	var busy_hands := _act == "reload" or _act == "throw" or _act == "stab"
+	var busy_hands := _act == "reload" or _act == "throw" or _act == "stab" or _act == "offer" or _calm > 0.3
+	_calm = move_toward(_calm, 1.0 if calm else 0.0, dt / 0.45)
 	var want := clampf(float(st.get("aim", 0.0)), 0.0, 1.0)
 	if _next != "" or _up < 0.6 or busy_hands:
 		want = 0.0
@@ -322,6 +350,9 @@ func update(dt: float, st: Dictionary) -> void:
 	var a := smoothstep(0.0, 1.0, _aim)
 	var body := _body(a)
 	var m := _moves()                     # what a reload, throw or bolt pull adds
+	if _calm > 0.0:                       # the gun goes down: there's somebody here you don't want to frighten
+		var k := smoothstep(0.0, 1.0, _calm)
+		m["gun"] = (m["gun"] as Transform3D) * _tr(Vector3(0.05, -0.30, 0.06) * k, Vector3(-0.75, 0.25, -0.2) * k)
 	var g := body * (m["gun"] as Transform3D)
 	(gun["root"] as Node3D).transform = g
 	_parts(m)
@@ -337,6 +368,8 @@ func update(dt: float, st: Dictionary) -> void:
 		_grenade.visible = false
 	if _act != "stab":
 		_blade.visible = false
+	if _act != "offer" and _banana:
+		_banana.visible = false
 
 
 func _switch(dt: float) -> void:
@@ -490,6 +523,8 @@ func _moves() -> Dictionary:
 			_throw(m)
 		"stab":
 			_stab(m)
+		"offer":
+			_offer(m)
 		"cycle":
 			if id == "sniper":
 				_work_bolt(m, u)
@@ -724,6 +759,10 @@ func _place(n: String, g: Transform3D, m: Dictionary) -> Array:
 			return [_hand_at(Vector3(-0.076, -0.118, -0.552), Vector3(0.13, -0.34, -0.92), Vector3(-0.76, 0.62, -0.18)), ps["knife"]]
 		"knife_out":
 			return [_hand_at(Vector3(-0.180, -0.190, -0.320), Vector3(0.20, -0.18, -0.95), Vector3(-0.90, 0.40, -0.10)), ps["knife"]]
+		"gift":
+			return [_hand_at(Vector3(-0.075, -0.150, -0.40), Vector3(0.30, 0.10, -0.95), Vector3(-0.15, -0.98, -0.10)), ps["ball"]]
+		"gift2":
+			return [_hand_at(Vector3(-0.045, -0.115, -0.52), Vector3(0.22, 0.06, -0.97), Vector3(-0.12, -0.98, -0.10)), ps["ball"]]
 		"gren_back":
 			return [_hand_at(Vector3(-0.115, -0.135, -0.37), Vector3(0.45, 0.75, -0.55), Vector3(-0.75, 0.35, 0.65)), ps["ball"]]
 		"gren_back2":
@@ -803,6 +842,8 @@ func _hands(g: Transform3D, m: Dictionary) -> void:
 	if _blade.visible:
 		_blade.transform = tl * Guns.KNIFE
 	_watch.transform = arm_l.wrist
+	if _banana and _banana.visible:
+		_banana.transform = tl * Transform3D(Basis(Vector3.BACK, 1.45), Vector3(0.0, -0.042, -0.078))
 	if _grenade.visible:
 		_grenade.transform = tl * Transform3D(Basis(Vector3.BACK, 0.4), Vector3(0.0, -0.0400, -0.0720))
 

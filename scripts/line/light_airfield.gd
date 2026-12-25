@@ -18,7 +18,7 @@ static func environment(quality: int) -> Environment:
 	m.set_shader_parameter("zenith_color", Color(0.24, 0.40, 0.64))
 	m.set_shader_parameter("horizon_color", Color(0.86, 0.74, 0.55))
 	m.set_shader_parameter("haze_color", Color(0.95, 0.76, 0.50))
-	m.set_shader_parameter("ground_color", Color(0.60, 0.47, 0.32))
+	m.set_shader_parameter("ground_color", Color(0.80, 0.65, 0.45))
 	m.set_shader_parameter("haze", 0.62)
 	m.set_shader_parameter("horizon_falloff", 3.2)
 	m.set_shader_parameter("mie", 0.85)

@@ -42,6 +42,8 @@ var _peek := false
 var _peek_t := 0.0
 var _burst := 0.0
 var _rest := 0.0
+var _scared_until := -9.0
+var _scared_of := Vector3.ZERO
 var _on_target := 0.0             # seconds this target has been in sight (aim gets better)
 var _react := 0.0
 var _notice := 0.0
@@ -70,6 +72,15 @@ func setup(g: Node, m: Node, start_mode: String) -> void:
 	_skill = _rng.randf_range(0.8, 1.25)
 	_wander_t = _rng.randf_range(2.0, 7.0)
 	_last_pos = m.global_position
+
+
+## Something big and hairy is coming at him: he runs for a while.
+func scare(from: Vector3, secs: float) -> void:
+	if game.clock > _scared_until - secs * 0.5:
+		_path_t = -9.0
+	awake = true
+	_scared_of = from
+	_scared_until = game.clock + secs
 
 
 func alert(where: Vector3, sure := false) -> void:
@@ -105,6 +116,16 @@ func _think() -> void:
 	if not is_instance_valid(target):       # gone (a freed object also counts as null)
 		target = null
 		sees = false
+	if game.clock < _scared_until:          # a gorilla! Nobody thinks about shooting now
+		target = null
+		sees = false
+		me.ctl["fire"] = false
+		me.ctl["crouch"] = false
+		tactic = "scared"
+		_leave_cover()
+		var off := _flat(me.global_position - _scared_of).normalized()
+		_go(me.global_position + off.rotated(Vector3.UP, _side * 0.5) * 13.0, true)
+		return
 	_watch()
 	var c: Dictionary = me.ctl
 	c["reload"] = false
@@ -662,6 +683,9 @@ func _trigger(dt: float, d: float, off: float) -> void:
 	var c: Dictionary = me.ctl
 	var fire := false
 	_react = maxf(0.0, _react - dt)
+	if me.team == 1 and game.calm:
+		c["fire"] = false
+		return
 	# they haven't noticed us and nobody has fired: your squad waits for your first shot (or your knife)
 	if me.team == 1 and not me.is_player and target and target.brain and not target.brain.awake and game.clock - game.our_shot > 8.0:
 		c["fire"] = false

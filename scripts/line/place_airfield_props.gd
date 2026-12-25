@@ -4,6 +4,7 @@ extends "res://scripts/line/site_props.gd"
 ## acacias, termite mounds and boulders. (The fuel tanks are nodes of their own: tank_node().)
 ##   plan "fence": {"rect": [x, y, w, d], "gates": [["W", from, to], ...], "hole": ["W", at]}
 ##   plan "bund": [[x0, y0, x1, y1], ...]      low concrete walls, chest high
+##   plan "kerbs": [[x0, y0, x1, y1], ...]     a concrete edge along a cutting, a foot high
 ##   plan "wild": how many acacias far out     and everything in "things" (see thing())
 
 const Airfield := preload("res://scripts/line/place_airfield_house.gd")
@@ -239,6 +240,8 @@ func _bunds() -> void:
 		bx(r[0], r[1], h - 0.3, r[2], r[3], h + 1.0, c, "concrete", Kit.SKIP_BOTTOM)
 		bx(float(r[0]) - 0.03, float(r[1]) - 0.03, h + 1.0, float(r[2]) + 0.03, float(r[3]) + 0.03, h + 1.06, YELLOW)
 		cover((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, h, Vector3(float(r[2]) - float(r[0]), 1.05, float(r[3]) - float(r[1])), 0.0)
+	for e: Array in plan.get("kerbs", []):
+		bx(e[0], e[1], 8.0, e[2], e[3], 10.32, Kit.C(Kit.CONCRETE, 0.58, 0.53, 0.45), "concrete", Kit.SKIP_BOTTOM)
 
 
 ## The railing of the control tower's walkway: people stop at it, bullets and eyes don't.
@@ -617,13 +620,16 @@ func _hulk(x: float, y: float, yaw: float) -> void:
 			m.tube(xf * Vector3(s * 1.33, 1.45, -4.6 + q * 1.5), xf * Vector3(s * 1.345, 1.45, -4.6 + q * 1.5), 0.20, 0.20, 12, Kit.C(Kit.PLAIN, 0.03, 0.035, 0.035), true, true)
 	for s: float in [-1.0, 1.0]:
 		m.face(xf * Vector3(s * 1.39, 0.92, -6.1), xf * Vector3(s * 1.39, 0.92, 3.0), xf * Vector3(s * 1.385, 1.10, 3.0), xf * Vector3(s * 1.385, 1.10, -6.1), Kit.C(Kit.METAL, 0.36, 0.17, 0.09), xf.basis * Vector3(s, 0, 0))
-		for q in 7:                                              # torn edges
-			var a := (0.16 + q * 0.055) * TAU - PI * 0.5
+		for q in 12:                                             # torn edges: what's left of the skin, bent this way and that
+			var a := (0.11 + q * 0.0325) * TAU - PI * 0.5
 			for z: float in [-6.2, 6.4]:
-				var r0 := 1.36 if z < 0.0 else 1.12
-				var p := Vector3(cos(a) * r0 * s, 1.05 + sin(a) * r0, z)
-				m.tri(xf * (p + Vector3(0, -0.2, 0)), xf * (p + Vector3(0, 0.22, 0)), xf * (p + Vector3(0.05 * s, 0.05, signf(z) * rng.randf_range(0.15, 0.6))), xf.basis * Vector3(s, 0, 0), skin)
-				m.tri(xf * (p + Vector3(0, -0.2, 0)), xf * (p + Vector3(0, 0.22, 0)), xf * (p + Vector3(0.05 * s, 0.05, signf(z) * rng.randf_range(0.15, 0.6))), xf.basis * Vector3(-s, 0, 0), skin)
+				var r0 := 1.35 if z < 0.0 else 1.12
+				var c := Vector3(cos(a) * s, sin(a), 0.0)
+				var t := Vector3(-sin(a) * s, cos(a), 0.0) * rng.randf_range(0.12, 0.17)
+				var p := Vector3(0, 1.03 if z < 0.0 else 1.16, z) + c * r0
+				var tip := p + Vector3(0, 0, signf(z) * rng.randf_range(0.08, 0.52)) + c * rng.randf_range(-0.16, 0.10) + t * rng.randf_range(-0.8, 0.8)
+				m.tri(xf * (p - t), xf * (p + t), xf * tip, xf.basis * c, skin)
+				m.tri(xf * (p - t), xf * (p + t), xf * tip, xf.basis * -c, ins)
 		_b(m, xf, minf(s * 1.3, s * 3.4), 0.72, -1.7, maxf(s * 1.3, s * 3.4), 0.95, 0.5, skin)            # a stump of each wing
 		_s(xf, yaw, minf(s * 1.25, s * 3.4), 0.0, -1.7, maxf(s * 1.25, s * 3.4), 0.95, 0.5, "metal")
 		_s(xf, yaw, s * 1.28 - 0.10, 0.0, -6.2, s * 1.28 + 0.10, 2.0, 4.6, "metal")

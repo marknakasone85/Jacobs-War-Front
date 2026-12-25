@@ -11,7 +11,7 @@ var _dog_t := 0.0
 var _dog_to: Node = null           # whom Bruno is helping
 var _dog_v := 0.0
 var _gens := [true, true]
-var _slide: Node3D
+var _snow_slide: Node3D
 var _door_shut := true
 var _dish_up := true
 var _legs := [false, false]
@@ -32,32 +32,15 @@ func _set_up() -> void:
 	game.ice = plan.get("ice", [])
 
 
-func _spot(n: String) -> Vector3:
-	var s = level.spots.get(n, null)
-	return s if s is Vector3 else _check
-
-
 func _list(n: String) -> Array:
 	var s = level.spots.get(n, [])
 	return s if s is Array else []
-
-
-func _pt(p: Array) -> Vector3:
-	var v := at(float(p[0]), float(p[1]))
-	if p.size() > 2:
-		v.y = float(p[2]) + 0.05
-	return v
 
 
 func _guards(group: String, kits: Array, n := 99) -> void:
 	var list: Array = (plan.get("guards", {}) as Dictionary).get(group, [])
 	for i in mini(n, list.size()):
 		_put(str(kits[i % kits.size()]), "guard", _pt(list[i]), Vector3(randf_range(-1, 1), 0, 1.0))
-
-
-func _houses(group: String, each: int, face: Vector3, kits: Array) -> void:
-	for nm in (plan.get("groups", {}) as Dictionary).get(group, []):
-		_posts(str(nm), each, face, kits)
 
 
 func _wave_from(n: String) -> Vector3:
@@ -352,14 +335,14 @@ func _drop_dish() -> void:
 
 # ---- 8: the run
 func _start_slide() -> void:
-	if _slide:
-		_slide.queue_free()
-	_slide = Slide.new()
-	game.add_child(_slide)
+	if _snow_slide:
+		_snow_slide.queue_free()
+	_snow_slide = Slide.new()
+	game.add_child(_snow_slide)
 	var y0: float = game.plan_of(game.me.global_position).y + RUN_LEAD + 8.0
 	var z: Array = plan["size"]
 	var fast: float = {"easy": 4.6, "normal": 5.2, "hard": 5.7}[game.difficulty]
-	_slide.setup(game, y0, game.plan_of(_spot("cabin")).y - 14.0, 20.0, float(z[0]) - 20.0, fast)
+	_snow_slide.setup(game, y0, game.plan_of(_spot("cabin")).y - 14.0, 20.0, float(z[0]) - 20.0, fast)
 	say("sniper", "Uh. The mountain is moving.", "h1", Vector3.INF, 1.0)
 	say("medic", "RUN!", "h2", Vector3.INF, 1.0)
 	if _cabin == null:
@@ -370,9 +353,9 @@ func _start_slide() -> void:
 
 func _run_step(_dt: float, me: Vector3) -> void:
 	counter = "%d m to the cable car" % int(me.distance_to(aim))
-	if _slide == null:
+	if _snow_slide == null:
 		return
-	var gap: float = _slide.gap(me)
+	var gap: float = _snow_slide.gap(me)
 	progress = clampf(gap / 45.0, 0.0, 1.0)
 	progress_text = "The avalanche is %d m behind you" % maxi(0, int(gap))
 	if gap < 0.0 and level.floor_of(me) < 0:
@@ -387,7 +370,7 @@ func _run_step(_dt: float, me: Vector3) -> void:
 		_start_slide()
 		return
 	if me.distance_to(_spot("cabin")) < 3.6:
-		_slide.stop()
+		_snow_slide.stop()
 		_finish()
 
 

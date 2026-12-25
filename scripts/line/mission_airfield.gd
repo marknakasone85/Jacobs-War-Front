@@ -43,27 +43,10 @@ func _set_up() -> void:
 		i += 1
 
 
-func _spot(n: String) -> Vector3:
-	var s = level.spots.get(n, null)
-	return s if s is Vector3 else _check
-
-
-func _pt(p: Array) -> Vector3:
-	var v := at(float(p[0]), float(p[1]))
-	if p.size() > 2:
-		v.y = float(p[2]) + 0.05
-	return v
-
-
 func _guards(group: String, kits: Array, n := 99) -> void:
 	var list: Array = (plan.get("guards", {}) as Dictionary).get(group, [])
 	for i in mini(n, list.size()):
 		_put(str(kits[i % kits.size()]), "guard", _pt(list[i]), Vector3(-1.0, 0, randf_range(-1, 1)))
-
-
-func _houses(group: String, each: int, face: Vector3, kits: Array) -> void:
-	for nm in (plan.get("groups", {}) as Dictionary).get(group, []):
-		_posts(str(nm), each, face, kits)
 
 
 func _wave_from(n: String) -> Vector3:

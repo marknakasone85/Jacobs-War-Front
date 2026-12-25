@@ -326,6 +326,7 @@ func ground_under(p: Vector3) -> Dictionary:
 	return h
 
 
+var calm := false                  # guns down: nobody of ours shoots (level 5: a gorilla is looking at you)
 var our_shot := -99.0               # when one of us last fired: until then the squad waits for you (brain.gd)
 
 
@@ -882,7 +883,7 @@ func _controls(dt: float) -> void:
 		sight_on = not sight_on
 	c["crouch"] = _crouch_on
 	c["ads"] = sight_on
-	c["fire"] = Input.is_action_pressed("fire")
+	c["fire"] = Input.is_action_pressed("fire") and not (calm and use_t > 0.0)
 	if c["fire"]:
 		hud.map.shrink()
 		orders.close()

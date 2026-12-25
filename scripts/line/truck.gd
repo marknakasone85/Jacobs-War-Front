@@ -143,6 +143,14 @@ func _bullet_share() -> float:
 	return 0.13
 
 
+func _emptied() -> void:
+	var inside := cargo
+	cargo = 0
+	if inside > 0:
+		game.stats["kills"] += inside
+		game.hud.note("Truck turned over: %d soldiers are out" % inside)
+
+
 func _blow_up(how: String) -> void:
 	var inside := cargo
 	cargo = 0

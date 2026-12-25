@@ -57,8 +57,11 @@ func _cab(k: int) -> void:
 				panes.append({"c": fp(f, (g0 + g1) * 0.5, h + (SILL + HEAD) * 0.5, 0.0), "size": al * (g1 - g0) + Vector3(0, HEAD - SILL, 0) + (f["N"] as Vector3).abs() * 0.12, "range": [gs, glass.i.size() - gs], "n": f["N"], "broken": false, "panel": pid, "owner": -1})
 				for g_: float in ([g0, g1] if q == n - 1 else [g0]):
 					shell.tube(fp(f, g_, h + SILL, 0.08), fp(f, g_, h + HEAD, lean), 0.045, 0.045, 5, frame, false, false)
-				posts.append({"pos": fp(f, (g0 + g1) * 0.5, h, 0.2 + 0.52), "look": f["N"], "place": nm, "floor": k, "kind": "window"})
-			cover_boxes.append([fp(f, (a0 + a1) * 0.5, h, 0.1), al_size(f, a1 - a0, 0.94, 0.2), 0.0, nm])
+				if side != "W" or (g0 + g1) * 0.5 > VS + run + 0.6:            # (the stairs come up along the west side)
+					posts.append({"pos": fp(f, (g0 + g1) * 0.5, h, 0.2 + 0.52), "look": f["N"], "place": nm, "floor": k, "kind": "window"})
+			var c0 := maxf(a0, VS + run + 0.3) if side == "W" else a0
+			if a1 - c0 > 0.8:
+				cover_boxes.append([fp(f, (c0 + a1) * 0.5, h, 0.1), al_size(f, a1 - c0, 0.94, 0.2), 0.0, nm])
 		if gap[0] > 0.0:
 			fbox(shell, f, gap[0], gap[1], h - 0.03, h + 0.004, -0.02, 0.36, frame, 1)
 		for t: float in gap:

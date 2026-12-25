@@ -307,8 +307,8 @@ func _gallery() -> void:
 		inn.tube(P(u, edge_ + 0.11, h - 1.0), P(u + 0.8, edge_ + 0.11, h - 0.2), 0.03, 0.03, 4, STEEL, false, false)
 		inn.tube(P(u, edge_ + 0.11, h - 1.0), P(u - 0.8, edge_ + 0.11, h - 0.2), 0.03, 0.03, 4, STEEL, false, false)
 	# the railing: posts, a rail, plates to duck behind
-	var a := T + WIDE + 0.06
-	var b := w - T - WIDE - 0.06
+	var a := T + WIDE + 0.12
+	var b := w - T - WIDE - 0.12
 	var n := 8
 	for q in n:
 		var p := lerpf(a, b, float(q) / n)
@@ -356,7 +356,7 @@ func _flight(u0: float) -> void:
 	var pts := PackedVector3Array()
 	for u: float in [u0, u1]:
 		pts.append(P(u, v0, 0.0))
-		pts.append(P(u, edge_ + 0.02, h))
-		pts.append(P(u, edge_ + 0.02, -0.05))
+		pts.append(P(u, edge_, h + 0.01))                       # (a hair higher than the gallery: no lip to catch a foot on)
+		pts.append(P(u, edge_, -0.05))
 		pts.append(P(u, v0, -0.05))
 	sol.hull(pts, "metal")

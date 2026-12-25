@@ -18,7 +18,7 @@ const LOUD := {
 	"loop": -6.0, "reload/pistol": -5.0, "reload/pump": -17.5, "reload/rifle": -8.4, "reload/rifle_b": -12.5,
 	"reload/shotgun": -0.1, "step/concrete": -12.2, "step/grass": -1.0, "step/gravel": -7.7, "step/mud": -4.6,
 	"step/snow": -8.0, "step/stairs": -13.7, "step/stone": -6.7, "step/wood": -16.2, "weather/siren": 14.7,
-	"weather/thunder": -6.0}
+	"weather/thunder": -6.0, "ape/drum": 3.0, "ape/grunt": -4.0, "ape/hoot": 1.0, "ape/munch": -10.0, "ape/slam": 6.0}
 ## The same for your own gun, hands and feet (play_flat).
 const MINE := {
 	"guns/ak_near": 13.9, "guns/mg_near": 18.8, "guns/pistol_near": 15.5, "guns/rifle_near": 15.0,
@@ -28,7 +28,7 @@ const MINE := {
 	"step/stairs": -16.2, "step/stone": -6.6, "step/wood": -19.1}
 ## How far away a sound is still as loud as beside you (metres): big things carry.
 const SIZE := {"guns": 16.0, "big": 45.0, "boom": 34.0, "break": 9.0, "hit": 6.0, "step": 4.0, "reload": 4.0, "loop": 18.0,
-	"door": 7.0, "weather": 60.0}
+	"door": 7.0, "weather": 60.0, "ape": 12.0}
 
 var _sets := {}                 # "guns/rifle_near" -> [streams]
 var _last := {}
@@ -80,6 +80,11 @@ func _ready() -> void:
 		q.bus = bus
 		add_child(q)
 		_flat.append(q)
+
+
+## The gorillas' voices are only made in the level that has gorillas.
+func add_apes() -> void:
+	_sets.merge((load("res://scripts/line/ape_sounds.gd") as GDScript).all(), true)
 
 
 func has(key: String) -> bool:

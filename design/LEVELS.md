@@ -93,3 +93,19 @@ walls that break in `place_gorilla.gd`, bananas in `finds.gd` and in your hand (
 A level is finished when: its check passes (every room and roof can be walked to, 50 walkers don't get stuck), the test
 player finishes it on Easy, Normal and Hard without script errors, its pictures have been looked at, and the start screen
 offers it.
+
+
+**Before the owner tests a level** (2026-12-25: "Make sure you do that again. Maybe a final security check once the repo's live, and
+anything else with appearance, sound, making sure the maps don't trap players in buildings or walking through walls or
+anything like that"):
+
+1. `place_check` (walkers, doors, roads, posts) and `scripts/dev/wall_check.gd`: somebody who runs, jumps and leans against
+   every wall of every room, like a child would. Nobody ends up inside or behind a wall, below the ground, or in a place
+   with no way out.
+2. Whole missions on Easy, Normal and Hard, no script errors; both versions (FAMILY and REALISTIC).
+3. Pictures of every step looked at; frames a second in the biggest fight.
+4. Sound: levels measured (`tools/sound_levels.py`), every line heard by the test to be spoken, nothing drowned out.
+5. The keys (`line_hands.gd`) and the exported app itself, not only the editor.
+
+**Before it goes live** (only when the owner says so): a security check of the whole repo and its history (names, addresses,
+keys, saves, file paths inside pictures and the apps), of what the game sends over Wi-Fi, and of the downloads themselves.

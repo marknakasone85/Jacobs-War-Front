@@ -6,6 +6,7 @@ extends RefCounted
 
 const R := preload("res://scripts/line/soldier_rig.gd")
 const M := preload("res://scripts/line/soldier_mesh.gd")
+const Hand := preload("res://scripts/line/view_hand.gd")
 
 const GLOVE := Color(0.25, 0.245, 0.205)
 const PALM := Color(0.20, 0.165, 0.125)
@@ -89,8 +90,8 @@ class Torso extends Surf:
 		p = Prof.new([
 			[hem, 0.186 * hip, 0.128 + bel * 0.4, 0.140 * hip, 0.0], [0.90, 0.181 * hip, 0.124 + bel * 0.7, 0.139 * hip, 0.0], [0.97, 0.170 * hip, 0.118 + bel, 0.124, 0.0],
 			[1.05, 0.160 * w, 0.114 + bel, 0.108, -0.002], [1.12, 0.160 * w, 0.116 + bel * 0.8, 0.106, -0.002], [1.20, 0.168 * w, 0.122 + bel * 0.4 + bust * 0.3, 0.113, 0.0],
-			[1.29, 0.180 * w, 0.128 + bust, 0.124, 0.002], [1.36, 0.186 * w, 0.124 + bust * 0.6, 0.128, 0.006], [1.41, 0.184 * sh, 0.110, 0.122, 0.010],
-			[1.445, 0.160 * sh, 0.092, 0.108, 0.014], [1.475, 0.115, 0.076, 0.090, 0.016], [1.50, 0.080, 0.066, 0.076, 0.014], [1.53, 0.066, 0.060, 0.068, 0.010]])
+			[1.29, 0.180 * w, 0.128 + bust, 0.124, 0.002], [1.36, 0.188 * w, 0.124 + bust * 0.6, 0.128, 0.006], [1.41, 0.192 * sh, 0.110, 0.122, 0.010],
+			[1.440, 0.186 * sh, 0.094, 0.110, 0.013], [1.465, 0.156 * sh, 0.080, 0.096, 0.015], [1.485, 0.112, 0.071, 0.084, 0.015], [1.505, 0.080, 0.064, 0.075, 0.013], [1.53, 0.066, 0.060, 0.068, 0.010]])
 
 	func at(u: float, v: float) -> Vector3:
 		var t := TAU * u
@@ -214,7 +215,7 @@ class Sleeve extends Surf:
 		d0 = -g[R.ARM_R].basis.y
 		d1 = -g[R.ELBOW_R].basis.y
 		side = g[R.ARM_R].basis.x
-		p = Prof.new([[-0.074, 0.004, 0.004], [-0.066, 0.034, 0.034], [-0.045, 0.057, 0.055], [-0.015, 0.0695 * k, 0.067 * k], [0.03, 0.0725 * k, 0.070 * k], [0.09, 0.069 * k, 0.067 * k], [0.16, 0.0625 * k, 0.062 * k], [0.24, 0.0585 * k, 0.059 * k],
+		p = Prof.new([[-0.060, 0.003, 0.003], [-0.054, 0.027, 0.027], [-0.038, 0.047, 0.046], [-0.012, 0.0605 * k, 0.0600 * k], [0.03, 0.0670 * k, 0.0660 * k], [0.09, 0.0665 * k, 0.0655 * k], [0.16, 0.0625 * k, 0.062 * k], [0.24, 0.0585 * k, 0.059 * k],
 			[0.30, 0.0575 * k, 0.060 * k], [0.36, 0.0565 * k, 0.0575 * k], [0.42, 0.0525 * k, 0.0530 * k], [0.49, 0.0455 * k, 0.0455 * k], [0.530, 0.0415, 0.0400], [0.537, 0.0435, 0.0415], [0.556, 0.0430, 0.0405], [0.562, 0.036, 0.034]])
 
 	## The middle line and its direction.
@@ -356,7 +357,7 @@ static func jacket(b, bd: Dictionary, k: Dictionary, hem := 0.835) -> Torso:
 	b.mat(k["cloth"], k.get("jacket", Color.WHITE), 0.9, 0.2)
 	b.paint = func(p: Vector3, _i: int, _j: int) -> void:
 		b.fold = 0.14 + 0.6 * exp(-pow((p.y - 1.08) / 0.07, 2.0)) + 0.35 * smoothstep(0.97, 0.88, p.y)
-	sheet(b, t, [1.53, 1.505, 1.48, 1.458, 1.435, 1.405, 1.36, 1.29, 1.21, 1.165, 1.14, 1.115, 1.09, 1.065, 1.04, 1.01, 0.97, 0.93, 0.895, 0.865, hem], 28, [2, [0, 2, 4, 6, 8, 10, 13, 16, 18, 20]], [4, [0, 3, 6, 8, 13, 16, 20]])
+	sheet(b, t, [1.53, 1.508, 1.488, 1.468, 1.443, 1.41, 1.36, 1.29, 1.21, 1.165, 1.14, 1.115, 1.09, 1.065, 1.04, 1.01, 0.97, 0.93, 0.895, 0.865, hem], 28, [2, [0, 2, 4, 6, 8, 10, 13, 16, 18, 20]], [4, [0, 3, 6, 8, 13, 16, 20]])
 	# the hem turns under
 	var rows := []
 	for q: Array in [[0.0, hem], [-0.012, hem + 0.004], [-0.022, hem + 0.07]]:
@@ -371,7 +372,7 @@ static func jacket(b, bd: Dictionary, k: Dictionary, hem := 0.835) -> Torso:
 	b.lods([2, 1], [])
 	b.skin = func(p: Vector3, _i: int, j: int) -> void:
 		t.bones(b, p, j / 28.0, hem)
-	b.grid(rows, true)
+	b.grid(rows, true, Vector3.DOWN)
 	b.skin = Callable()
 	return t
 
@@ -383,7 +384,7 @@ static func sleeves(b, bd: Dictionary, k: Dictionary, band := true, extra := Cal
 	b.mat(k["cloth"], k.get("jacket", Color.WHITE), 0.9, 0.2)
 	b.paint = func(_p: Vector3, i: int, _j: int) -> void:
 		b.fold = 0.75 if i > 8 and i < 17 else (0.5 if i >= 19 else 0.22)
-	sheet(b, s, [-0.074, -0.066, -0.045, -0.015, 0.02, 0.055, 0.095, 0.14, 0.185, 0.22, 0.245, 0.268, 0.29, 0.312, 0.335, 0.358, 0.385, 0.42, 0.455, 0.482, 0.506, 0.530, 0.537, 0.556, 0.562], 18, [2, [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24]], [6, [0, 3, 7, 12, 16, 23]])
+	sheet(b, s, [-0.060, -0.054, -0.038, -0.012, 0.02, 0.055, 0.095, 0.14, 0.185, 0.22, 0.245, 0.268, 0.29, 0.312, 0.335, 0.358, 0.385, 0.42, 0.455, 0.482, 0.506, 0.530, 0.537, 0.556, 0.562], 18, [2, [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24]], [6, [0, 3, 7, 12, 16, 23]])
 	if band:
 		# our colour, wide and plain
 		b.mat(M.TEAM, Color.WHITE, 0.8, 0.1)
@@ -488,3 +489,152 @@ static func boots(b, col: Color, high := 0.30) -> void:
 	b.grid(rows, true)
 	b.skin = Callable()
 	b.mirror(from, ix0, R.swaps())
+
+
+# ================================================================= gloves
+## The fingers round a pistol grip, one on the trigger; and the left hand under a fore-end (solved by view_guns.gd for the
+## guns in your own hands: bend, bend, bend, spread for each finger, then the thumb).
+const GRIP_R := [-0.30, 1.20, 0.66, 0.24, 1.10, 1.32, 1.13, 0.02, 1.10, 1.27, 1.13, -0.05, 0.45, 1.32, 1.13, -0.1, 0.37, 0.33, 0.90, 0.76, 1.10]
+const GRIP_L := [-0.05, 1.02, 1.03, 0.08, 0.50, 1.07, 1.03, 0.02, 0.70, 1.02, 0.93, -0.05, 0.75, 1.02, 0.93, -0.1, 0.16, -0.02, -0.10, -0.10, 0.70]
+
+
+## Hand space (view_hand.gd: fingers -Z, back of the hand +Y) to the hand bone's (fingers -Y, back of the hand outwards).
+static func _on_bone(p: Vector3) -> Vector3:
+	return Vector3(p.y, p.z, p.x)
+
+
+## How the hand bone lies when the hand of view_hand.gd lies at t.
+static func bone_for(t: Transform3D, left: bool) -> Transform3D:
+	var q := t.basis
+	return Transform3D(Basis(-q.y, q.z, -q.x) if left else Basis(q.y, q.z, q.x), t.origin)
+
+
+static func hands(b, k: Dictionary) -> void:
+	var g := R.bind_pose()
+	for left: bool in [false, true]:
+		var from: int = b.v.size()
+		var ix0: Array = b.mark()
+		_hand(b, PackedFloat32Array(GRIP_L if left else GRIP_R), k, g[R.HAND_R])
+		if left:
+			# made on the right arm like the other one, then turned over
+			for i in range(from, b.v.size()):
+				b.v[i] = (b.v[i] as Vector3) * Vector3(-1, 1, 1)
+				b.n[i] = (b.n[i] as Vector3) * Vector3(-1, 1, 1)
+				b.tg[i * 4] = -b.tg[i * 4]
+				b.tg[i * 4 + 3] = -b.tg[i * 4 + 3]
+			var sw := R.swaps()
+			for i in range(from * 4, b.bn.size()):
+				b.bn[i] = sw[b.bn[i]]
+			for level in 3:
+				var ix: PackedInt32Array = b.ix[level]
+				for i in range(int(ix0[level]), ix.size(), 3):
+					var q := ix[i + 1]
+					ix[i + 1] = ix[i + 2]
+					ix[i + 2] = q
+				b.ix[level] = ix
+
+
+static func _hand(b, ps: PackedFloat32Array, k: Dictionary, on: Transform3D) -> void:
+	var back: Color = k.get("glove", GLOVE)
+	var palm: Color = k.get("palm", PALM)
+	b.xf = on
+	b.rigid(R.HAND_R)
+	# wrist and palm: rounds from the cuff to the knuckles
+	var S := [[0.030, 0.0, 0.0, 0.0300, 0.0250], [0.004, 0.0, 0.0, 0.0285, 0.0215], [-0.020, -0.002, -0.001, 0.0325, 0.0205], [-0.045, -0.002, -0.001, 0.0385, 0.0190], [-0.068, 0.000, 0.000, 0.0415, 0.0168], [-0.088, 0.001, 0.0005, 0.0405, 0.0140], [-0.098, 0.001, 0.0, 0.0340, 0.0095], [-0.101, 0.001, 0.0, 0.004, 0.002]]
+	var rows := []
+	for q: Array in S:
+		var r := PackedVector3Array()
+		for j in 14:
+			var t := TAU * j / 14.0
+			var c := cos(t)
+			var s := sin(t)
+			var x := float(q[1]) + float(q[3]) * signf(c) * pow(absf(c), 0.8)
+			var y := float(q[2]) + float(q[4]) * signf(s) * pow(absf(s), 0.8)
+			# the little finger's side is thinner, the heel of the hand fuller
+			y *= 1.0 - 0.12 * smoothstep(0.0, 0.04, x)
+			r.append(_on_bone(Vector3(x, y - 0.0012, float(q[0]) + 0.010 * absf(x) / 0.04 * smoothstep(-0.07, -0.10, float(q[0])))))
+		rows.append(r)
+	b.mat(M.CLOTH, back, 0.85, 0.3)
+	b.paint = func(_p: Vector3, _i: int, j: int) -> void:
+		var under := sin(TAU * j / 14.0) < -0.15
+		b.kind = M.LEATHER if under else M.CLOTH
+		b.col = palm if under else back
+		b.rough = 0.65 if under else 0.85
+	b.lods([2, [0, 1, 3, 5, 7]], [])
+	b.grid(rows, true)
+	# the ball of the thumb
+	b.mat(M.LEATHER, palm, 0.65, 0.3)
+	b.lods([3, 2], [])
+	b.cord(PackedVector3Array([_on_bone(Vector3(-0.012, -0.010, -0.006)), _on_bone(Vector3(-0.022, -0.013, -0.028)), _on_bone(Vector3(-0.031, -0.010, -0.052))]), [0.0125, 0.0160, 0.0120], 9)
+	# the fingers
+	for f in 5:
+		var fk := Hand.fk(ps, f)
+		var bs: Array[Basis] = fk[0]
+		var jo: PackedVector3Array = fk[1]
+		var pts := [jo[0], jo[1], jo[2], fk[2]]
+		var rr: Array = Hand.F_RAD[f] if f < 4 else Hand.T_RAD
+		rows = []
+		var ring := func(c: Vector3, dir: Vector3, up: Vector3, rad: float, flat: float) -> void:
+			var x := up.cross(dir).normalized()
+			var y := dir.cross(x)
+			var r := PackedVector3Array()
+			for j in 8:
+				var t := TAU * j / 8.0
+				r.append(_on_bone(c + x * cos(t) * rad * 1.03 + y * sin(t) * rad * (flat if sin(t) < 0.0 else 1.0)))
+			rows.append(r)
+		for j in 3:
+			var a: Vector3 = pts[j]
+			var d: Vector3 = pts[j + 1]
+			var dir := (d - a).normalized()
+			var up := bs[j].y
+			var r0: float = rr[j]
+			var r1: float = rr[j + 1]
+			if j == 0:
+				ring.call(a - dir * 0.004, dir, up, r0 * 0.96, 1.0)
+			else:
+				var before := (a - (pts[j - 1] as Vector3)).normalized()
+				ring.call(a + up * 0.0008, (dir + before).normalized(), (up + bs[j - 1].y).normalized(), r0 * 1.05, 0.95)
+			ring.call(a.lerp(d, 0.50), dir, up, lerpf(r0, r1, 0.5) * 1.0, 1.06)
+			if j == 2:
+				ring.call(d - dir * 0.001, dir, up, r1 * 0.95, 1.0)
+				ring.call(d + dir * r1 * 0.62, dir, up, r1 * 0.62, 0.9)
+				ring.call(d + dir * r1 * 0.90, dir, up, 0.0004, 1.0)
+		b.mat(M.CLOTH, back, 0.85, 0.35)
+		b.paint = func(_p: Vector3, i: int, j: int) -> void:
+			var under := j > 4
+			b.kind = M.LEATHER if under or i > 5 else M.CLOTH
+			b.col = palm if under or i > 5 else back
+			b.rough = 0.62 if under else 0.85
+		if f < 4:
+			b.skin = func(_p: Vector3, i: int, _j: int) -> void:
+				b.two(R.HAND_R, R.GRIP_R, 0.35 if i == 0 else 1.0)
+		b.lods([2, [0, 2, 4, 6, 8]], [])
+		b.grid(rows, true)
+		b.skin = Callable()
+		b.rigid(R.HAND_R)
+	# the guard over the knuckles, the strap at the wrist
+	b.mat(M.HARD, k.get("guard", RUBBER), 0.62)
+	b.lods([4, 3], [])
+	b.pad(Transform3D(Basis(Vector3(0, 0, 1), Vector3(0, -1, 0), Vector3(1, 0, 0)), _on_bone(Vector3(0.001, 0.0125, -0.082))), 0.070, 0.024, 0.0075, 0.009, 0.25)
+	b.mat(M.WEB, k.get("guard", RUBBER), 0.85)
+	rows = []
+	for q: Array in [[0.012, 0.0015], [0.0115, 0.0045], [0.0, 0.0050], [-0.0095, 0.0045], [-0.010, 0.0015]]:
+		var r := PackedVector3Array()
+		for j in 14:
+			var t := TAU * j / 14.0
+			var c := cos(t)
+			var s := sin(t)
+			r.append(_on_bone(Vector3((0.0290 + float(q[1])) * signf(c) * pow(absf(c), 0.8), (0.0215 + float(q[1])) * signf(s) * pow(absf(s), 0.8) - 0.0012, float(q[0]))))
+		rows.append(r)
+	b.lods([2, 2], [])
+	b.grid(rows, true)
+	# far away a hand is a mitten
+	b.mat(M.CLOTH, back, 0.85)
+	b.l0 = false
+	b.lods([], [1, 1])
+	rows = []
+	for q: Array in [[0.02, 0.0, 0.028, 0.022], [-0.05, 0.0, 0.040, 0.020], [-0.115, -0.020, 0.036, 0.026], [-0.118, -0.045, 0.030, 0.012]]:
+		rows.append(PackedVector3Array([_on_bone(Vector3(-float(q[2]), float(q[1]) - float(q[3]), q[0])), _on_bone(Vector3(float(q[2]), float(q[1]) - float(q[3]), q[0])), _on_bone(Vector3(float(q[2]), float(q[1]) + float(q[3]), q[0])), _on_bone(Vector3(-float(q[2]), float(q[1]) + float(q[3]), q[0]))]))
+	b.grid(rows, true)
+	b.l0 = true
+	b.xf = Transform3D.IDENTITY

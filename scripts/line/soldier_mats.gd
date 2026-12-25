@@ -113,15 +113,15 @@ void fragment() {
 		rough = clamp(rough + (g - 0.5) * 0.25, 0.2, 1.0);
 		spec = 0.4;
 	} else if (kind == 5 || kind == 6) {
-		vec2 g = texture(grit_tex, uv * 9.0).rg;
+		vec2 g = texture(grit_tex, uv * 23.0).rg;
 		float s = texture(grit_tex, uv * 2.1 + 0.3).r;
-		metal = kind == 6 ? 0.85 : mat.a * 0.6;
+		metal = kind == 6 ? 0.62 : mat.a * 0.5;
 		base *= 0.88 + 0.24 * mix(0.5, g.r, near);
 		// here and there the paint is rubbed off
-		float worn = smoothstep(0.70, 0.78, g.g * 0.6 + s * 0.45) * 0.5;
+		float worn = smoothstep(0.66, 0.80, g.g * 0.35 + s * 0.65) * 0.4;
 		base = mix(base, kind == 6 ? base * 1.7 + 0.03 : base * 1.35 + 0.02, worn);
-		rough = clamp(rough + (s - 0.5) * 0.25, 0.12, 1.0);
-		spec = 0.5;
+		rough = clamp(rough + 0.10 + (s - 0.5) * 0.25, 0.12, 1.0);
+		spec = 0.45;
 	} else if (kind == 7) {
 		// hair: strands along the sheet
 		float st = texture(grit_tex, vec2(uv.x * 34.0, uv.y * 2.2)).r;
@@ -303,6 +303,7 @@ static func of(camo: String, team: int) -> ShaderMaterial:
 	m.set_shader_parameter("cover", c["cover"])
 	m.set_shader_parameter("team_col", K.team_color(team))
 	m.set_shader_parameter("dust_col", c["dirt"])
-	m.set_shader_parameter("dusty", 0.55 if camo == "scorn" else 0.9)
+	m.set_shader_parameter("dusty", 0.5 if camo == "scorn" else 0.75)
+	m.set_shader_parameter("dim", 0.60 if camo == "scorn" else 0.80)
 	_mats[key] = m
 	return m

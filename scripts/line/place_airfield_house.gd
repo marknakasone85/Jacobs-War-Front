@@ -320,7 +320,7 @@ func _mound(side: String) -> void:
 	var out := _outside(side, ln * 0.5, 2.0)
 	var gr := g.ground(out.x, out.y) - z0
 	var run_ := (top - gr) / 0.55
-	var c := Kit.C(Kit.DIRT, 0.50, 0.36, 0.23)
+	var c := Kit.C(Kit.DIRT, 0.72, 0.53, 0.35)
 	var a := fp(f, 0.0, top - 0.02, 0.0)
 	var b := fp(f, ln, top - 0.02, 0.0)
 	var p := fp(f, -run_ * 0.7, gr - 0.1, -run_)

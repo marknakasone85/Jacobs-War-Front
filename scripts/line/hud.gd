@@ -83,6 +83,11 @@ func on_plate() -> void:
 
 
 func on_dead(u: Node, s: Node, how: String) -> void:
+	if how == "gorilla":
+		_feed.append(["The gorillas: %s" % G.KIT[u.kit_id]["name"], 3.0])
+		if _feed.size() > 4:
+			_feed.pop_front()
+		return
 	if s and s.is_player and u.team == 0:
 		var what := {"head": "Head shot", "blast": "Blown up", "knife": "Knife"} if Settings.blood else {"head": "Bullseye", "blast": "Out", "knife": "Quiet tag"}
 		if u.kit_id in ["e_car", "e_truck", "e_heli"]:
@@ -544,6 +549,8 @@ func _paint_gun(sz: Vector2, me: Node) -> void:
 		_txt(Vector2(sz.x * 0.5, sz.y * 0.76), "SAFE: press B" if ok else "TOO CLOSE: get %d m further away" % maxi(1, int(float(G.SATCHEL["blast"]) - near) + 1), 24, GREEN if ok else RED, HORIZONTAL_ALIGNMENT_CENTER)
 	elif me.satchels > 0:
 		extra = "B: bomb pack %d     " % me.satchels + extra
+	if game.mission.f_line() != "":
+		extra = game.mission.f_line() + "     " + extra
 	_txt(r - Vector2(0, 74), extra, 17, GOLD if packs > 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	if _wep_t > 0.0 and Settings.line_help:
 		_txt(r - Vector2(0, 104), str(g["how"]), 17, Color(INK, minf(1.0, _wep_t)), HORIZONTAL_ALIGNMENT_RIGHT)
@@ -796,6 +803,8 @@ func _paint_strikes(sz: Vector2, me: Node) -> void:
 func _paint_use(sz: Vector2) -> void:
 	var u: Dictionary = game.use_now
 	if u.is_empty():
+		if game.mission.f_hint() != "":
+			_txt(Vector2(sz.x * 0.5, sz.y * 0.66), game.mission.f_hint(), 22, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		if is_instance_valid(game.knife_at):
 			var asleep: bool = game.knife_at.brain != null and not game.knife_at.brain.awake
 			_txt(Vector2(sz.x * 0.5, sz.y * 0.62), ("%s: knife%s" if Settings.blood else "%s: tag him%s") % ["L bumper" if Keys.pad() else "V", " (nobody will hear)" if asleep else ""], 22, INK, HORIZONTAL_ALIGNMENT_CENTER)

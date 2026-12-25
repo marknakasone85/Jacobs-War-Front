@@ -49,32 +49,6 @@ func _set_up() -> void:
 		i += 1
 
 
-func _spot(n: String) -> Vector3:
-	var s = level.spots.get(n, null)
-	return s if s is Vector3 else _check
-
-
-## A point of the plan with an optional height above the sea.
-func _pt(p: Array) -> Vector3:
-	var v := at(float(p[0]), float(p[1]))
-	if p.size() > 2:
-		v.y = float(p[2]) + 0.05
-	return v
-
-
-func _guards(group: String, kits: Array, n := 99) -> void:
-	var list: Array = (plan.get("guards", {}) as Dictionary).get(group, [])
-	for i in mini(n, list.size()):
-		var p := _pt(list[i])
-		var look: Vector3 = p - (game.me.global_position if game.me else _check)
-		_put(str(kits[i % kits.size()]), "guard", p, look.rotated(Vector3.UP, randf_range(-1.2, 1.2)))
-
-
-func _houses(group: String, each: int, face: Vector3, kits: Array, kind := "") -> void:
-	for nm in (plan.get("groups", {}) as Dictionary).get(group, []):
-		_posts(str(nm), each, face, kits, kind)
-
-
 # ---------------------------------------------------------------- the ride in
 func _ride() -> void:
 	var top := _spot("landing")

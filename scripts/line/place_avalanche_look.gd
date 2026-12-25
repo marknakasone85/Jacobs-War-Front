@@ -95,8 +95,9 @@ vec4 stone_side(vec2 p, sampler2D nt, sampler2D no, out vec2 sl) {
 	vec4 r1 = texture(no, vec2(p.x / 9.0, p.y / 4.2));
 	vec4 r2 = texture(no, vec2(p.x / 1.9, p.y / 1.15) + 0.3);
 	vec4 r3 = texture(no, vec2(p.x / 38.0, p.y / 5.5) + 0.7);
-	sl = (texture(nt, vec2(p.x / 6.1, p.y / 3.4)).rg - 0.5) * 1.35 + (texture(nt, p / 11.0).ba - 0.5) * 0.7 + (r2.rg - 0.5) * 0.35;
-	return vec4(smoothstep(0.30, 0.70, r1.r * 0.6 + r3.r * 0.4), (0.70 + 0.56 * r2.r) * (0.86 + 0.26 * smoothstep(0.35, 0.65, r3.b)), 0.0, 0.0);
+	vec4 r4 = texture(no, vec2(p.x / 0.47, p.y / 0.36) + 0.15);
+	sl = (r4.rg - 0.5) * 0.40 + (texture(nt, vec2(p.x / 1.15, p.y / 0.80)).ba - 0.5) * 0.55 + (texture(nt, vec2(p.x / 6.1, p.y / 3.4)).rg - 0.5) * 1.35 + (texture(nt, p / 11.0).ba - 0.5) * 0.7 + (r2.rg - 0.5) * 0.35;
+	return vec4(smoothstep(0.30, 0.70, r1.r * 0.6 + r3.r * 0.4), (0.70 + 0.56 * r2.r) * (0.86 + 0.26 * smoothstep(0.35, 0.65, r3.b)) * (0.84 + 0.32 * r4.g), 0.0, 0.0);
 }
 
 vec4 stone_at(vec3 p, vec3 n, sampler2D nt, sampler2D no, out vec2 sl) {
@@ -136,7 +137,7 @@ const SNOW_CODE := """
 		lies *= 1.0 - COLOR.b * smoothstep(0.52, 0.60, n3.r * 0.52 + n1.r * 0.40 + n2.r * 0.10);
 	} else if (kind == 15) {               // boulders, bare tunnel walls
 		vec4 rk = stone_at(op, n, normal_tex, noise_tex, rock_slope);
-		col = mix(vec3(0.140, 0.142, 0.150), vec3(0.330, 0.322, 0.310), rk.x) * rk.y * (base / 0.171);
+		col = mix(vec3(0.140, 0.142, 0.150), vec3(0.330, 0.322, 0.310), rk.x) * rk.y * (base / 0.171) * mix(vec3(1.0), vec3(0.74, 0.78, 0.84), snow_cover);
 		slope = rock_slope * 0.8;
 		rough = 0.93;
 	} else if (kind == 5) {                // concrete, straight out of its shuttering

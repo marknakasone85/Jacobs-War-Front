@@ -264,6 +264,40 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 		_blow_up(how)
 
 
+## Gorillas turn it over: no fire, no bang, it just lies on its side and nobody in it feels like fighting.
+func tip(side: float, by: int) -> void:
+	if not alive:
+		return
+	alive = false
+	speed = 0.0
+	last_shooter = by
+	if _engine:
+		_engine.stop()
+	collision_layer = HULL
+	set_meta("surface", "metal")
+	_emptied()
+	game.on_dead(self, "gorilla")
+	game.fighters.erase(self)
+	set_process(false)
+	var flat := Basis(Vector3.UP, rotation.y)
+	var from := global_transform
+	var tw := create_tween()
+	tw.tween_method(func(k: float) -> void:
+		var b := flat * Basis(Vector3.BACK, -side * 1.5 * k)
+		global_transform = Transform3D(from.basis.orthonormalized().slerp(b, minf(1.0, k * 2.0)), from.origin + flat.x * side * 1.5 * k + Vector3(0, 1.15 * k, 0)), 0.0, 1.0, 0.85).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(func() -> void:
+		game.bank.play("break/metal", global_position, 8.0, 0.6)
+		game.bank.play("ape/slam", global_position, 4.0, 0.8)
+		game.shake(global_position, 9.0)
+		if game.fx:
+			for i in 14:
+				game.fx._puff(global_position + Vector3(randf_range(-2.2, 2.2), 0.2, randf_range(-3, 3)), Vector3(randf_range(-2, 2), randf_range(0.4, 1.6), randf_range(-2, 2)), Color(0.62, 0.52, 0.38, 0.5), 0.6, 2.4, randf_range(1.0, 1.8), 0.2, 1.6, 0.0, 1.0))
+
+
+func _emptied() -> void:
+	pass
+
+
 func _blow_up(how: String) -> void:
 	alive = false
 	speed = 0.0

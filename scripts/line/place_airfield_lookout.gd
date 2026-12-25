@@ -130,7 +130,7 @@ func _steps_outside(st: Array) -> void:
 	sol.box(c.x - 0.09, z0 - 0.4, c.z - 0.09, c.x + 0.09, z0 + h, c.z + 0.09, "wood")
 	var pts := PackedVector3Array()
 	for t: float in [0.12, wide]:
-		for e: Array in [[land - 0.02, h], [land + ln, 0.0]]:
+		for e: Array in [[land, h + 0.01], [land + ln, 0.0]]:
 			pts.append(at.call(e[0], e[1], t))
 			pts.append(at.call(e[0], float(e[1]) - 0.22, t))
 	sol.hull(pts, "wood")

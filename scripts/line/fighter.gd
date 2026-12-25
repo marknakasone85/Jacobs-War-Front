@@ -59,6 +59,7 @@ var _fall := 0.0
 var _surface := "stone"
 var _surf_t := 0.0
 var _dead_t := 0.0
+var last_how := ""                 # what put him out of the fight
 var _anim_skip := 0
 var armor := 0.0                    # plates: they take most of a hit until they're used up
 var max_armor := 0.0
@@ -154,7 +155,7 @@ func _physics_process(dt: float) -> void:
 			move_and_slide()
 		_animate(dt)
 		if not Settings.blood:
-			if _dead_t > 0.85 and not is_player:      # the gentle version: a puff of dust, and nobody lies about
+			if _dead_t > (0.85 if last_how != "gorilla" else 1.5) and not is_player:      # the gentle version: a puff of dust, and nobody lies about
 				game.vanish(self)
 		elif _dead_t > 45.0 and not is_player and game.far_from_people(global_position):
 			game.fighters.erase(self)
@@ -391,6 +392,16 @@ func take_hit(dmg: float, from: Vector3, shooter: int, at: Vector3, how: String)
 		_die(away * (7.0 if how == "blast" else 1.6) + Vector3(0, 3.5 if how == "blast" else 0.0, 0), how, blown)
 
 
+## A gorilla picks him up and throws him into the bushes. He's out, whatever he wears.
+func fling(push: Vector3, by: int) -> void:
+	if not alive:
+		return
+	last_shooter = by
+	hp = 0.0
+	armor = 0.0
+	_die(push, "gorilla", false)
+
+
 func _go_down() -> void:
 	downed = true
 	bleed = G.BLEED
@@ -417,10 +428,11 @@ func _die(push: Vector3, how: String, blown: bool) -> void:
 	if not alive:
 		return
 	alive = false
+	last_how = how
 	died_t = game.clock
 	downed = false
 	collision_layer = 0
-	velocity = push if Settings.blood else push * 0.2               # gentle: they sit down, they don't fly
+	velocity = push if Settings.blood or how == "gorilla" else push * 0.2               # gentle: they sit down, they don't fly (unless a gorilla throws them)
 	floor_snap_length = 0.0
 	_cap.height = 0.8
 	_cs.position.y = 0.4
@@ -449,6 +461,7 @@ func _animate(dt: float) -> void:
 	_anim["crouch"] = crouch if active() else 0.0
 	_anim["downed"] = downed or not alive and not Settings.blood          # gentle: out of the fight = he sits down (and is gone a second later)
 	_anim["gentle"] = not Settings.blood
+	_anim["flying"] = not alive and last_how == "gorilla" and not is_on_floor()
 	_anim["air"] = active() and not is_on_floor() and absf(velocity.y) > 2.0
 	_anim["firing"] = fired_t > 0.0
 	_anim["dead"] = not alive and Settings.blood

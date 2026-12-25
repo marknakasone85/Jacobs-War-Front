@@ -5,7 +5,8 @@ extends Node3D
 const G := preload("res://scripts/line/guns.gd")
 const Plates := preload("res://scripts/line/plates.gd")
 const FALL := 5.5                    # metres a second under a parachute
-const LOOK := {"ammo": Color(0.45, 0.9, 0.45), "grenade": Color(1.0, 0.62, 0.2), "armor": Color(0.55, 0.78, 1.0)}
+const LOOK := {"ammo": Color(0.45, 0.9, 0.45), "grenade": Color(1.0, 0.62, 0.2), "armor": Color(0.55, 0.78, 1.0), "banana": Color(1.0, 0.85, 0.25)}
+const Banana := preload("res://scripts/line/banana.gd")
 
 var game: Node
 var items: Array = []                # {kind, pos, node, mat}
@@ -51,16 +52,20 @@ func _put_near(p: Vector3, kind: String) -> void:
 
 
 func add(kind: String, p: Vector3) -> void:
-	var g: Dictionary = game.ground_under(p + Vector3(0, 0.4, 0))
+	var g: Dictionary = game.ground_under(p + Vector3(0, 0.4, 0)) if kind != "banana" else {}          # (bananas hang)
 	if not g.is_empty():
 		p = g["position"]
 	var n := Node3D.new()
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = {"ammo": Color(0.17, 0.27, 0.13), "grenade": Color(0.20, 0.22, 0.13), "armor": Color(0.40, 0.44, 0.50)}[kind]
+	mat.albedo_color = {"ammo": Color(0.17, 0.27, 0.13), "grenade": Color(0.20, 0.22, 0.13), "armor": Color(0.40, 0.44, 0.50), "banana": Color(0.94, 0.74, 0.10)}[kind]
 	mat.roughness = 0.6
 	mat.metallic = 0.5 if kind == "armor" else 0.0
 	mat.emission_enabled = true
 	mat.emission = LOOK[kind]
+	if kind == "banana":
+		var b := Banana.bunch(7)
+		b.scale = Vector3.ONE * 1.35
+		n.add_child(b)
 	for part in _parts(kind):
 		var m := MeshInstance3D.new()
 		m.mesh = part[0]
@@ -178,7 +183,7 @@ func _physics_process(dt: float) -> void:
 		return
 	for o in items:
 		var p: Vector3 = o["pos"]
-		if absf(p.y - me.global_position.y) < 1.3 and Vector2(p.x - me.global_position.x, p.z - me.global_position.z).length() < 1.15:
+		if absf(p.y - me.global_position.y) < (1.3 if o["kind"] != "banana" else 3.4) and Vector2(p.x - me.global_position.x, p.z - me.global_position.z).length() < 1.15:
 			if _take(o["kind"]):
 				(o["node"] as Node3D).queue_free()
 				items.erase(o)
@@ -186,7 +191,7 @@ func _physics_process(dt: float) -> void:
 				return
 			elif _full_t <= 0.0:
 				_full_t = 6.0
-				game.hud.note({"ammo": "Your pockets are full", "grenade": "You can't carry more grenades", "armor": "Your armour is still good"}[o["kind"]])
+				game.hud.note({"ammo": "Your pockets are full", "grenade": "You can't carry more grenades", "armor": "Your armour is still good", "banana": "Your pack is full of bananas"}[o["kind"]])
 
 
 func _process(_dt: float) -> void:
@@ -221,4 +226,6 @@ func _take(kind: String) -> bool:
 			me.armor = minf(me.max_armor, me.armor + 45.0)
 			game.hud.note("Armour plate")
 			return true
+		"banana":
+			return is_instance_valid(game.mission.get("troop")) and game.mission.troop.found_bananas()
 	return false

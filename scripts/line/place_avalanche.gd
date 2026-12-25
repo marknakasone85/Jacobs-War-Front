@@ -53,8 +53,8 @@ func build(p: Dictionary, q: int) -> void:
 		var tree := (Trees.tree_mesh("snow", k) as ArrayMesh).duplicate() as ArrayMesh
 		for s in tree.get_surface_count():                         # they stay thick for longer
 			var m := tree.surface_get_material(s).duplicate() as ShaderMaterial
-			m.set_shader_parameter("lod_keep", 0.62)
-			m.set_shader_parameter("lod_grow", 1.2)
+			m.set_shader_parameter("lod_keep", 0.90)
+			m.set_shader_parameter("lod_grow", 1.05)
 			tree.surface_set_material(s, m)
 		Props._tree_mesh[["spruce_snow", "fir_snow"][k]] = tree
 	Props._tree_mesh["fir_far"] = OwnProps.far_tree()
@@ -158,6 +158,8 @@ func _add_mesh(parent: Node3D, nm: String, geo: Kit.Geo, mat: Material, far: flo
 		mi.material_override = Snow.panes(lit)
 	elif not kind in ["Inside", "Things"]:
 		mi.material_override = Snow.outdoor()
+		if kind == "Hills":                                        # (the land outside the map: its shadows never reach us)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
 
@@ -174,7 +176,7 @@ func _own_nodes() -> void:
 	var ds := OwnProps.dish_node()
 	ds.name = "Dish"
 	add_child(ds)
-	ds.position = place_of(plan["spots"]["dish"])
+	ds.position = place_of(plan["dish"])
 	ds.rotation.y = 0.0
 	props["dish"] = ds
 	_head = ds.get_node("Tip/Head")
@@ -231,7 +233,20 @@ func _all_solids() -> Array:
 	var out := super._all_solids()
 	if _for_nav:                                                   # nobody walks outside the edges: leave that ground out
 		out[1] = _walked_ground()
+		out[2] = _wider(_out.sol)
 		out = out.filter(func(s: Kit.Sol) -> bool: return s.count() > 0)
+	return out
+
+
+## Things out of doors, 10 cm wider all round: on a slope nobody slides past the corner of a box with a finger's breadth to spare.
+func _wider(s: Kit.Sol) -> Kit.Sol:
+	var out := Kit.Sol.new()
+	out.hulls = s.hulls
+	out.faces = s.faces
+	for nm: String in s.boxes:
+		out.boxes[nm] = (s.boxes[nm] as Array).map(func(b: Array) -> Array:
+			var z: Vector3 = b[1]
+			return [b[0], z + Vector3(0.2, 0.0, 0.2) if z.y > 0.3 and maxf(z.x, z.z) < 9.0 else z, b[2], b[3]])
 	return out
 
 
@@ -253,7 +268,7 @@ func _walked_ground() -> Kit.Sol:
 				if Geometry2D.is_point_in_polygon(p, q):
 					ok = true
 					break
-			if ok or p.x > 128.0 and p.y > 100.0 and p.y < 218.0 and _g.on_path(ridge, p).x < 5.0:
+			if ok or p.x > 128.0 and p.y > 100.0 and p.y < 218.0 and _g.on_path(ridge, p).x < 3.9:
 				kept.append_array(PackedVector3Array([f[k], f[k + 1], f[k + 2]]))
 		out.add_faces(nm, kept)
 	return out
@@ -268,24 +283,35 @@ func _bake() -> NavigationMesh:
 
 func _own_solids(src: NavigationMeshSourceGeometryData3D) -> void:
 	var s := Kit.Sol.new()
-	_dish_solids(s, place_of(plan["spots"]["dish"]))
+	_dish_solids(s, place_of(plan["dish"]))
 	var way: Array = plan["inside"]["doors"][0]
 	s.cbox(_g.W(float(way[2]), 173.6, 43.3), Vector3(float(way[3]) + 0.4, 2.8, 0.3), 0.0, "metal")
 	src.add_faces(s.nav_faces(), Transform3D.IDENTITY)
-	var fill := PackedVector3Array()                               # the rock over the rooms: no caves for the map to find
+	var fill := PackedVector3Array()                               # a steep zigzag over every room and way: nobody stands up there
 	for r: Room in _rooms:
-		if r.row.get("shaft", false):
-			continue
-		var h := r.z0 + r.top + 1.2
-		while h < 55.0:
-			var a := Vector3(r.o.x - 0.6, h, r.o.z - r.d - 0.6)
-			var b := Vector3(r.o.x + r.w + 0.6, h, r.o.z - r.d - 0.6)
-			var c := Vector3(r.o.x + r.w + 0.6, h, r.o.z + 0.6)
-			var d := Vector3(r.o.x - 0.6, h, r.o.z + 0.6)
-			if h < _g.nature(r.x + r.w * 0.5, r.y + r.d * 0.5) - 1.0:
-				fill.append_array(PackedVector3Array([a, b, c, a, c, d]))
-			h += 1.2
+		if not r.row.get("shaft", false):
+			_zigzag(fill, Vector3(r.o.x, r.z0 + r.top + 0.5, r.o.z - r.d), Vector3(r.o.x + r.w, 0, r.o.z))
+		for w: Dictionary in r.ways:
+			if w["mine"] and not w.get("window", false):
+				var c := r._way_ends(w)
+				var lo := (c[0] as Vector3).min(c[2])
+				var hi := (c[0] as Vector3).max(c[2])
+				_zigzag(fill, Vector3(lo.x, hi.y + float(w["b1"]) + 0.5, lo.z), hi)
 	src.add_faces(fill, Transform3D.IDENTITY)
+
+
+func _zigzag(f: PackedVector3Array, a: Vector3, b: Vector3) -> void:
+	var x0 := a.x - 0.9
+	var x1 := b.x + 0.9
+	var z0 := a.z - 0.9
+	var z1 := b.z + 0.9
+	var n := maxi(1, roundi((x1 - x0) / 1.6))
+	for k in n * 2:
+		var p := lerpf(x0, x1, k / (n * 2.0))
+		var q := lerpf(x0, x1, (k + 1) / (n * 2.0))
+		var hp := a.y + (0.0 if k % 2 == 0 else 1.5)
+		var hq := a.y + (1.5 if k % 2 == 0 else 0.0)
+		f.append_array(PackedVector3Array([Vector3(p, hp, z0), Vector3(q, hq, z0), Vector3(q, hq, z1), Vector3(p, hp, z0), Vector3(q, hq, z1), Vector3(p, hp, z1)]))
 
 
 ## Rooms have posts and cover like houses have, but no corners to stand round.
@@ -334,6 +360,9 @@ func _own_spots() -> void:
 	spots["machine_guns"] = (plan["machine_guns"] as Array).map(func(e: Dictionary) -> Dictionary:
 		var l: Array = e.get("look", [0, -1])
 		return {"pos": _spot(e["at"]), "look": Vector3(float(l[0]), 0.0, -float(l[1])).normalized(), "place": e.get("in", ""), "floor": int(e.get("floor", 0))})
+	if keep_shapes:                                                # (only for the check: nobody walks along a cable)
+		for k: String in ["cabin_way", "cabin_out"]:
+			spots[k] = PackedVector3Array(spots[k])
 	spots["mounts"] = (plan["mounts"] as Array).map(func(e: Array) -> Vector3: return at(e[0], e[1]))
 
 
@@ -415,7 +444,7 @@ func map_shapes() -> Array:
 	for h: House in _houses:
 		if not h is Room:
 			out.append({"kind": "house", "rect": [h.x, h.y, h.w, h.d], "floors": h.floors})
-	var ds: Array = plan["spots"]["dish"]
+	var ds: Array = plan["dish"]
 	out.append({"kind": "circle", "at": [ds[0], ds[1]], "r": 5.0, "color": Color(0.70, 0.72, 0.74)})
 	for key: String in ["cabin_way", "cabin_out"]:
 		var w: Array = plan["spots"][key]

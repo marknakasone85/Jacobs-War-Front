@@ -456,10 +456,18 @@ class Buf extends RefCounted:
 			cc.a *= 1.0 - deep * minf(hit / 5.0, 1.0)
 			c[i] = cc
 
-	## How the surface looks from a build's point of view: every point moved by f(point) -> point.
-	func warp(f: Callable) -> void:
-		for i in v.size():
-			v[i] = f.call(v[i])
+	## lift: how far over the ground it's worn (things high up aren't dusty).
+	func finish(name_: String, detail: Array, lift := 0.0) -> ArrayMesh:
+		var m := ArrayMesh.new()
+		var rest := v
+		if lift != 0.0:
+			rest = v.duplicate()
+			for i in rest.size():
+				rest[i].y += lift
+		surface(m, rest, detail[0], detail[1])
+		m.resource_name = name_
+		m.set_meta("tris", [tris(0), tris(1), tris(2)])
+		return m
 
 	func surface(mesh: ArrayMesh, rest: PackedVector3Array, edge1: float, edge2: float) -> void:
 		var arr := []

@@ -118,6 +118,15 @@ func _b_key() -> bool:
 	return false
 
 
+## What F would do right now, in the middle of the screen ("" = nothing), and what's left of it, beside the grenades.
+func f_hint() -> String:
+	return ""
+
+
+func f_line() -> String:
+	return ""
+
+
 func _auto() -> Vector3:
 	return aim
 
@@ -329,6 +338,46 @@ func sliding(u: Node) -> bool:
 
 
 # ---------------------------------------------------------------- places and people
+## A named spot of the place; where there's none, the last checkpoint (so a missing one never breaks a mission).
+func _spot(n: String) -> Vector3:
+	var s = level.spots.get(n, null)
+	return s if s is Vector3 else _check
+
+
+## A point of the plan with an optional height above the sea.
+func _pt(p: Array) -> Vector3:
+	var v := at(float(p[0]), float(p[1]))
+	if p.size() > 2:
+		v.y = float(p[2]) + 0.05
+	return v
+
+
+## The plan's guards of one group, looking more or less away from you.
+func _guards(group: String, kits: Array, n := 99) -> void:
+	var list: Array = (plan.get("guards", {}) as Dictionary).get(group, [])
+	for i in mini(n, list.size()):
+		var p := _pt(list[i])
+		var look: Vector3 = p - (game.me.global_position if game.me else _check)
+		_put(str(kits[i % kits.size()]), "guard", p, look.rotated(Vector3.UP, randf_range(-1.2, 1.2)))
+
+
+## Soldiers at the windows of every house of one group.
+func _houses(group: String, each: int, face: Vector3, kits: Array, kind := "") -> void:
+	for nm in (plan.get("groups", {}) as Dictionary).get(group, []):
+		_posts(str(nm), each, face, kits, kind)
+
+
+## The nearest place to `p` where somebody can stand.
+func _by(p: Vector3, off := Vector3.ZERO) -> Vector3:
+	return level.near(p + off) if level.has_method("near") else p + off
+
+
+## Where a wave of the plan comes from.
+func _from(n: String, fallback := Vector3.INF) -> Vector3:
+	var w: Dictionary = (level.spots.get("waves", {}) as Dictionary).get(n, {})
+	return w.get("from", fallback if fallback != Vector3.INF else _check + Vector3(60, 0, 0))
+
+
 ## A point of the plan (metres east and north) on the ground.
 func at(x: float, y: float) -> Vector3:
 	var s: Array = plan.get("size", [260, 232])

@@ -16,8 +16,27 @@ const BLACK := Color(0.045, 0.045, 0.05, 16 / 255.0)
 const SHADE := Vector2(0.62, 0.0)
 const CABLE := 5.0                      # the cable is this high above a cabin's floor
 
+class Under:                            # the light under a roof that is open at the sides: day from the edges, lamps
+	var g: Ground
+	var r: Array                         # [x0, y0, x1, y1] of the roof
+	var shut := ""                       # a side with a wall: no day from there
+	var lamps := PackedVector3Array()
+	var warm := 0.62
+
+	func light_at(p: Vector3) -> Vector2:
+		var x := g.px(p.x)
+		var y := g.py(p.z)
+		var d := 99.0
+		if shut != "n":
+			d = float(r[3]) - y
+		d = minf(d, minf(minf(x - float(r[0]), float(r[2]) - x), y - float(r[1])))
+		var a := 0.40 + 0.52 * exp(-maxf(d, 0.0) / 4.2)
+		var w := 0.0
+		for l in lamps:
+			w += warm / (1.0 + p.distance_squared_to(l) * 0.13)
+		return Vector2(minf(a, 0.94), minf(w, 1.2))
+
 var peaks := Kit.Geo.new()
-var _village_top := 119.0
 
 
 func parts() -> Array:
@@ -34,16 +53,17 @@ func edges() -> void:
 	var hw := float(r["w"]) * 0.5 + 0.1
 	var n := roundi(float(r["len"]) / 6.0)
 	for s: float in [-1.0, 1.0]:
-		var last := Vector2.ZERO
+		var ends: Array = plan["ridge_ends"][0 if s < 0.0 else 1]    # where it meets the plateau's rim and the platform's
+		var last := Vector2(ends[0][0], ends[0][1])
 		for k in n + 1:
 			var q := float(r["len"]) * k / n
 			var c := g.path_at(r, q)
 			var d := (g.path_at(r, minf(q + 0.6, float(r["len"]))) - g.path_at(r, maxf(q - 0.6, 0.0))).normalized()
 			var p := c + Vector2(-d.y, d.x) * hw * s
-			if k > 0:
-				var h := g.path_h(r, q)
-				edge(last.x, last.y, p.x, p.y, h - 2.6, h + 12.0)
+			var h := g.path_h(r, q)
+			edge(last.x, last.y, p.x, p.y, h - 2.6, h + 12.0)
 			last = p
+		edge(last.x, last.y, ends[1][0], ends[1][1], 39.0, 56.0)
 
 
 # ================================================================ small helpers
@@ -85,8 +105,27 @@ func thing(kind: String, x: float, y: float, yaw: float) -> void:
 		_: super.thing(kind, x, y, yaw)
 
 
+## Is this spot at least `more` metres beside every lane?
+func off_lanes(x: float, y: float, more: float) -> bool:
+	for p: Dictionary in g.paths:
+		if g.on_path(p, Vector2(x, y)).x < float(p["w"]) * 0.5 + more:
+			return false
+	return true
+
+
+## The kit's trees have a dark tip: put a hat of snow on it.
+func _tree(kind: String, x: float, y: float, h: float, s: float) -> void:
+	super._tree(kind, x, y, h, s)
+	if not kind in ["spruce_snow", "fir_snow"]:
+		return
+	var xf: Transform3D = trees[kind][-1]
+	var tall := 15.0 if kind == "spruce_snow" else 12.0
+	var tip := xf * Vector3(0, tall + 0.42, 0)
+	geo(x, y).tube(xf * Vector3(0, tall - 1.15, 0), tip, 0.36 * s, 0.03, 7, Snow.WHITE, true, false)
+
+
 func _fir(x: float, y: float) -> void:
-	if not clear_of(x, y, 0.35):
+	if not clear_of(x, y, 0.35) or not off_lanes(x, y, 1.3):
 		return
 	var s := rng.randf_range(0.62, 0.92)
 	_tree("spruce_snow" if rng.randf() < 0.55 else "fir_snow", x, y, g.ground(x, y) - 0.1, s)
@@ -103,7 +142,7 @@ func _mound(x: float, y: float, r: float, h: float) -> void:
 
 
 func _pile(x: float, y: float) -> void:
-	if not clear_of(x, y, 1.5):
+	if not clear_of(x, y, 1.5) or not off_lanes(x, y, 1.6):
 		return
 	take(x, y, 1.6)
 	var a := rng.randf() * PI
@@ -394,7 +433,7 @@ func _fence(a: Vector2, b: Vector2) -> void:
 # ================================================================ the kennels
 func _kennel() -> void:
 	place = "the kennel yard"
-	var k: Array = plan["spots"]["kennel"]
+	var k: Array = plan["kennel"]
 	for e: Array in [[float(k[0]), float(k[1]) + 0.35, 1.0], [float(k[0]) - 2.9, float(k[1]) + 0.35, 0.86], [float(k[0]) + 2.9, float(k[1]) + 0.35, 0.86]]:
 		var x := float(e[0])
 		var y := float(e[1])
@@ -444,16 +483,35 @@ func _platform() -> void:
 	place = "the platform"
 	var h := 6.0
 	var m := geo(107.0, 20.0)
-	m.day = SHADE
+	var li := Under.new()
+	li.g = g
+	li.r = [87.2, 10.6, 126.8, 32.0]
+	li.shut = "n"
+	for x: float in [92.9, 100.8, 113.2, 121.0]:
+		for y: float in [16.5, 27.0]:
+			li.lamps.append(W(x, y, h + 4.6))
 	for d: Array in plan["decks"]:
 		if float(d[4]) > 10.0:
 			continue
-		bx(d[0], d[1], h - 0.45, float(d[0]) + float(d[2]), float(d[1]) + float(d[3]), h, Kit.C(Kit.CONCRETE, 0.43, 0.43, 0.42), "concrete")
+		m.lit = null
+		m.day = Vector2(0.8, 0.0)
+		bx(d[0], d[1], h - 0.45, float(d[0]) + float(d[2]), float(d[1]) + float(d[3]), h, Kit.C(Kit.CONCRETE, 0.43, 0.43, 0.42), "concrete", Kit.SKIP_TOP)
+		m.lit = li
+		var nx := maxi(1, roundi(float(d[2]) / 1.5))
+		var ny := maxi(1, roundi(float(d[3]) / 1.5))
+		for i in nx:
+			for j in ny:
+				var x0 := float(d[0]) + float(d[2]) * i / nx
+				var x1 := float(d[0]) + float(d[2]) * (i + 1) / nx
+				var y0 := float(d[1]) + float(d[3]) * j / ny
+				var y1 := float(d[1]) + float(d[3]) * (j + 1) / ny
+				m.quad(W(x0, y1, h), W(x1, y1, h), W(x1, y0, h), W(x0, y0, h), Vector3.UP, Kit.C(Kit.CONCRETE, 0.50, 0.50, 0.49))
+	m.lit = null
 	m.day = Vector2(0.8, 0)
 	for x: float in [88.4, 96.4, 104.9, 109.1, 117.4, 125.2]:      # legs down into the snow
 		for y: float in [12.6, 21.0]:
 			bx(x - 0.35, y, g.nature(x, y) - 1.0, x + 0.35, y + 0.7, h - 0.45, CONC, "concrete", 3)
-	m.day = SHADE
+	m.lit = li
 	for e: Array in [[105.6, 12.0, 105.7, 17.6], [108.3, 12.0, 108.4, 17.6], [105.6, 17.6, 108.4, 17.7], [88.0, 12.0, 105.6, 12.1], [108.4, 12.0, 126.0, 12.1]]:      # a yellow line along every edge
 		bx(float(e[0]) - 0.12, float(e[1]) - 0.02, h, float(e[2]) + 0.12, float(e[3]) + 0.10, h + 0.006, Kit.C(Kit.PLAIN, 0.60, 0.43, 0.06), "", 1)
 	for e: Array in [[88.1, 12.15, 105.4, 12.15], [108.6, 12.15, 125.9, 12.15], [105.5, 12.2, 105.5, 13.0], [108.5, 12.2, 108.5, 13.0], [105.5, 16.8, 105.5, 17.8], [108.5, 16.8, 108.5, 17.8], [105.5, 17.8, 108.5, 17.8]]:
@@ -478,7 +536,14 @@ func _platform() -> void:
 	var b := W(126.8, y0, lo)
 	var c := W(126.8, y1, hi)
 	var e := W(87.2, y1, hi)
-	m.face(a, b, c, e, Kit.C(Kit.BOARDS, 0.40, 0.29, 0.19), Vector3.DOWN)
+	for i in 20:                                                   # the ceiling, in pieces so that the light can vary
+		for j in 8:
+			var q0 := a.lerp(b, i / 20.0).lerp(e.lerp(c, i / 20.0), j / 8.0)
+			var q1 := a.lerp(b, (i + 1) / 20.0).lerp(e.lerp(c, (i + 1) / 20.0), j / 8.0)
+			var q2 := a.lerp(b, (i + 1) / 20.0).lerp(e.lerp(c, (i + 1) / 20.0), (j + 1) / 8.0)
+			var q3 := a.lerp(b, i / 20.0).lerp(e.lerp(c, i / 20.0), (j + 1) / 8.0)
+			m.face(q0, q1, q2, q3, Kit.C(Kit.BOARDS, 0.44, 0.32, 0.21), Vector3.DOWN)
+	m.lit = null
 	m.day = Snow.CLEAR
 	var up := Vector3(0, 0.12, 0)
 	m.face(a, b, b + up, a + up, TIMBER, Vector3(0, 0, 1))
@@ -488,7 +553,7 @@ func _platform() -> void:
 	_roof_blanket(m, a + up, b + up, c + up, e + up, 0.40)
 	Snow.icicles(m, a, b, rng, 1.0)
 	sol.hull(PackedVector3Array([a, b, c, e, a + up * 3.0, b + up * 3.0, c + up * 3.0, e + up * 3.0]), "snow")
-	m.day = SHADE
+	m.lit = li
 	_wheel(m, W(107.0, 21.6, h + CABLE), 1.3, roof_h.call(21.6) - 0.3)
 	for x: float in [92.9, 100.8, 113.2, 121.0]:                    # lamps under the roof
 		for y: float in [16.5, 27.0]:
@@ -496,6 +561,7 @@ func _platform() -> void:
 			m.box(p.x - 0.5, p.y - 0.05, p.z - 0.09, p.x + 0.5, p.y + 0.05, p.z + 0.09, STEEL)
 			m.box(p.x - 0.45, p.y - 0.09, p.z - 0.06, p.x + 0.45, p.y - 0.05, p.z + 0.06, Kit.C(Kit.GLOW, 1.0, 0.80, 0.52))
 			m.tube(p, p + Vector3(0, 0.6, 0), 0.01, 0.01, 4, STEEL, false, false)
+	m.lit = null
 	m.day = Vector2(1, 0)
 	var sg := W(107.0, 12.42, h + 4.4)                               # the sign over the slot: a cabin on a cable
 	m.box(sg.x - 1.5, sg.y - 0.45, sg.z - 0.05, sg.x + 1.5, sg.y + 0.45, sg.z + 0.05, Kit.C(Kit.PLAIN, 0.05, 0.12, 0.20))
@@ -867,11 +933,11 @@ func _forest() -> void:
 		if absf(x - 107.0) < 9.0 and y < 14.0 or absf(x - lerpf(204.0, 216.0, clampf((100.0 - y) / 260.0, 0.0, 1.0))) < 9.0 and y < 100.0:
 			continue                                                 # the cabins need their way
 		if out < 24.0 and x > -20.0 and x < 262.0 and y > -12.0:
-			if near >= 150 or not clear_of(x, y, 0.4):
+			if near >= 150 or not clear_of(x, y, 0.4) or not off_lanes(x, y, 3.2):
 				continue
 			near += 1
 			_tree(["spruce_snow", "fir_snow"][rng.randi() % 2], x, y, h - 0.15, rng.randf_range(0.72, 1.12))
-		elif far < 900:
+		elif far < 900 and off_lanes(x, y, 16.0):
 			far += 1
 			_tree("fir_far", x, y, h - 0.3, rng.randf_range(0.75, 1.35))
 
