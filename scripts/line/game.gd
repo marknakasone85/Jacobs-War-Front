@@ -1358,6 +1358,8 @@ func _use(dt: float, held: bool) -> void:
 # ---------------------------------------------------------------- the test player
 ## It takes cover when it's hurt and stays there till it's better, as anybody would. (--auto-bold: it never does.)
 var _auto_hide := Vector3.INF
+var _auto_did := ""
+var _auto_since := 0.0
 var _auto_stand := 0.0             # how long it has stood there shooting; nobody stands for minutes to hit a window 70 m away
 
 
@@ -1373,7 +1375,17 @@ func _auto_step(dt: float) -> void:
 		b._t = 0.25
 		b._watch()
 		var goal: Vector3 = mission.auto_goal() if not Settings.has_arg("wire-idle") else Vector3.INF          # (--wire-idle: he stays where he is, and a friend does everything)
-		if not mission.auto_runs and not me.riding and not Settings.has_arg("auto-bold"):
+		# nothing has happened for most of a minute (he's shot at from a window, hides, comes back, hides...): then he goes through with it
+		var done_ := "%d %d" % [mission.step, int(stats["kills"]) + int(stats["drums"])]
+		if done_ != _auto_did:
+			_auto_did = done_
+			_auto_since = clock
+		var idle := clock - _auto_since
+		var bold := idle > 50.0 and fmod(idle, 40.0) > 18.0
+		if bold:
+			_auto_hide = Vector3.INF
+			_auto_stand = 9.0
+		if not bold and not mission.auto_runs and not me.riding and not Settings.has_arg("auto-bold"):
 			if _auto_hide == Vector3.INF and me.hp < me.max_hp * 0.5:
 				_auto_hide = mission.quiet_spot(me.global_position, 0.0)
 			elif _auto_hide != Vector3.INF and me.hp > me.max_hp * 0.92:
