@@ -3,7 +3,7 @@ extends Node3D
 ## level 5, Scorn himself at the end. Nobody shoots at him and he can't get lost: far away and out of sight, he catches up.
 
 const Models := preload("res://scripts/line/soldier_model.gd")
-const LOOKS := {"marshal": "marshal", "falconer": "falconer", "colonel": "colonel", "scorn": "scorn_boss"}
+const LOOKS := {"marshal": "marshal", "falconer": "falconer", "colonel": "colonel", "admiral": "admiral", "scorn": "scorn_boss"}
 
 var game: Node
 var who := ""
