@@ -1132,7 +1132,8 @@ func _break_pane(h: House, k: int) -> void:
 		return
 	pn["broken"] = true
 	_blank(_meshes[h.id][3], pn["range"][0], pn["range"][1])
-	var gb: StaticBody3D = _glass_bodies.get(h.id)
+	var pane = _glass_bodies.get(h.id)
+	var gb: StaticBody3D = pane if is_instance_valid(pane) else null
 	if gb and int(pn["owner"]) >= 0:
 		gb.shape_owner_set_disabled(pn["owner"], true)
 	# jagged teeth left in the frame, and a glitter of splinters
@@ -1261,7 +1262,8 @@ func _dress_hole(h: House, pd: Dictionary, away: bool) -> void:
 	mi.mesh = geo.mesh(Kit.material())
 	(_nodes[h.id] as Node3D).add_child(mi)
 	# what's left of the wall still stops bullets
-	var body: StaticBody3D = _broken_bodies.get(h.id)
+	var had = _broken_bodies.get(h.id)          # (it may have gone with the house's old node)
+	var body: StaticBody3D = had if is_instance_valid(had) else null
 	if body == null:
 		body = StaticBody3D.new()
 		body.name = "Broken"
