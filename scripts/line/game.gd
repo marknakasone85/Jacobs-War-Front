@@ -1213,7 +1213,7 @@ func _auto_step(dt: float) -> void:
 	for u in uses:
 		if str(u["id"]) == "mount":              # (it wouldn't know what to do with it)
 			continue
-		if (u["pos"] as Vector3).distance_to(me.global_position + Vector3(0, 0.8, 0)) < float(u["r"]) and (not b.sees or mission.auto_runs):
+		if (u["pos"] as Vector3).distance_to(me.global_position + Vector3(0, 0.8, 0)) < float(u["r"]) and (not b.sees or mission.auto_runs or me.global_position.distance_to(b.known) > 35.0):
 			use_t += dt
 			if use_t >= float(u["secs"]):
 				use_t = 0.0

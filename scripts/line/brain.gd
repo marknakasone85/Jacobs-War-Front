@@ -56,6 +56,8 @@ var _look_at := Vector3.INF
 var _flank := Vector3.INF
 var _flank_until := 0.0
 var _stuck_n := 0
+var _aside_until := -1.0         # stuck on something the walking map doesn't know: a few steps to the side first
+var _aside := Vector3.ZERO
 var _other_way := -1.0           # until then: round the other side of a car, this side is blocked
 var _frag_t := 0.0
 var _side := 1.0
@@ -602,6 +604,8 @@ func _steer(dt: float) -> void:
 		if l < 0.95 and l > 0.01 and absf(u.global_position.y - me.global_position.y) < 1.5:
 			dir += off / l * (0.95 - l) * 1.3
 	dir = _round_drums(_round_hulls(dir.normalized()))
+	if game.clock < _aside_until:
+		dir = _aside
 	var yaw := float(c["yaw"])
 	c["move"] = Vector2(dir.x * cos(yaw) - dir.z * sin(yaw), -dir.x * sin(yaw) - dir.z * cos(yaw))
 	# trying to move without moving (whoever waits for a rope or slides down it isn't trying)
@@ -620,6 +624,11 @@ func _steer(dt: float) -> void:
 		_flank = Vector3.INF
 		if tactic == "flank":
 			tactic = ""
+		if _stuck_n >= 2:              # a parked helicopter, a wreck: along it, the other side each time, further every time
+			var sd := 1.0 if _stuck_n % 2 == 0 else -1.0
+			var fl := _flat(_path[_pi] - me.global_position).normalized()
+			_aside = (Vector3(-fl.z, 0, fl.x) * sd - fl * 0.25).normalized()
+			_aside_until = game.clock + 0.5 + 0.45 * _stuck_n
 		if _stuck_n >= 5:
 			_stuck_n = 0
 			game.free_up(me)
