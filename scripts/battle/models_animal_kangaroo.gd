@@ -191,7 +191,7 @@ static func animate(m: Node3D, a: Dictionary, st: Dictionary, dt: float) -> void
 	var w5 := five * mw                    # how much it goes on five
 	var hw := (1.0 - five) * mw            # how much it bounds
 	# one step: down (both hind feet stay put), then through the air - or, on five legs, carried by paws and tail
-	var f := lerpf(lerpf(1.7, 2.25, Kit.ss(1.2, 5.0, sp)), lerpf(0.75, 1.15, Kit.ss(0.2, 1.2, sp)), five)
+	var f := lerpf(lerpf(1.7, 2.25, Kit.ss(1.2, 5.0, sp)), lerpf(0.80, 1.40, Kit.ss(0.2, 1.1, sp)), five)
 	var stride := maxf(sp / f, 0.001)
 	var duty := minf(lerpf(lerpf(0.44, 0.27, Kit.ss(1.2, 7.0, sp)), 0.52, five), 0.95 / stride)
 	var ph := fposmod(float(a["ph"]) + f * dt * Kit.ss(0.02, 0.12, sp), 1.0)
@@ -200,7 +200,7 @@ static func animate(m: Node3D, a: Dictionary, st: Dictionary, dt: float) -> void
 	var tf := (1.0 - duty) / f
 	var high := 9.8 / 8.0 * tf * tf * 1.35 * (1.0 - five)
 	var half := duty * stride * 0.5
-	var roll := lerpf(1.0, 0.55, five)     # how far the feet roll over their toes
+	var roll := lerpf(0.90, 0.42, five)     # how far the feet roll over their toes
 	var fz := 0.0
 	var fy := 0.0
 	var fp := 0.0
@@ -220,8 +220,8 @@ static func animate(m: Node3D, a: Dictionary, st: Dictionary, dt: float) -> void
 		air = sin(PI * s)
 		y = high * 4.0 * s * (1.0 - s)
 		fz = lerpf(half, -half, s * s * (3.0 - 2.0 * s))
-		fy = y * 0.95 + lerpf(0.12, 0.075, five) * air
-		fp = (-1.20 * (1.0 - Kit.ss(0.0, 0.55, s)) - 0.60 * air * (1.0 - 0.5 * five)) * roll + 0.16 * sin(PI * Kit.ss(0.65, 1.0, s))
+		fy = y * 0.92 + lerpf(0.050, 0.045, five) * air
+		fp = (-1.20 * (1.0 - Kit.ss(0.0, 0.55, s)) - 0.22 * air) * roll + 0.16 * sin(PI * Kit.ss(0.65, 1.0, s))
 		rise = cos(PI * s)
 	# ---- one small hop where it stands
 	var alert := bool(st.get("alert", false))
@@ -260,20 +260,20 @@ static func animate(m: Node3D, a: Dictionary, st: Dictionary, dt: float) -> void
 	var rock := (0.13 * sin(TAU * ph + 0.9) - 0.03) * hw * clampf(sp * 0.35, 0.3, 1.0)
 	# on five legs its behind goes up and forward over the tail while the hind legs swing
 	var hump := Kit.ss(0.0, 1.0, air) * w5
-	var pit := -lean + rock + 0.07 * up - 1.12 * w5 - 0.10 * hump
-	ps.turn(0, pit, 0.0, -bend * 0.25 * mw, Vector3(0, y * hw - 0.050 * hw - 0.03 * lean + 0.045 * up + 0.003 * br - 0.200 * w5 + 0.075 * hump + jy - 0.085 * jdip, 0.04 * lean + 0.10 * w5))
-	ps.turn(r.id("Spine"), -0.05 * lean + 0.08 * push * hw - 0.06 * air * hw + 0.02 * up - 0.16 * w5 + 0.10 * push * w5 - 0.07 * jdip + 0.05 * jair, bend * 0.3 + float(a["ly"]) * 0.10 * tall, 0.0)
+	var pit := -lean + rock + 0.07 * up - 1.35 * w5 - 0.25 * hump
+	ps.turn(0, pit, 0.0, -bend * 0.25 * mw, Vector3(0, y * hw - 0.050 * hw - 0.03 * lean + 0.045 * up + 0.003 * br - 0.200 * w5 + 0.120 * hump + jy - 0.085 * jdip, 0.04 * lean + 0.10 * w5))
+	ps.turn(r.id("Spine"), -0.05 * lean + 0.08 * push * hw - 0.06 * air * hw + 0.02 * up - 0.30 * w5 + 0.06 * push * w5 - 0.07 * jdip + 0.05 * jair, bend * 0.3 + float(a["ly"]) * 0.10 * tall, 0.0)
 	ps.turn(r.id("Chest"), 0.10 * lean + 0.06 * push * hw + 0.012 * br - 0.02 * w5, bend * 0.3 + float(a["ly"]) * 0.18 * tall, 0.0)
 	var ly: float = a["ly"]
 	var lp: float = a["lp"]
-	ps.turn(r.id("Neck"), lean * 0.42 - rock * 0.5 - 0.05 * up + lp * 0.4 + 0.62 * w5, ly * 0.35 + bend * 0.3, 0.0)
-	ps.turn(r.id("Head"), lean * 0.50 - rock * 0.5 - 0.04 * up + lp * 0.8 - 0.10 * push * hw + 0.52 * w5 - 0.05 * hump + 0.05 * jdip, ly * 0.55, 0.08 * sin(t * 0.33 + sd * 2.0) * (1.0 - mw))
+	ps.turn(r.id("Neck"), lean * 0.42 - rock * 0.5 - 0.05 * up + lp * 0.4 + 0.80 * w5 + 0.12 * hump, ly * 0.35 + bend * 0.3, 0.0)
+	ps.turn(r.id("Head"), lean * 0.50 - rock * 0.5 - 0.04 * up + lp * 0.8 - 0.10 * push * hw + 0.62 * w5 + 0.10 * hump + 0.05 * jdip, ly * 0.55, 0.08 * sin(t * 0.33 + sd * 2.0) * (1.0 - mw))
 	ps.turn(r.id("Jaw"), 0.03 - 0.04 * smoothstep(0.0, 0.3, sin(t * 0.39 + sd)) * (1.0 + sin(t * 9.0)) * (1.0 - mw), 0.05 * sin(t * 9.0 + 1.5) * (1.0 - mw))
 	# scratches its chest now and then
 	var itch := smoothstep(0.80, 0.90, sin(t * 0.31 + sd)) * tall * (1.0 - jair)
 	# forepaws on five legs: down while the hind feet are in the air (a little longer at both ends), then forward together
-	var ps0 := fposmod(ph - duty + 0.05, 1.0)
-	var pd := minf(1.0 - duty + 0.10, 0.52 / stride)
+	var ps0 := fposmod(ph - duty + 0.03, 1.0)
+	var pd := minf(1.0 - duty + 0.06, 0.42 / stride)
 	var pz := 0.0
 	var py := 0.0
 	if ps0 < pd:
@@ -298,17 +298,17 @@ static func animate(m: Node3D, a: Dictionary, st: Dictionary, dt: float) -> void
 		ps.turn(jf, 0.80 * lean + 0.12 * air * hw + 0.65 * it + 0.22 * sc + 0.25 * jair, sg * (0.55 * it + 0.25 * lean), 0.0)
 		ps.turn(ih, -0.70 * lean - 0.5 * it + 0.35 * sc + 0.06 * sin(t * 1.7 + sx * 2.0), 0.0)
 		if w5 > 0.001:
-			var p := ps.p[ih].lerp(Vector3(sg * 0.085, 0.052 + py, -0.500 + pz), w5)
+			var p := ps.p[ih].lerp(Vector3(sg * 0.085, 0.052 + py, -0.275 + pz), w5)
 			var q := ps.q[ih].slerp(Quaternion(Vector3.RIGHT, 1.12 - 7.0 * py), w5)
 			var pole := ((ps.p[jf] - (ps.p[ia] + ps.p[ih]) * 0.5).normalized()).lerp(Vector3(sg * 0.35, 0.1, 1.0), w5)
 			ps.leg(ia, jf, ih, p, 0.0, pole)
 			ps.world(ih, q)
-	ps.turn(r.id("Pack"), -0.10 * push * hw + 0.06 * air * hw + 0.9 * w5, 0.0, 0.0, Vector3(0, 0.012 * air * hw - 0.008 * push * hw + 0.012 * jair, 0))
+	ps.turn(r.id("Pack"), -0.10 * push * hw + 0.06 * air * hw + 1.0 * w5, 0.0, 0.0, Vector3(0, 0.012 * air * hw - 0.008 * push * hw + 0.012 * jair, 0))
 	# the tail, a third of its weight: down as the body goes up, up as it comes down. On five legs it's the fifth
-	var sw := 0.17 * rise * hw * clampf(sp * 0.4, 0.5, 1.0) + 0.10 * jrise
+	var sw := 0.115 * rise * hw * clampf(sp * 0.4, 0.5, 1.0) + 0.10 * jrise
 	var fl2 := Kit.ss(0.3, 0.75, lean)
 	var st5 := air * w5                     # it pushes: stretched out behind, pressed on the ground
-	ps.turn(r.id("Tail1"), lean * 0.12 - rock + sw - 0.09 * up + (1.12 + 0.10 * hump) * w5 - 0.10 * push * w5 + 0.06 * jdip - 0.10 * jair, -bend * 0.4)
+	ps.turn(r.id("Tail1"), lean * 0.12 - rock + sw - 0.09 * up + 1.35 * w5 + 0.45 * hump - 0.05 * push * w5 + 0.06 * jdip - 0.10 * jair, -bend * 0.4)
 	ps.turn(r.id("Tail2"), 0.10 * fl2 + sw * 0.8 + 0.03 * up + 0.10 * st5 - 0.05 * push * w5 - 0.02 * jdip, -bend * 0.4 + 0.02 * sin(t * 0.8))
 	ps.turn(r.id("Tail3"), 0.10 * fl2 + sw * 0.8 + 0.02 * up + 0.02 * st5, -bend * 0.3)
 	ps.turn(r.id("Tail4"), 0.02 * fl2 + sw * 0.8 + 0.02 * up - 0.05 * st5, 0.04 * sin(t * 1.3 + sd) * (1.0 - mw))

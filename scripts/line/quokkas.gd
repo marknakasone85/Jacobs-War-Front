@@ -8,7 +8,7 @@ extends Node3D
 
 const Animals := preload("res://scripts/battle/models_animal.gd")
 const MANY := 3                      # on their way at the same time
-const EVERY := 7.0                   # seconds between two of them
+const EVERY := 5.0                   # seconds between two of them
 const TAKE := 1.7                    # so near you have it
 const POCKET := 3                    # so many more than your kit carries
 const LINES := ["A quokka brought you a grenade!", "Special delivery, with a smile!", "Thank you, little one!", "One grenade, slightly furry"]
@@ -18,7 +18,7 @@ var on := false
 var play := false
 var given := 0
 var list: Array = []
-var _next := 5.0
+var _next := 1.5
 var _said := {}
 var _full_t := 0.0
 

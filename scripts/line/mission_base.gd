@@ -1394,7 +1394,7 @@ func auto_keys() -> void:
 	if game.me.riding and game.me.riding.offer != "" and _t > 22.0:
 		game.me.riding.choose()
 	var packs: Array = game.shots.packs_of(game.me)
-	if not packs.is_empty() and game.me.global_position.distance_to(packs[0]["pos"]) > 11.0:
+	if not packs.is_empty() and game.me.global_position.distance_to(packs[0]["pos"]) > 11.0 and not blow_gate():          # (the B key asks the mission first, too)
 		game.shots.set_off(game.me)
 	if game.me.downed and game.me.bleed < 8.0:
 		give_up()
