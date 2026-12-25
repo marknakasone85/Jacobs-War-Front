@@ -58,6 +58,7 @@ var _flank_until := 0.0
 var _stuck_n := 0
 var _aside_until := -1.0         # stuck on something the walking map doesn't know: a few steps to the side first
 var _aside := Vector3.ZERO
+var _aside_sd := 1.0
 var _other_way := -1.0           # until then: round the other side of a car, this side is blocked
 var _frag_t := 0.0
 var _side := 1.0
@@ -180,7 +181,7 @@ func _watch() -> void:
 	var list: Array = game.enemies_of(me)
 	for u in list:
 		var d: float = eye.distance_to(u.global_position)
-		if d > minf(SEE, game.see_far):
+		if d > minf(SEE, game.see_far) * _light_on(u):
 			continue
 		var k: float = d * (0.55 if u == target else 1.0) * (0.8 if u.uid == me.last_shooter else 1.0)
 		if u.kit_id == "e_car" or u.kit_id == "e_heli":
@@ -318,6 +319,13 @@ func _hold_post() -> void:
 		c["crouch"] = false
 	if not sees and game.clock - seen_t > 25.0 and _rng.randf() < 0.01:
 		mode = "guard"
+
+
+## A place with searchlights (level.in_the_light): in one you're seen from far away, in the dark only from near by.
+func _light_on(u: Node) -> float:
+	if me.team == 1 or not game.level.has_method("in_the_light"):
+		return 1.0
+	return 1.0 if game.level.in_the_light(u.global_position) or float(u.get("fired_t") if u.get("fired_t") != null else 0.0) > 0.0 else 0.34          # (a muzzle flash gives you away)
 
 
 func _in_cover() -> bool:
@@ -625,7 +633,9 @@ func _steer(dt: float) -> void:
 		if tactic == "flank":
 			tactic = ""
 		if _stuck_n >= 2:              # a parked helicopter, a wreck: along it, the other side each time, further every time
-			var sd := 1.0 if _stuck_n % 2 == 0 else -1.0
+			if _stuck_n == 2 or _stuck_n == 4:
+				_aside_sd = -_aside_sd
+			var sd := _aside_sd
 			var fl := _flat(_path[_pi] - me.global_position).normalized()
 			_aside = (Vector3(-fl.z, 0, fl.x) * sd - fl * 0.25).normalized()
 			_aside_until = game.clock + 0.5 + 0.45 * _stuck_n
@@ -660,24 +670,27 @@ func _round_drums(dir: Vector3) -> Vector3:
 
 ## The walking map doesn't know about cars and wrecks: slide along their sides.
 func _round_hulls(dir: Vector3) -> Vector3:
-	for h in game.hulls:
+	for q in game.hulls + game.blocks:
+		var h = q[0] if q is Array else q          # blocks: [node, half its width, half its length]
 		if not is_instance_valid(h):
 			continue
+		var hx := float(q[1]) if q is Array else 1.45
+		var hz := float(q[2]) if q is Array else 3.8
 		var p: Vector3 = h.global_transform.affine_inverse() * me.global_position
-		if absf(p.x) > 2.7 or absf(p.z) > 5.2:
+		if absf(p.x) > hx + 1.25 or absf(p.z) > hz + 1.4 or absf(p.y) > 3.0:
 			continue
 		var side := signf(p.x) if absf(p.x) > 0.25 else _side
 		var turn: bool = game.clock < _other_way          # a wall or a drum is in the way on this side
-		if turn and absf(p.z) > 3.9:
+		if turn and absf(p.z) > hz + 0.1:
 			side = -side if absf(p.x) > 0.6 else _side
 		var ax: Vector3 = _flat(h.global_basis.x).normalized()
 		var az: Vector3 = _flat(h.global_basis.z).normalized()
 		var along := az * signf(dir.dot(az) if absf(dir.dot(az)) > 0.05 else p.z)
-		if absf(p.z) > 3.9:
+		if absf(p.z) > hz + 0.1:
 			return (ax * side + dir * 0.35).normalized()         # at the nose or the tail: out to the side first
 		if turn:                       # back to the nose or the tail it came from
 			along = -along
-		return (along + ax * side * clampf(2.6 - absf(p.x), 0.0, 1.2)).normalized()
+		return (along + ax * side * clampf(hx + 1.15 - absf(p.x), 0.0, 1.2)).normalized()
 	return dir
 
 

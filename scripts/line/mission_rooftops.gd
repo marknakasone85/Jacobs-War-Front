@@ -46,6 +46,7 @@ func _set_up() -> void:
 		wall.add_child(cs)
 		n.add_child(wall)
 		_parked.append({"id": "ammo%d" % i, "node": n, "pos": at_, "up": true})
+		game.blocks.append([n, 1.25, 3.5])
 		i += 1
 
 

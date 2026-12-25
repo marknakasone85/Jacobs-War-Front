@@ -17,6 +17,12 @@ var game: Node
 var kind := ""
 var strength := 0.0
 var wind := Vector3(2, 0, 1)
+var tint := Color.WHITE:           # snow at night isn't white: a place may darken what falls
+	set(c):
+		tint = c
+		if _look:
+			_look.albedo_color = (KINDS[kind]["color"] as Color) * c
+var _look: StandardMaterial3D
 var _to := 0.0
 var _wet := 0.0                    # how wet the ground is (plan "wet": how it is at the start)
 var _rate := 1.0
@@ -106,7 +112,8 @@ func start(what: String, how_strong: float, blow := Vector3(2, 0, 1)) -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = d["color"]
+	m.albedo_color = (d["color"] as Color) * tint
+	_look = m
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y if kind == "rain" else BaseMaterial3D.BILLBOARD_PARTICLES
 	m.billboard_keep_scale = true
 	m.albedo_texture = _soft(kind == "rain")

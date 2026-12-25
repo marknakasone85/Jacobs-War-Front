@@ -108,6 +108,7 @@ func begin() -> void:
 		_engine.stream = a[0]
 		_engine.unit_size = 7.0
 		_engine.max_db = 2.0
+		_engine.volume_db = -8.0               # it hums all the time: a gun must be louder (tools/sound_levels.py)
 		_engine.pitch_scale = {"scout": 1.0, "gun": 0.85, "bomb": 1.25}[sort]
 		add_child(_engine)
 		_engine.play()

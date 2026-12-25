@@ -23,6 +23,7 @@ var game: Node
 var draw: Control
 var map: Control                    # small in the corner, big with M
 var keys: Control                   # every button, with H
+var left_end := 96.0               # where the list of what to do ends, on the left
 var font: Font
 var _hurts: Array = []              # [from, time left, how much]
 var _hit_t := 0.0
@@ -308,7 +309,11 @@ func _paint() -> void:
 		game.pixel.paint(draw, Vector2(sz.x * 0.5 - 275.0, sz.y - 74.0), 50.0)
 	_paint_mission(sz)
 	_paint_squad(sz)
-	_paint_radio(sz)
+	if Settings.line_keys:                    # the left belongs to the buttons: the radio is under the picture, like in a film
+		_paint_subtitles(sz)
+	else:
+		_paint_radio(sz)
+		_txt(Vector2(28, left_end + 30.0), "%s: show the buttons" % ("Pad up" if Keys.pad() else "H"), 15, DIM)
 	_paint_feed(sz)
 	_paint_banner(sz)
 	_paint_tip(sz)
@@ -356,7 +361,7 @@ func _paint_under_map(sz: Vector2, me: Node) -> void:
 	var r: Rect2 = map.small_rect(sz)
 	_txt(Vector2(r.end.x, r.end.y + 23), _here(me), 16, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	var pad: bool = Keys.pad()
-	_txt(Vector2(r.end.x, r.end.y + 43), "%s big map    %s buttons" % (["Back", "Pad up"] if pad else ["M", "H"]), 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_txt(Vector2(r.end.x, r.end.y + 43), "%s: big map" % ("Back" if pad else "M"), 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 ## "Bakery, upstairs", "Fish Lane"
@@ -481,6 +486,7 @@ func _paint_mission(sz: Vector2, beside := false) -> void:
 		draw.draw_rect(Rect2(c.x - w * 0.5 - 2, c.y, w + 4, 14), Color(0, 0, 0, 0.6))
 		draw.draw_rect(Rect2(c.x - w * 0.5, c.y + 2, w * m.progress, 10), GOLD if m.progress_text != "They're taking it!" else RED)
 		_txt(Vector2(c.x, c.y + 36), m.progress_text, 19, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	left_end = y
 
 
 func _paint_squad(sz: Vector2) -> void:
@@ -518,6 +524,39 @@ func _paint_radio(sz: Vector2, bottom := -1.0, middle := false) -> void:
 		_txt(Vector2(x, y), who, fs, Color(GOLD if bool(l[3]) else Color(0.62, 0.82, 1.0), a))
 		_txt(Vector2(x + ww, y), str(l[1]), fs, Color(INK, a))
 		y -= fs * 1.42
+
+
+## The latest call, under the picture like in a film: wrapped, between the squad's names and your ammo.
+func _paint_subtitles(sz: Vector2) -> void:
+	var lines: Array = game.calls.lines
+	if lines.is_empty():
+		return
+	var l: Array = lines[-1]
+	var a := clampf(float(l[2]) / 1.2, 0.0, 1.0)
+	if a <= 0.01:
+		return
+	var who := str(l[0]) + ":  "
+	var fs := 20
+	var most := minf(720.0, sz.x - 880.0)
+	var rows: Array = [who]
+	for w in str(l[1]).split(" "):
+		if _wide(rows[-1] + w, fs) > most and rows[-1] != who:
+			rows.append("")
+		rows[-1] += w + " "
+	var wide := 0.0
+	for t in rows:
+		wide = maxf(wide, _wide(str(t).strip_edges(), fs))
+	var y := sz.y - 34.0 - (rows.size() - 1) * 27.0
+	draw.draw_rect(Rect2(sz.x * 0.5 - wide * 0.5 - 14, y - 24, wide + 28, rows.size() * 27.0 + 8), Color(0.02, 0.03, 0.03, 0.5 * a))
+	for i in rows.size():
+		var t := str(rows[i]).strip_edges()
+		var x := sz.x * 0.5 - _wide(t, fs) * 0.5
+		if i == 0:
+			_txt(Vector2(x, y), who, fs, Color(GOLD if bool(l[3]) else Color(0.62, 0.82, 1.0), a))
+			_txt(Vector2(x + _wide(who, fs), y), t.substr(who.length()), fs, Color(INK, a))
+		else:
+			_txt(Vector2(x, y), t, fs, Color(INK, a))
+		y += 27.0
 
 
 func _paint_gun(sz: Vector2, me: Node) -> void:

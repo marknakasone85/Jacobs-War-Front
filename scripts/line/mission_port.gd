@@ -5,10 +5,15 @@ extends "res://scripts/line/mission_base.gd"
 
 const POUCH_REST := 14.0
 
+var quokkas: Node3D                 # they bring you grenades while you hold the quay (quokkas.gd)
 var _boat: Node3D
 var _hop_t := 0.0
 var _parcel := Vector3.INF         # where Matilda is taking a bomb pack
 var _papers := false
+var _idle := Vector3.INF           # where she is hopping to while she waits
+var _idle_way := PackedVector3Array()
+var _idle_i := 0
+var _idle_t := 3.0
 
 
 func _set_up() -> void:
@@ -108,6 +113,14 @@ func _skipped(n: int) -> void:
 func _run(dt: float, me: Vector3) -> void:
 	var n := _left()
 	_matilda(dt, me)
+	if quokkas == null and step >= 3:
+		quokkas = (load("res://scripts/line/quokkas.gd") as GDScript).new()
+		quokkas.name = "Quokkas"
+		game.add_child(quokkas)
+		quokkas.setup(game)
+	if quokkas:
+		quokkas.on = step == 3 and _phase == 2          # while the waves come
+		quokkas.play = step == 3 and _phase in [1, 3] or step == 4
 	if step in [2, 4, 5]:
 		_flush(dt, n)
 	match step:
@@ -268,6 +281,40 @@ func _matilda(dt: float, me: Vector3) -> void:
 	_hop_t = maxf(0.0, _hop_t - dt)
 	if animal and animal_state == "waiting" and animal.global_position.distance_to(me) > 18.0 and not game.cam.is_position_in_frustum(animal.global_position + Vector3(0, 0.8, 0)):
 		animal.global_position = _by(me, Vector3(2.0, 0, 2.6))
+		_idle = Vector3.INF
+	if animal and animal_state == "waiting":
+		_hop_about(dt, me)
+
+
+## A kangaroo doesn't stand about: she bounds after you, and hops here and there while you're busy.
+func _hop_about(dt: float, me: Vector3) -> void:
+	var far: float = animal.global_position.distance_to(me)
+	_idle_t -= dt
+	if far > 7.5:
+		if _idle == Vector3.INF or _idle.distance_to(me) > 5.0:
+			_idle = _by(me, Vector3(randf_range(-2.5, 2.5), 0, randf_range(1.5, 3.0)))
+			_idle_way = level.path(animal.global_position, _idle)
+			_idle_i = 1
+	elif _idle_t <= 0.0 and _idle == Vector3.INF:
+		_idle_t = randf_range(4.0, 9.0)
+		if randf() < 0.5:
+			_idle = _by(me, Vector3(randf_range(-5, 5), 0, randf_range(-5, 5)))
+			_idle_way = level.path(animal.global_position, _idle)
+			_idle_i = 1
+	var v := 0.0
+	if _idle != Vector3.INF:
+		while _idle_i < _idle_way.size() and Vector2(_idle_way[_idle_i].x - animal.global_position.x, _idle_way[_idle_i].z - animal.global_position.z).length() < 0.7:
+			_idle_i += 1
+		if _idle_i >= _idle_way.size():
+			_idle = Vector3.INF
+		else:
+			var d: Vector3 = _idle_way[_idle_i] - animal.global_position
+			d.y = 0.0
+			v = 6.0 if far > 7.5 else 3.4
+			animal.global_position += d.normalized() * v * dt
+			animal.global_position.y = lerpf(animal.global_position.y, level.ground_at(animal.global_position.x, animal.global_position.z), minf(1.0, dt * 10.0))
+			animal.rotation.y = lerp_angle(animal.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 6.0))
+	animal_does = {"speed": v} if v > 0.0 else {"hop": _idle_t > 0.0 and fmod(_idle_t, 3.1) < 0.5, "alert": true}
 
 
 func _auto() -> Vector3:

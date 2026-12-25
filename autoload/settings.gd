@@ -15,7 +15,7 @@ var radio_english := true # the radio speaks real English with the computer's ow
 var blood := true         # Hold the Line: on = the REALISTIC version, off = the FAMILY one (scripts/line/version.gd)
 var version_chosen := false          # has anybody on this computer picked one yet?
 var line_help := true     # Hold the Line: tips on the screen (its own switch: the vehicle game's may be off)
-var line_keys := false    # Hold the Line: the list of every button is on the screen (H)
+var line_keys := true     # Hold the Line: the list of every button is on the screen, middle left; H hides it (the owner, 2026-12-25)
 var args := {}
 
 
@@ -167,7 +167,7 @@ func _load() -> void:
 	blood = bool(c.get_value("game", "blood", blood))
 	version_chosen = bool(c.get_value("game", "version_chosen", version_chosen))
 	line_help = bool(c.get_value("game", "line_help", line_help))
-	line_keys = bool(c.get_value("game", "line_keys", line_keys))
+	line_keys = bool(c.get_value("game", "keys_shown", line_keys))          # (a new name: under the old one everybody has "off" saved)
 
 
 func save() -> void:
@@ -185,7 +185,7 @@ func save() -> void:
 	c.set_value("game", "blood", blood)
 	c.set_value("game", "version_chosen", version_chosen)
 	c.set_value("game", "line_help", line_help)
-	c.set_value("game", "line_keys", line_keys)
+	c.set_value("game", "keys_shown", line_keys)
 	c.save(SAVE_PATH)
 
 

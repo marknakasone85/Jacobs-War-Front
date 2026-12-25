@@ -36,6 +36,7 @@ func _set_up() -> void:
 		h.global_position = p
 		h.rotation.y = randf_range(-0.4, 0.4) + PI
 		_parked.append({"id": "heli%d" % i, "node": h, "pos": p, "up": true})
+		game.blocks.append([h, 1.6, 4.6])
 		i += 1
 	i = 0
 	for p in level.spots.get("tanks", []):

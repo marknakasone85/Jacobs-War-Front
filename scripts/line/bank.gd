@@ -16,11 +16,12 @@ const LOUD := {
 	"guns/shotgun_far": 6.8, "guns/shotgun_near": 4.5, "guns/smg_far": 10.4, "guns/smg_near": 6.8,
 	"guns/sniper_far": 5.2, "guns/sniper_near": 5.2, "hit/metal": 7.5, "hit/stone": -8.3, "hit/wood": -17.6,
 	"loop": -6.0, "reload/pistol": -5.0, "reload/pump": -17.5, "reload/rifle": -8.4, "reload/rifle_b": -12.5,
-	"reload/shotgun": -0.1, "step/concrete": -12.2, "step/grass": -1.0, "step/gravel": -7.7, "step/mud": -4.6,
-	"step/snow": -8.0, "step/stairs": -13.7, "step/stone": -6.7, "step/wood": -16.2, "weather/siren": 14.7,
-	"weather/thunder": -6.0, "ape/drum": 3.0, "ape/grunt": -4.0, "ape/hoot": 1.0, "ape/munch": -10.0, "ape/slam": 6.0}
+	"reload/shotgun": -17.0, "knife/swish": -15.0, "fire/crackle": -11.0, "step/concrete": -12.2, "step/grass": -1.0, "step/gravel": -7.7, "step/mud": -4.6,
+	"step/snow": -13.0, "step/stairs": -13.7, "step/stone": -6.7, "step/wood": -16.2, "weather/siren": 14.7,
+	"weather/thunder": -6.0, "ape/drum": 0.0, "ape/grunt": -5.0, "ape/hoot": -6.0, "ape/munch": -20.0, "sloth/up": -10.0, "sloth/stars": -6.0, "ape/slam": 6.0}
 ## The same for your own gun, hands and feet (play_flat).
 const MINE := {
+	"knife/swish": -8.0,
 	"guns/ak_near": 13.9, "guns/mg_near": 18.8, "guns/pistol_near": 15.5, "guns/rifle_near": 15.0,
 	"guns/shotgun_near": 18.4, "guns/smg_near": 16.3, "guns/sniper_near": 20.1, "reload/pistol": -14.0,
 	"reload/pump": -16.6, "reload/rifle": -8.5, "reload/rifle_b": -14.1, "reload/shotgun": -17.6,

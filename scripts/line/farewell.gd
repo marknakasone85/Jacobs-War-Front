@@ -230,6 +230,13 @@ func _make() -> void:
 					var baby: Node3D = Animals.build("gorilla", 5)
 					back.add_child(baby)
 					_more.append([baby, {"ride": true}])
+	if kind == "kangaroo" and Animals.kinds().has("quokka"):          # the grenade delivery has come along
+		for i in 3:
+			var n: Node3D = Animals.build("quokka", i)
+			add_child(n)
+			n.global_position = _ground(_at + Basis(Vector3.UP, yaw) * Vector3([-0.62, 0.70, 1.15][i], 0, [-0.75, -0.90, -0.35][i]))
+			n.rotation.y = yaw + [0.35, -0.2, -0.6][i]
+			_more.append([n, {"speed": 0.0, "sit": true, "quokka": i}])
 	# the fire team, in a half circle: two of them kneel beside it, the others stand behind
 	var cloth := str(game.level_info.get("cloth", "desert"))
 	var small := lift > 0.0 or s < 1.05
@@ -438,6 +445,10 @@ func _clear(to: Vector3, pos: Vector3) -> Vector3:
 func _live(dt: float) -> void:
 	Animals.animate(_pet, _pet_st, dt)
 	for m in _more:
+		if m[1].has("quokka"):
+			m[1]["happy"] = maxf(0.0, sin((_t - 0.7 * int(m[1]["quokka"])) * 3.2)) if _cut in [1, 3] and _t > 0.7 * int(m[1]["quokka"]) else 0.0
+			Animals.animate(m[0], m[1], dt)
+			continue
 		if _cut == 3 and m[1].has("sit"):
 			m[1]["sit"] = false
 			m[1]["beat"] = _t > 1.0

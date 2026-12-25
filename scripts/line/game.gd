@@ -98,6 +98,7 @@ var ice: Array = []                 # slippery patches: [x, y, r] on the plan
 var night: CanvasLayer
 var marked := {}                    # enemy uid -> until when everybody knows where they are
 var hulls: Array = []               # cars and wrecks: brains walk round them
+var blocks: Array = []              # parked things the walking map doesn't know: [node, half its width, half its length]
 
 
 ## Sharp screens have four times the pixels: draw fewer and sharpen them (FSR). If the game still runs slowly, step down.
