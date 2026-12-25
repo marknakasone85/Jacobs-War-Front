@@ -135,6 +135,7 @@ static func _own(n: Node, root: Node) -> void:
 ## (pcol) and shader masks (CUSTOM0.g / .b = m1 / m2, or per vertex in pmask), snow on faces looking up (up_m1).
 class SB extends K.MB:
 	var pskin := {}
+	var pskin4 := {}              # the same with up to four bones: [b0, b1, b2, b3, w0, w1, w2, w3] (the skin of a wing)
 	var pcol := {}
 	var pmask := {}
 	var fixed: Array = []
@@ -175,6 +176,11 @@ class SB extends K.MB:
 			_bn.append(0)
 			_bw.append(0.0)
 			_bw.append(0.0)
+			if not pskin4.is_empty() and pskin4.has(p):
+				var w4: Array = pskin4[p]
+				for k in 4:
+					_bn[_bn.size() - 4 + k] = int(w4[k])
+					_bw[_bw.size() - 4 + k] = float(w4[4 + k])
 			_rp.append(p.x)
 			_rp.append(p.y)
 			_rp.append(p.z)

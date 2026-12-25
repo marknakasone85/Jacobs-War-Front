@@ -664,3 +664,170 @@ func _crane() -> void:
 		await pic(q[0])
 	await film(4.0)
 	await pic("z_end")
+
+
+# ---------------------------------------------------------------- 8 the Ember Queen
+func _dragon() -> void:
+	await film(2.4)
+	await pic("a_island")
+	m._film_all = 9.0
+	m.skip_film()
+	me_at(172, 11, m.at(164, 40))
+	m._told["sh1"] = true
+	m._told["sh2"] = true
+	await film(0.6)
+	face(m.at(164, 40))
+	m._send_shadow(m.at(120, 12), m.at(214, 40), 3.0)
+	await film(1.35)
+	await pic("b_shadow")
+	m._meet_her()
+	for q in [["c_eyes", 3.0], ["d_comes", 3.6], ["e_lands", 1.6], ["f_name", 2.4]]:
+		await film(q[1])
+		await pic(q[0])
+	m._film_all = 9.0
+	m.skip_film()
+	await film(0.4)
+	b.calm_t = 1e6
+	b.tired = 0.5
+	b._legs = []
+	b.put_air(m.at(150, 44) + Vector3(0, 11, 0), Vector3(12, 0, 3))
+	me_at(172, 9, b.global_position + Vector3(0, 4, 0))
+	man(0, 170, 14, b.eye())
+	man(1, 175, 13, b.eye())
+	await film(0.9)
+	face(b.global_position + Vector3(0, 4, 0))
+	await film(0.2)
+	await pic("g_flies")
+	# a line of fire
+	b.calm_t = 0.0
+	b.target = g.squad()[0]
+	b._pick_t = 1e6
+	b._legs = []
+	b.put_air(m.at(196, 46) + Vector3(0, 12, 0), Vector3(-12, 0, -3))
+	me_at(174, 8, m.at(170, 26))
+	g.me.hp = 1e6
+	b._begin_strafe()
+	await film(2.0)
+	face(b.eye())
+	await pic("h_lane")
+	await film(1.35)
+	face(b.global_position + Vector3(0, -1, 0))
+	await pic("i_strafe")
+	await film(1.6)
+	# she dives
+	b._stop_act()
+	b._legs = []
+	b.put_air(m.at(176, 48) + Vector3(0, 13, 0), Vector3(-6, 0, 10))
+	me_at(170, 9, b.global_position)
+	b.target = g.me
+	b._begin_grab()
+	await film(1.9)
+	face(b.eye())
+	await pic("j_dive")
+	await film(2.2)
+	if b.carried == null:
+		print("SHOW she missed me")
+	face(b.weak_point())
+	await film(0.2)
+	await pic("k_carried")
+	b.let_go()
+	b._stop_act()
+	b._legs = []
+	# she lands beside the tank, breathes fire, and gets wet
+	me_at(174, 9.5, b.global_position)
+	man(0, 171, 12, m.at(160, 24))
+	man(1, 176, 13, m.at(160, 24))
+	b.target = g.me
+	b.put_air(m.at(150, 40) + Vector3(0, 13, 0), Vector3(6, 0, 8))
+	b.mood = "fight"
+	b._wait = 1e6
+	b.tired = 1.0
+	b._air_n = 3
+	b._come_down()
+	await film(2.2)
+	face(b.global_position + Vector3(0, 5, 0))
+	await pic("l_landing")
+	b.stay = 1e6
+	await film(2.4)
+	b._wait = 1e6
+	b._stop_act()
+	face(b.global_position.lerp(b.by_tank.global_position, 0.5) + Vector3(0, 5, 0))
+	await film(0.3)
+	await pic("m_tank")
+	b.target = g.squad()[0]
+	man(0, 160, 6, b.eye())
+	b.begin("breath")
+	await film(3.3)
+	face(b.global_position + Vector3(0, 4, 0))
+	await pic("n_breath")
+	await film(1.8)
+	b._stop_act()
+	b.by_tank.dump(g.me)
+	face(b.global_position.lerp(b.by_tank.global_position, 0.6) + Vector3(0, 3.5, 0))
+	await film(0.62)
+	await pic("o_splash")
+	await film(1.4)
+	b.stun_t = 60.0
+	face(b.weak_point() - Vector3(0, 0.6, 0))
+	await film(0.4)
+	await pic("p_soaked")
+	b.stun_t = 0.0
+	b.mood = "own"
+	b.ask("sit", 0.0, 0.2)
+	b._stop_act()
+	b.put(m.at(160, 26), PI)
+	me_at(171, 12, b.eye())
+	await film(0.8)
+	b.target = g.me
+	b.begin("wings")
+	await film(1.35)
+	face(b.global_position + Vector3(0, 5, 0))
+	await pic("q_wings")
+	await film(1.8)
+	# at the Keep: Lotus, the egg
+	m._begin(4)
+	b._stop_act()
+	b.calm_t = 1e6
+	b.mood = "fight"
+	b.waits = false
+	m.fin = "dry"
+	for t in m._tanks:
+		t.fill = 0.0
+		t.refill = 1e6
+	b.tanks = []
+	b.air = true
+	b._legs = []
+	b.global_position = m.at(170, 160) + Vector3(0, 8, 0)
+	m._sit_down_there()
+	m._call_lotus()
+	m._lotus.global_position = m.at(162, 159)
+	m._lotus_i = m._lotus_way.size() - 1
+	me_at(158, 157.5, b.global_position)
+	await film(3.4)
+	face(b.global_position.lerp(m._lotus.global_position, 0.55) + Vector3(0, 3, 0))
+	await film(0.3)
+	await pic("r_lotus")
+	m._used({"id": "lotus"})
+	await film(1.05)
+	await pic("s_bucket")
+	await film(2.4)
+	face(b.eye())
+	await pic("t_sits")
+	me_at(160, 173.4, m._egg.global_position)
+	await film(0.8)
+	face(m._egg.global_position + Vector3(0, 0.4, 0))
+	await film(0.3)
+	await pic("u_egg")
+	m._egg_job()
+	m._used({"id": "egg"})
+	me_at(168, 160.5, b.eye())
+	await film(3.2)
+	face(b.eye())
+	await film(0.4)
+	await pic("v_give")
+	m._used({"id": "give"})
+	for q in [["w_home1", 3.4], ["x_home2", 4.4], ["y_home3", 3.6], ["y_home4", 1.3], ["y_quiet", 4.6]]:
+		await film(q[1])
+		await pic(q[0])
+	await film(6.0)
+	await pic("z_end")

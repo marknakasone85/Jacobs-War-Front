@@ -93,7 +93,27 @@ const ROWS := [
 				"say": ["Steam! Get out from under it!", "It's going to boil us! Out!", "Hot! Hot! Get away from its feet!"]},
 			"swing": {"kind": "fan", "near": 6.0, "far": 19.0, "face": 0.7, "from": 2, "wind": 1.5, "rest": 1.0, "cd": 7.0, "dmg": 140.0, "push": 10.0, "r": 17.0, "half": 0.95, "w": 2.2, "walls": [5.0, 420.0],
 				"say": ["It's swinging a box! Get back!", "Wrecking ball! Out of the way!", "Duck! No, don't duck! RUN!"]}}},
-	{"n": 8, "id": "dragon", "name": "The Ember Queen", "title": "the dragon of the volcano", "level": "fortress", "where": "The fortress, and what lives above it."},
+	{"n": 8, "id": "dragon", "name": "The Ember Queen", "title": "the dragon of the volcano", "level": "fortress", "where": "The fortress, and what lives above it.",
+		"counts": "Cold showers", "trick": "Put her fire out: shoot the water tank when she has landed beside it. And find out why she's so angry.", "clock": "Scorn's volcano island. 06:05, sunrise.",
+		"end": "THE EMBER QUEEN IS HOME", "story": "The boats can land again. She waves at them. Sort of.\nSome nights you can hear a second, very small roar.",
+		"model": "dragon", "scale": 1.0, "wide": 2.6, "hp": 27000.0, "walk": 3.2, "run": 5.2, "turn": 1.5, "stand": 13.0,
+		"skin": 0.05, "hard": 0.22, "weak": 1.0, "throat": 1.0, "bang": 0.5, "roar": "roar_dragon",
+		"weak_name": "the cracks in her chest, when her fire is out", "stun": 8.0, "faces": true, "puff": 900.0,          # puff: how much she takes in the air before she has to land
+		"toy": {"scale": 0.043, "turn": 202.0, "st": {"trail": [0.5, 0.6, 0.6, 0.55, 0.5, 0.4], "lid": 0.25, "ember": 1.6}},
+		"attacks": {
+			"strafe": {"kind": "none", "near": 999.0, "far": 0.0, "wind": 2.1, "rest": 0.5, "cd": 6.0, "dmg": 140.0, "r": 40.0, "wide": 5.0, "w": 2.4,
+				"say": ["She's coming in! Fire along the ground! Sideways!", "Line of fire! Get out of the lane!", "She's lining up! Left or right, GO!"]},
+			"grab": {"kind": "none", "near": 999.0, "far": 0.0, "wind": 2.2, "rest": 1.0, "cd": 12.0, "dmg": 45.0, "r": 2.6, "w": 1.7,
+				"say": ["She's diving! Run! Don't stop!", "Look up! She wants to take somebody along!", "Dive! DIVE! I mean SHE's diving! You run!"]},
+			"spit": {"kind": "none", "near": 999.0, "far": 0.0, "wind": 1.0, "rest": 0.6, "cd": 5.0, "dmg": 145.0, "push": 4.0, "r": 4.2, "n": [2, 3, 4], "w": 1.8, "walls": [3.5, 260.0],
+				"say": ["Fireballs! Keep moving!", "She's spitting! Out of the red!", "Incoming! Hot ones!"]},
+			"land": {"kind": "none", "near": 999.0, "far": 0.0, "wind": 2.3, "rest": 0.6, "cd": 0.0, "dmg": 110.0, "push": 8.0, "r": 5.2},
+			"breath": {"kind": "fan", "near": 5.0, "far": 24.0, "face": 0.6, "wind": 1.8, "time": 2.2, "rest": 1.2, "cd": 5.0, "dmg": 118.0, "r": 25.0, "half": 0.36, "w": 2.6,
+				"say": ["Fire! Behind something! NOW!", "She's breathing in! Get out from in front of her!", "Fire! Behind a wall!"]},
+			"tail": {"kind": "fan", "near": 0.0, "far": 14.0, "back": true, "wind": 1.1, "rest": 0.9, "cd": 4.0, "dmg": 140.0, "push": 9.0, "r": 14.0, "half": 1.05, "w": 2.6, "walls": [3.5, 300.0],
+				"say": ["Tail! TAIL!", "Behind her! Tail! Get back!"]},
+			"wings": {"kind": "fan", "near": 0.0, "far": 14.0, "face": 1.0, "wind": 1.35, "rest": 1.0, "cd": 6.0, "dmg": 80.0, "push": 14.0, "r": 13.0, "half": 1.15, "w": 2.2, "walls": [3.0, 200.0],
+				"say": ["Wings! Hold on to your hat!", "She's going to blow us off the island! Get back!"]}}},
 ]
 ## How much it can take, how fast it is again, how much each of your team's shots counts next to yours. patience: after so many seconds
 ## in one phase every hit counts for more and more (up to three times), so nobody is stuck in it for ever.

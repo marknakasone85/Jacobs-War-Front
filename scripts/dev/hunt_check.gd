@@ -922,3 +922,335 @@ func _crane() -> void:
 	await wait(0.5)
 	ok("it's over and the numbers come", m.done and g.hud._end != null)
 	ok("coins", int(m.coins[0][1]) > 0, str(m.coins))
+
+
+# ---------------------------------------------------------------- 8 the Ember Queen
+## She stands at a tank of this phase, and nothing happens by itself.
+func _at_tank(i := 0) -> Node:
+	b.let_go()
+	b._stop_act()
+	b._legs = []
+	b.stun_t = 0.0
+	b.open_t = 0.0
+	b.ask("sit", 0.0, 0.1)
+	b.mood = "fight"
+	b.calm_t = 0.0
+	b._wait = 1e6
+	b.air = true
+	var t: Node = b.tanks[i % b.tanks.size()]
+	t.fill = 1.0
+	t.hurt = 0.0
+	t._fall_t = -1.0
+	stand(t.global_position + Vector3(9.0, 0, 12.0), t.where())
+	b.target = g.me
+	b._pick_t = 1e6
+	var l: Array = b._spot_by_tank()
+	b.by_tank = l[0]
+	b.global_position = l[1]
+	b.yaw = 0.0
+	b._touch_down(l[1])
+	b.stay = 1e6
+	b._wait = 1e6
+	return l[0]
+
+
+## In the air, and she does only what she's told.
+func _up_there(where: Vector3, v := Vector3(0, 0, -13)) -> void:
+	b.let_go()
+	b._stop_act()
+	b.stun_t = 0.0
+	b.ask("sit", 0.0, 0.1)
+	b.mood = "fight"
+	b.calm_t = 0.0
+	b.put_air(where, v)
+	b._wait = 1e6
+	b.tired = 0.0
+	b._air_n = 0
+	b.target = g.me
+	b._pick_t = 1e6
+
+
+func _dragon() -> void:
+	ok("she isn't there yet, and nobody shoots at her", not b.visible and b.downed and b.mood == "sleep")
+	await _walk_in([[160, 15.5], [160, 23], [160, 30]])
+	ok("she's in the air", b.air and b.visible and b.global_position.y > 2.0, "%.1f m" % b.global_position.y)
+	# the tanks: she can land beside every one of them, and people get there, too
+	for n in 3:
+		m._zone(n + 1)
+		var bad_ := ""
+		var home: Vector3 = m.level.near(m.at(m.CHECKS[n][0], m.CHECKS[n][1]))
+		for t in b.tanks:
+			var spots := 0
+			for i in 8:
+				var q: Vector3 = t.global_position + Vector3(cos(TAU * i / 8.0), 0, sin(TAU * i / 8.0)) * 5.0
+				if b.ways.stands(q) and absf(b.floor_at(q) - t.global_position.y) < 0.8:
+					spots += 1
+			var foot: Vector3 = m.level.near(t.global_position + Vector3(3.4, 0, 3.4))
+			var way: PackedVector3Array = m.level.path(home, foot)
+			if spots < 2 or way.is_empty() or way[-1].distance_to(foot) > 1.5:
+				bad_ += "%s: %d places to land, %s; " % [str(g.plan_of(t.global_position)), spots, "no way there" if way.is_empty() else "%.1f m short" % way[-1].distance_to(foot)]
+		ok("phase %d: she can land beside every tank, and you can walk there" % (n + 1), bad_ == "", bad_)
+		m._check = home
+		var lost_ := 0
+		var where_ := ""
+		var back: Vector3 = g.me.global_position
+		for i in 120:                          # wherever she lets go of somebody, there's room, and a way home
+			var p: Vector3 = b.roost + Vector3(randf_range(-28, 28), 0, randf_range(-24, 24))
+			p.y = b.floor_at(p)
+			b.carried = g.me
+			g.me.riding = b.seat
+			g.me.global_position = p + Vector3(0, 9.0, 0)
+			b.let_go()
+			var l := lost(g.me)
+			if l != "" or absf(g.me.global_position.y - b.roost.y) > 7.0:
+				lost_ += 1
+				where_ = "%s at %s" % [l, str(g.plan_of(g.me.global_position))]
+		ok("phase %d: wherever she lets go of you, there's room and a way home" % (n + 1), lost_ == 0, "%d of 120 %s" % [lost_, where_])
+		var thrown := ""                       # her wings and her tail blow you off your feet: over a wall, perhaps, but never out of the world
+		for i in 14:
+			var p: Vector3 = b.room_by(b.roost + Vector3(randf_range(-26, 26), 0, randf_range(-20, 20)))
+			g.me.global_position = p + Vector3(0, 0.1, 0)
+			g.me.hp = 1e6
+			var a := TAU * i / 14.0
+			b.hurt(g.me, 1.0, p - Vector3(cos(a), 0, sin(a)) * 3.0, 14.0, "wings")
+			await wait(2.6)
+			var l := lost(g.me)
+			if l != "":
+				thrown += l + "; "
+		ok("phase %d: thrown about by her wings you still find your way home" % (n + 1), thrown == "", thrown)
+		g.me.global_position = back
+	m._zone(1)
+	m._check = m.at(m.CHECKS[0][0], m.CHECKS[0][1])
+	# with a gun, while she flies
+	_up_there(b.roost + Vector3(18, 11, 0))
+	stand(m.at(160, 11), b.chest())
+	g.me.hp = 1e6
+	await wait(0.4)
+	var hp0: float = b.hp
+	var secs := 0.0
+	while b.tired < 0.5 and secs < 12.0:
+		g.me.guns[g.me.slot]["ammo"] = 30
+		await fire(0.5, func() -> Vector3: return b._hit_at("Body") + b._vel * 0.02)
+		secs += 0.5
+	ok("in the air every gun counts", hp0 - b.hp > 80.0 and b.tired > 0.3, "%s: %.0f less and %.2f tired in %.1f s" % [str(g.me.gun()["id"]), hp0 - b.hp, b.tired, secs])
+	b._wait = 0.5
+	secs = 0.0
+	while b.air and secs < 40.0:
+		await wait(0.25)
+		secs += 0.25
+		g.me.hp = 1e6
+	ok("and she comes down soon", not b.air and b.by_tank != null, "after %.0f s, %.1f m from the tank" % [secs, b.global_position.distance_to(b.by_tank.global_position) if b.by_tank else 999.0])
+	# nobody does anything: she takes off again, and that counts for nothing
+	var t: Node = _at_tank(1)
+	b.stay = 2.0
+	b._ground_n = 1
+	await wait(3.0)
+	ok("dry, she's up again after a while", b.air and not b.tricked)
+	# water over nobody
+	t.fill = 1.0
+	t.dump(g.me)
+	await wait(1.0)
+	ok("water that misses her does nothing", b.mood == "fight" and not b.tricked)
+	var t0 := 0.0
+	while not t.full() and t0 < 60.0:
+		await wait(1.0)
+		t0 += 1.0
+	ok("the tank fills up again", t.full(), "after %.0f s" % t0)
+	# her tank, with the gun
+	t = _at_tank(1)
+	await wait(1.4)
+	ok("you're told to shoot the tank", b.aim_spot.distance_to(t.where()) < 0.1)
+	secs = 0.0
+	while t.full() and secs < 8.0:
+		g.me.guns[g.me.slot]["ammo"] = 30
+		await fire(0.25, func() -> Vector3: return t.where())
+		secs += 0.25
+	await wait(0.8)
+	ok("shoot it, and she's soaked", b.mood == "stun" and b.tricked and b.doing == "wet", "%s after %.1f s" % [b.mood, secs])
+	await wait(1.3)
+	stand(b.global_position + b.look() * 13.0 + Vector3(2.0, 0, 0), b.weak_point())
+	await wait(0.4)
+	hp0 = b.hp
+	await fire(1.0, func() -> Vector3: return b.weak_point())
+	ok("then the cracks in her chest count", hp0 - b.hp > 120.0, "%.0f less in a second" % (hp0 - b.hp))
+	b._stop_act()
+	b.tricked = false
+	# a line of fire: on it, and in a house beside it
+	for k in 2:
+		_up_there(b.roost + Vector3(26, 11, 12), Vector3(-13, 0, 0))
+		stand(m.at(158, 14) if k == 0 else m.at(145.5, 39.5), m.at(160, 40))
+		await wait(0.3)
+		g.me.hp = g.me.max_hp
+		g.me.armor = 0.0
+		g.safe_until.clear()
+		b._begin_strafe()
+		await wait(4.6)
+		if k == 0:
+			ok("her line of fire hurts", g.me.hp < g.me.max_hp - 15.0, "%.0f" % (g.me.max_hp - g.me.hp))
+		else:
+			ok("not in a house", g.me.hp > g.me.max_hp - 1.0, "%.0f" % (g.me.max_hp - g.me.hp))
+		if g.me.downed:
+			g.me.get_up(1.0)
+	# she dives: who stands still flies along
+	for k in 3:
+		m.fires.clear()
+		_up_there(b.roost + Vector3(20, 11, 14), Vector3(-10, 0, -8))
+		stand(m.at(206, 29.5) if k == 1 else m.at(172, 10), m.at(140, 29.5) if k == 1 else m.at(140, 10))          # (there's room to run)
+		await wait(0.3)
+		g.me.hp = 1e6
+		g.safe_until.clear()
+		b._begin_grab()
+		var got := false
+		for f in 200:
+			await physics_frame
+			if k == 1:
+				g._yaw = PI * 0.5
+				press("forward", true)
+				press("sprint", true)
+			if b.carried == g.me:
+				got = true
+				break
+		press("forward", false)
+		press("sprint", false)
+		if k == 1:
+			ok("run, and she doesn't get you", not got)
+			continue
+		ok("stand still, and she takes you along", got)
+		await wait(1.6)
+		if k == 2:                              # shoot her: she lets go sooner
+			for i in 30:
+				b.take_hit(60.0, g.me.eye(), g.me.uid, b.weak_point(), "bullet")
+		t0 = 0.0
+		while g.me.riding != null and t0 < 14.0:
+			await wait(0.25)
+			t0 += 0.25
+		await wait(0.5)
+		ok("she puts you down again" + (", sooner when you shoot her" if k == 2 else ""), g.me.riding == null and lost(g.me) == "" and (k == 0 or t0 < 2.6), "after %.1f s %s" % [t0, lost(g.me)])
+	b.carried = g.me
+	g.me.riding = b.seat
+	g.me.seat = Vector3(0, -2.7, 0)
+	b._held_t = 0.0
+	b._held_hurt = 0.0
+	await wait(0.2)
+	g.me.armor = 0.0
+	g.me.hp = 1.0
+	g.safe_until.clear()
+	g.me.take_hit(900.0, b.global_position, b.uid, g.me.chest(), "beast")
+	await wait(1.7)
+	await tap("up")
+	await wait(0.4)
+	ok("down while she has you: you start again on your feet", g.me.active() and g.me.riding == null and lost(g.me) == "", lost(g.me))
+	b.air = false
+	b._legs = []
+	b.doing = "ground"
+	await _solid([[166, 28], [178, 14]], [[137, 38], [170, 40], [208, 31], [112, 31], [99, 45], [224, 40]])
+	# the phases
+	b.again(0.0)
+	b.stun_t = 0.0
+	b.tricked = false
+	b._lose(1e6, "me")
+	ok("without the trick a phase doesn't end", b.phase == 1 and b.hp > b.max_hp * 2.0 / 3.0 + 1.0)
+	for u in [g.me] + g.squad():
+		u.hp = 1.0
+		u.armor = 0.0
+		g.safe_until.clear()
+		u.take_hit(500.0, b.global_position, b.uid, u.chest(), "beast")
+	ok("everybody's down", g.me.downed)
+	await wait(1.7)
+	await tap("up")
+	await wait(0.3)
+	ok("Space: this phase again, not the whole hunt", m.step == 2 and g.me.active() and b.mood == "fight" and b.air, "step %d, %s" % [m.step, b.mood])
+	ok("she leaves you alone for a moment", b.calm_t > 3.0)
+	for n in 2:
+		b._stop_act()
+		b.calm_t = 0.0
+		b.mood = "fight"
+		b.trick(0.1, 3.0)
+		b._lose(1e6, "me")
+		t0 = 0.0
+		while (m.step < 3 + n or m.filming()) and t0 < 40.0:
+			await wait(0.5)
+			t0 += 0.5
+			g.me.hp = g.me.max_hp
+		ok("phase %d follows" % (n + 2), m.step == 3 + n and b.phase == 2 + n and b.mood == "fight", "after %.0f s, %s" % [t0, b.mood])
+		ok("you're up there with her", lost(g.me) == "" and absf(g.me.global_position.y - b.roost.y) < 2.0 and Vector2(g.me.global_position.x - b.roost.x, g.me.global_position.z - b.roost.z).length() < 34.0, "%s %s" % [str(g.plan_of(g.me.global_position).snappedf(1.0)), lost(g.me)])
+	# the last bucket
+	b.calm_t = 0.0
+	g.me.hp = 1e6
+	b._lose(1e6, "me")
+	await wait(0.5)
+	ok("in the end there's no water left", m.fin == "dry" and m._tanks.all(func(q): return not q.full()), m.fin)
+	t0 = 0.0
+	while not m.has_job("lotus") and t0 < 60.0:
+		await wait(0.5)
+		t0 += 0.5
+		g.me.hp = 1e6
+	ok("Lotus comes up the stairs", m.has_job("lotus"), "after %.0f s, at %s" % [t0, str(g.plan_of(m._lotus.global_position).snappedf(0.1)) if m._lotus else "nowhere"])
+	ok("and the Queen sits between you and nothing you need", not b.air and b.global_position.distance_to(m._lotus.global_position) > 12.0, "%.0f m" % b.global_position.distance_to(m._lotus.global_position))
+	for u in [g.me] + g.squad():                 # down so near the end: that part goes on, Lotus doesn't go away
+		u.hp = 1.0
+		u.armor = 0.0
+		g.safe_until.clear()
+		u.take_hit(500.0, b.global_position, b.uid, u.chest(), "beast")
+	await wait(1.7)
+	await tap("up")
+	await wait(4.5)
+	ok("down before the last bucket: she lands again, and Lotus is still there", g.me.active() and m.fin == "dry" and m.has_job("lotus") and not b.air and b.mood == "fight", "%s %s %s" % [m.fin, b.mood, "air" if b.air else "ground"])
+	g.me.hp = 1e6
+	stand(m._lotus.global_position + Vector3(-1.5, 0, 3.0), m._lotus.global_position)
+	await wait(0.4)
+	press("use", true)
+	await wait(1.0)
+	press("use", false)
+	await wait(1.6)
+	ok("hold E, and that was the last bucket", m.fin == "egg" and b.downed and b.mood == "own", "%s %s" % [m.fin, b.mood])
+	await wait(4.0)
+	ok("now the egg", m.has_job("egg") and not m.tasks.is_empty())
+	var home2: Vector3 = m.level.near(m.checkpoint())
+	var way2: PackedVector3Array = m.level.path(home2, m.level.near(m._egg_home))
+	ok("you can walk to it", not way2.is_empty() and way2[-1].distance_to(m._egg_home) < 2.6, "%.1f m short" % (way2[-1].distance_to(m._egg_home) if not way2.is_empty() else 99.0))
+	for k in 2:
+		stand(m._egg.global_position + Vector3(0.9, 0, 1.3), m._egg.global_position)
+		await wait(0.4)
+		press("use", true)
+		await wait(1.4)
+		press("use", false)
+		await wait(0.2)
+		ok("hold E: you have it in your arms", m.fin == "carry" and m.egg_with == g.me, m.fin)
+		if k == 0:
+			var shots: int = g.me.shot_count
+			await fire(0.6, func() -> Vector3: return b.eye())
+			ok("both hands full: no shooting", g.me.shot_count == shots, "%d shots" % (g.me.shot_count - shots))
+			stand(m.at(160, 163), b.eye())
+			await wait(0.3)
+			g.me.armor = 0.0
+			g.me.hp = 1.0
+			g.safe_until.clear()
+			g.me.take_hit(500.0, b.global_position, 0, g.me.chest(), "fire")
+			await wait(0.4)
+			ok("you go down: the egg is all right, and somebody can fetch it", m.fin == "egg" and m.has_job("egg") and m._egg.global_position.distance_to(g.me.global_position) < 6.0, m.fin)
+			await wait(1.4)
+			await tap("up")
+			await wait(0.5)
+			ok("and it goes on from there", g.me.active() and m.fin == "egg" and b.downed, "%s %s" % [m.fin, b.mood])
+	var hurt_ := 0.0
+	stand(m.at(163, 161), b.eye())
+	g.me.hp = g.me.max_hp
+	for i in 60:
+		await wait(0.1)
+		hurt_ = maxf(hurt_, g.me.max_hp - g.me.hp)
+	ok("she sees it and does nothing to you", hurt_ < 1.0 and float(b._want.get("bow", 0.0)) == 1.0, "%.0f" % hurt_)
+	var gv: Dictionary = g.uses.filter(func(u): return str(u["id"]) == "give")[0]
+	stand(gv["pos"], b.eye())
+	await wait(0.4)
+	ok("you can stand in front of her", lost(g.me) == "", lost(g.me))
+	press("use", true)
+	await wait(2.0)
+	press("use", false)
+	await wait(0.4)
+	ok("hold E, and she has it back", m.step == 5 and m.filming() and m.fin == "given", "step %d %s" % [m.step, m.fin])
+	await wait(0.6)
+	await tap("up")
+	await wait(0.6)
+	ok("it's over and the numbers come", m.done and g.hud._end != null)
+	ok("coins", int(m.coins[0][1]) > 0, str(m.coins))
