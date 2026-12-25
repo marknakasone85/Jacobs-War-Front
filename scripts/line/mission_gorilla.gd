@@ -235,9 +235,9 @@ func _meeting(dt: float, me: Vector3) -> void:
 			for u in game.uses:
 				if str(u["id"]) == "banana":
 					u["pos"] = p + Vector3(0, 0.8, 0)
-			if d > 9.0:                        # you walk off: he waits
+			if d > 4.0 and a["job"] == "stay" and _meet_t > 1.5:          # not close enough yet, or you walked off: he comes to you
 				a["job"] = "go"
-				a["goal"] = me + (p - me).normalized() * 3.0
+				a["goal"] = me + (p - me).normalized() * 2.8
 		4:
 			if _meet_t > 1.15:
 				_meet = 5
@@ -571,7 +571,7 @@ func _auto() -> Vector3:
 		2:
 			if _meet == 0:
 				return _spot("clearing")
-			return Vector3.INF
+			return troop.boss() if _meet == 3 and game.me.global_position.distance_to(troop.boss()) > 3.8 else Vector3.INF
 		3:
 			return _by(_spot("camp"), Vector3(-8, 0, 0)) if _left() > 0 else _spot("camp")
 		4:

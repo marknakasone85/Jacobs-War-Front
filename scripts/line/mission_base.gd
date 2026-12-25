@@ -35,6 +35,7 @@ var crates: Array = []            # green ammo boxes
 var gates: Array = []             # shut gates for the map: [[x0, y0], [x1, y1]] in the plan
 var animal: Node3D                # the level's helper
 var _sweep_t := 4.0
+var _tries := 0                   # how often you had to start again in this mission
 var new_medals := 0                # earned with this level just now
 var auto_runs := false             # the test player runs for it and doesn't stop to shoot
 var animal_name := ""
@@ -827,6 +828,8 @@ func hold_place(dt: float, me: Vector3, o: Dictionary, send: Callable, finished:
 				say("medic", "We've lost the %s! Fall back%s!" % [nm, " to " + str(o["fall"]) if o.has("fall") else ""], "", Vector3.INF, 0.9)
 				_phase = 0
 				_lost = true
+				_ease_off()
+				_replace_lost()                # Home Plate sends somebody for everyone who's out
 				title = "Take the %s back" % nm
 				hint = "Clear everybody out."
 				game.hud.banner(title, hint)
@@ -1178,6 +1181,7 @@ func give_up() -> void:
 	if not game.me.downed:
 		return
 	game.off_mount()
+	_ease_off()
 	var i := 0
 	for u in [game.me] + game.squad():
 		if u.riding:                       # shot down on the skids: you hang on, and it goes on
@@ -1216,6 +1220,17 @@ func give_up() -> void:
 
 
 ## A squadmate who was lost is replaced at the next checkpoint: the same job, a new call sign.
+## You've had to start again, or lost the place you were holding: after the first time it quietly gets a little easier.
+func _ease_off() -> void:
+	_tries += 1
+	if _tries < 2 or float(game.level_data["hurt"]) < 0.26:
+		return
+	game.level_data = game.level_data.duplicate()
+	game.level_data["hurt"] = float(game.level_data["hurt"]) * 0.88
+	game.level_data["many"] = maxf(0.6, float(game.level_data["many"]) * 0.94)
+	game.level_data["aim"] = float(game.level_data["aim"]) * 1.08
+
+
 func _replace_lost() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()

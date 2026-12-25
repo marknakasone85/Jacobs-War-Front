@@ -163,7 +163,7 @@ func _ready() -> void:
 		Soldiers.prepare(Soldiers.scorns() + us)
 		print("LINE soldiers made in %d ms" % (Time.get_ticks_msec() - t1))
 	if level.has_signal("wall_broke"):
-		level.connect("wall_broke", func(p: Vector3, _n: Vector3) -> void: on_wall_broken(p, _blaster))
+		level.connect("wall_broke", func(p: Vector3, _n: Vector3) -> void: on_wall_broken(p, _blaster if is_instance_valid(_blaster) else null))
 	print("LINE town built in %d ms: %d places, %d posts, %d covers" % [Time.get_ticks_msec() - t0, level.places.size(), level.posts.size(), level.covers.size()])
 	for c in level.covers:
 		var k := _cell(c["pos"])
@@ -1120,6 +1120,8 @@ func _use(dt: float, held: bool) -> void:
 func _auto_step(dt: float) -> void:
 	var b = _auto_brain
 	if not me.active():
+		if me.downed and squad().is_empty():          # nobody left to help: start again, as you would with Space
+			me.bleed = minf(me.bleed, 2.0)
 		return
 	b._t -= dt
 	if b._t <= 0.0:
