@@ -194,6 +194,16 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
 - Starting again (`mission_base.give_up`): `quiet_spot()` puts you behind cover where the fewest enemies can see you, and nobody can
   hurt you for 4.5 s unless you shoot (`game.safe_until`). The test player takes cover when hurt (`--auto-bold`: it never does).
 - Tips have their own setting (`line_help`), because `show_help` may be off from the vehicle game.
+- **Monster Hunt** (2026-12-25, eight hunts, the owner's idea): table `beasts.gd`, body and brain `beast.gd` + `beast_<id>.gd`, story `mission_hunt.gd` +
+  `hunt_<id>.gd`; how it's built and what each one's trick is: `design/MONSTER_HUNT.md`. Tests: `hunt_check.gd` (real keys), `hunt_storm.gd` (interrupts every
+  attack: whatever an attack begins must end in `_stop_act()`), whole hunts with `--line-mode=hunt --hunt=N --line-auto --auto-skill=4`.
+- **A hole in a wall is only a way if somebody fits through** (`place_base._fits_through`; test `scripts/dev/holes_check.gd`): the fire team walked against a
+  cupboard behind one for ten minutes. A test run that takes far longer than usual is a bug report: look at where he stood.
+- **Merging a helper's copy**: three ways, against the state he really started from; a newer base takes back what changed since (it cost the front page once).
+- **Putting a person down somewhere** (a claw, a dragon, a ring that opens): the walking map doesn't know what came later (piled cars). Use `room_by()`.
+- **Together over the Wi-Fi**: `wire.gd`, `together.gd`, `design/PLAY_TOGETHER.md`, and in `CONTRACT.md` the five rules a hunt keeps to so that friends see it.
+  `game.me` is only the person at this computer: what decides something asks for `game.people()`, `by()`, `near_you()`. A level or hunt is offered in the
+  lobby when it's in `TOGETHER`, after `scripts/dev/wire_check.sh levelN lateN` (or `huntN latehuntN`) has passed. Every test group needs ports 400 apart.
 
 ## Layout
 - `scripts/data/game_data.gd` (`GD`): every number: soldier classes, weapons (speed, drop, drag, damage,
