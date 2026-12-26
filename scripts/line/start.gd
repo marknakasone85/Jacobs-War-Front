@@ -88,7 +88,7 @@ func _build() -> void:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 12)
 	row.add_child(v)
-	_label(v, "JACOB'S WAR FRONT", 24, Color(0.9, 0.9, 0.88))
+	_label(v, "JACOB'S WAR FRONT   %s" % (load("res://scripts/data/game_data.gd") as GDScript).get_script_constant_map()["GAME_VERSION"], 24, Color(0.9, 0.9, 0.88))          # (to play together everybody needs the same one)
 	_label(v, "HOLD THE LINE", 66, GOLD)
 	var how := HBoxContainer.new()             # the story, or a battle on one of its maps
 	how.add_theme_constant_override("separation", 5)
