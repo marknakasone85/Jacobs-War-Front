@@ -15,10 +15,11 @@ var trees: Array = []
 var river: Array = []
 var wet := false
 var stuck_in := {}
+var biting := false                # his teeth are in a tree
 var lift := 1.0                    # how high his head is (m over the ground)
 var _lift_to := 1.0
 var _track := PackedVector3Array() # where the head was, newest first
-var _since_mark := 0.0
+var _since := 0.0
 var _way := 0.0                    # metres he has slid (he goes in waves)
 var _pull := 0.0
 var _lunge := {}
@@ -34,6 +35,8 @@ var _tongue_t := 2.0
 var _shake := 0.0
 var _spot := -1
 var _acts := 0
+var _told_at := -1
+var _dry := 0                      # so often he has found nobody near enough to the river
 var shy_t := 0.0                   # his teeth hurt: for so long he doesn't strike, he comes close and goes round you
 var sunk := 0.0                    # the log in the mud: so far he lies in it
 
@@ -45,6 +48,58 @@ func setup(g: Node, r: Dictionary) -> void:
 	shove_r = 52.0
 	ask("open", 0.0, 0.01)
 	ask("lid", 0.0, 0.01)
+
+
+# ---- what the others' computers have to know (beast.gd)
+func shares() -> Array:
+	return ["_lift_to", "biting", "sunk", "wet", "shy_t"]
+
+
+func more_shows() -> Array:
+	return ["_lie_there", "_lies_like", "_tight", "_tongue_out", "_splash_look"]
+
+
+func _tongue_out(secs: float) -> void:
+	_tongue_t = secs
+
+
+func _splash_look(p: Vector3) -> void:
+	if game.fx:
+		for i in 5:
+			game.fx.explosion(p + Vector3(randf_range(-3, 3), 0.2, randf_range(-3, 3)), Vector3.UP, 2.4, "water")
+
+
+var _laid := -99.0
+var _say_line := 1.0
+
+## Every few seconds the host says roughly how he lies. Whoever came in late, or has got something wrong, puts him right.
+func _lies_like(points: Array) -> void:
+	if not only_seen() or game.clock - _laid < 2.5 or points.size() < 4 or not points.all(func(q): return q is Vector3):
+		return
+	var worst := 0.0
+	for q: Vector3 in points.slice(1):
+		var near := 1e9
+		for p in _track:
+			near = minf(near, Vector2(p.x - q.x, p.z - q.z).length_squared())
+		worst = maxf(worst, near)
+	if worst < 16.0:
+		return
+	var out := PackedVector3Array()
+	var line: Array = [global_position] + points.slice(1)
+	for i in line.size() - 1:
+		var n := maxi(1, int((line[i] as Vector3).distance_to(line[i + 1]) / 0.5))
+		for k in n:
+			var p: Vector3 = (line[i] as Vector3).lerp(line[i + 1], float(k) / n)
+			p.y = floor_at(p)
+			out.append(p)
+	_track = out
+
+
+## The body lies like this from now on, on every computer.
+func _lie_there(points: Array) -> void:
+	_laid = game.clock
+	if points.size() > 1 and points.all(func(q): return q is Vector3):
+		lay(points)
 
 
 func _make_ways() -> void:
@@ -88,6 +143,8 @@ func lay(points: Array) -> void:
 
 
 func _lay_rope() -> void:                 # (called by put(): straight behind him)
+	if game.clock - _laid < 1.5 or only_seen() and not _track.is_empty() and _track[0].distance_to(global_position) < 3.0:          # (somebody has just said how he lies)
+		return
 	var p := global_position
 	var l := []
 	for i in 13:
@@ -110,17 +167,20 @@ func _remember() -> void:
 	if _track.is_empty():
 		_track.append(global_position)
 	var last := _track[0]
+	if game.clock - _laid < 1.0 and last.distance_to(global_position) > 2.5:          # (he has just been put somewhere else, and his place comes a moment later than the news)
+		_last_p = global_position
+		return
 	var d := Vector2(global_position.x - _last_p.x, global_position.z - _last_p.z).length()
 	if d > 6.0:
 		_last_p = global_position
 		return
 	_way += d
-	_since_mark += d
+	_since += d
 	_last_p = global_position
-	if _since_mark < 0.45:
+	if _since < 0.45:
 		return
-	_since_mark = 0.0
-	var sway := 0.95 * sin(_way * 0.62) * (0.15 if not _lunge.is_empty() or not _coil.is_empty() else 1.0)
+	_since = 0.0
+	var sway := 0.95 * sin(_way * 0.62) * (0.15 if action in ["strike", "coil"] else 1.0)
 	var side := Vector3(cos(yaw), 0, -sin(yaw))
 	var p := global_position + side * sway
 	p.y = floor_at(p)
@@ -140,7 +200,7 @@ func _spine(st: Dictionary) -> void:
 	var f := look()
 	var h := lift
 	var head := global_position + Vector3(0, r + h, 0) - f * (3.2 * _pull)
-	if stuck_in.is_empty() == false:
+	if biting:
 		head += Vector3(randf_range(-1, 1), randf_range(-0.6, 0.6), randf_range(-1, 1)) * 0.10 * _shake
 	var back := 2.2 + h * 0.75 + 2.0 * _pull           # so far behind him the neck leaves the ground
 	var poly := PackedVector3Array()
@@ -202,24 +262,42 @@ func _own_pose(st: Dictionary) -> void:
 	st["action"] = ""
 	st["tongue"] = _tongue
 	st["looks"] = 0.0
-	st["hp"] = -0.10 * lift * 0.4 if stuck_in.is_empty() else 0.0
+	st["hp"] = -0.10 * lift * 0.4 if not biting else 0.0
 	if action == "sweep" and act_t > act_wind - 0.25:
 		st["hy"] = sin((act_t - act_wind + 0.25) * 7.0) * 0.8 * (1.0 - smoothstep(act_wind + 0.4, act_wind + 0.9, act_t))
 
 
 # ---------------------------------------------------------------- every step
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
+func _live(dt: float) -> void:
+	super._live(dt)
 	if mood == "sleep" or mood == "gone":
 		return
+	biting = not stuck_in.is_empty()
+	if game.wire:
+		_say_line -= dt
+		if _say_line <= 0.0 and _track.size() > 30:
+			_say_line = 2.5
+			var line := []
+			for i in range(0, _track.size(), 9):
+				line.append(_track[i].snappedf(0.1))
+			everywhere("_lies_like", [line])
 	if game.playing or mood in ["film", "own"]:
 		_lunging(dt)
-	free_people(dt)
+
+
+## The body comes after the head, the neck goes up and down: every computer does that for itself.
+func _seen(dt: float) -> void:
+	if mood == "sleep" or mood == "gone":
+		return
 	_remember()
-	lift = lerpf(lift, _lift_to, minf(1.0, dt * (14.0 if not _lunge.is_empty() else 3.0)))
-	var rear := action == "strike" and act_t < act_wind and _lunge.is_empty()
+	if game.wire and int(game.clock) != _told_at and Settings.has_arg("probe"):          # (a test: does all of him lie in the same place on both screens?)
+		_told_at = int(game.clock)
+		print("BODY %s t=%d %s %s" % ["FRIEND" if only_seen() else "HOST", _told_at, mood, " ".join(["Head", "Body9", "Body17", "Body25", "Body33"].map(func(q): return "%.1f,%.1f,%.1f" % [_hit_at(q).x, _hit_at(q).y, _hit_at(q).z]))])
+	var strikes := action == "strike"
+	lift = lerpf(lift, _lift_to, minf(1.0, dt * (14.0 if strikes and act_t >= act_wind else 3.0)))
+	var rear := strikes and act_t < act_wind
 	_pull = lerpf(_pull, 1.0 if rear else 0.0, minf(1.0, dt * (3.5 if rear else 16.0)))
-	_shake = move_toward(_shake, 1.0 if mood == "stun" and not stuck_in.is_empty() else 0.0, dt * 2.0)
+	_shake = move_toward(_shake, 1.0 if mood == "stun" and biting else 0.0, dt * 2.0)
 	_tongue_t -= dt
 	if _tongue_t <= 0.0:
 		_tongue_t = randf_range(1.6, 3.4)
@@ -351,19 +429,17 @@ func _lands() -> bool:
 			_danger["stay"] = 0.55
 			ask("open", 1.0, 0.1)
 			_lift_to = 1.1
-			Sfx.play3d("monster_whoosh", eye(), 5.0, 1.2)
+			game.big_sound("monster_whoosh", eye(), 5.0, 1.2)
 			voice(str(row["roar"]), 2.0, 1.25)
 			return true
 		"sweep":
-			Sfx.play3d("monster_whoosh", eye(), 4.0)
+			game.big_sound("monster_whoosh", eye(), 4.0)
 		"splash":                              # his whole head flat on the water
 			var p: Vector3 = _danger["pos"]
 			_lift_to = 0.4
-			Sfx.play3d("monster_slam", p, 4.0, 1.1)
+			game.big_sound("monster_slam", p, 4.0, 1.1)
 			game.shake(p, 8.0)
-			if game.fx:
-				for i in 5:
-					game.fx.explosion(p + Vector3(randf_range(-3, 3), 0.2, randf_range(-3, 3)), Vector3.UP, 2.4, "water")
+			everywhere("_splash_look", [p])
 			wave(p, 24.0, 1.8, float(act["dmg"]) * 0.45, 5.0)
 			return true
 	return false
@@ -395,7 +471,7 @@ func _lunging(dt: float) -> void:
 		var wall: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
 		if not wall.is_empty() and (wall["normal"] as Vector3).y < 0.6:
 			smash(nose, 4.5, 420.0)
-			Sfx.play3d("monster_slam", nose, 4.0)
+			game.big_sound("monster_slam", nose, 4.0)
 			game.shake(nose, 9.0)
 			if game.fx:
 				dust(nose, 3.0, 10)
@@ -422,8 +498,8 @@ func _bites(t: Dictionary) -> void:
 	t["left"] = int(t["left"]) - 1
 	stuck_in = t
 	seen_acts["bite"] = int(seen_acts.get("bite", 0)) + 1
-	Sfx.play3d("monster_slam", global_position, 4.0, 1.3)
-	game.bank.play("break/wood", global_position, 8.0, 0.7)
+	game.big_sound("monster_slam", global_position, 4.0, 1.3)
+	game.sound("break/wood", global_position, 8.0, 0.7)
 	game.shake(global_position, 10.0)
 	if game.fx:
 		dust(global_position + look() * 2.0 + Vector3(0, 2, 0), 2.4, 10, Color(0.55, 0.48, 0.36, 0.6))
@@ -442,6 +518,13 @@ func stun(secs: float) -> void:
 	_lunge = {}
 
 
+## Whatever stops him (a phase that's over, a tree, everybody down): the ring doesn't go on closing, and he doesn't go on flying.
+func _stop_act() -> void:
+	_coil = {}
+	_lunge = {}
+	super._stop_act()
+
+
 func _stun_over() -> void:
 	ask("open", 0.0, 0.4)
 	ask("lid", 0.0, 0.3)
@@ -449,7 +532,7 @@ func _stun_over() -> void:
 	stuck_in = {}
 	if not t.is_empty() and int(t["left"]) <= 0:
 		game.mission.tree_falls(t)
-	Sfx.play3d("monster_whoosh", eye(), 2.0, 0.7)
+	game.big_sound("monster_whoosh", eye(), 2.0, 0.7)
 	_begin_roar()
 	if wet:
 		_back_to_the_river()
@@ -486,12 +569,6 @@ func _coil_round() -> void:
 	game.mission.on_coil()
 
 
-## Whatever stops him (a phase that's over, a tree, everybody down): the ring doesn't go on closing.
-func _stop_act() -> void:
-	_coil = {}
-	super._stop_act()
-
-
 func _coiling(dt: float) -> void:
 	_lift_to = 0.8
 	_coil["t"] = float(_coil["t"]) - dt
@@ -505,28 +582,44 @@ func _coiling(dt: float) -> void:
 		yaw = rotate_toward(yaw, atan2(-d.x, -d.z), dt * 9.0)
 	speed = 0.0
 	global_position = Vector3(p.x, global_position.y, p.z)
-	for u in game.people() + game.squad():        # over his back and out: he's not that high
-		var o: Vector3 = u.global_position - c
-		o.y = 0.0
-		if u.active() and o.length() > float(_coil["want"]) - 2.4 and o.length() < float(_coil["want"]) + 0.6 and u.velocity.dot(o.normalized()) > 1.0 and u.is_on_floor():
-			u.velocity += Vector3(0, 6.2, 0) + o.normalized() * 2.0
 	if float(_coil["t"]) > 0.0:
 		return
 	var a := act
-	Sfx.play3d("monster_slam", c, 3.0, 0.8)
+	game.big_sound("monster_slam", c, 3.0, 0.8)
 	game.shake(c, 8.0)
 	for u in game.mission.inside_all(_danger):
 		hurt(u, float(a["dmg"]), c + Vector3(0.1, 0, 0), float(a["push"]), "coil")
-	for i in _track.size():                       # tight
-		var o := _track[i] - c
-		o.y = 0.0
-		if o.length() < float(_coil["want"]) + 2.0 and i < 100:
-			_track[i] = Vector3(c.x, _track[i].y, c.z) + o * 0.62
+	everywhere("_tight", [c, float(_coil["want"])])
 	if game.fx:
 		dust(c, 5.0, 14)
 	_coil = {}
 	_stop_act()
 	_wait = 1.6 * float(hard["rest"])
+
+
+## He pulls the ring tight.
+func _tight(c: Vector3, want: float) -> void:
+	for i in _track.size():
+		var o := _track[i] - c
+		o.y = 0.0
+		if o.length() < want + 2.0 and i < 100:
+			_track[i] = Vector3(c.x, _track[i].y, c.z) + o * 0.62
+
+
+## While he closes it: over his back and out, he's not that high.
+func _out_of_the_ring() -> void:
+	var d := red()
+	if d.is_empty():
+		return
+	var c: Vector3 = d["pos"]
+	var want := float(d["r"]) + 0.6
+	for u in game.people() + game.squad():
+		if game.wire and game.wire.not_mine(u):
+			continue
+		var o: Vector3 = u.global_position - c
+		o.y = 0.0
+		if u.active() and o.length() > want - 2.4 and o.length() < want + 0.6 and u.velocity.dot(o.normalized()) > 1.0 and u.is_on_floor():
+			game.push(u, (u.velocity as Vector3) + Vector3(0, 6.2, 0) + o.normalized() * 2.0)
 
 
 var _lean_on := {}                 # uid -> so long somebody has been walking against him
@@ -535,9 +628,14 @@ var _over := {}                    # uid -> until then he's on his way over his 
 ## His body is a wall that you climb over: whoever keeps walking against it for a moment is up and across. So he never shuts anybody in,
 ## however he lies. (While he closes the ring he pushes nobody about at all.)
 func _shove(dt: float) -> void:
-	if mood in ["gone", "sleep"] or not _coil.is_empty():
+	if mood in ["gone", "sleep"]:
+		return
+	if action == "coil":
+		_out_of_the_ring()
 		return
 	for u in game.people() + game.squad():
+		if game.wire and game.wire.not_mine(u):          # (a friend's own computer moves him)
+			continue
 		if not u.active() or u.riding != null or game.clock < float(_over.get(u.uid, -9.0)):
 			continue
 		var p: Vector3 = u.global_position
@@ -567,7 +665,7 @@ func _shove(dt: float) -> void:
 			if float(_lean_on[u.uid]) > 0.35:
 				_lean_on[u.uid] = 0.0
 				_over[u.uid] = game.clock + 1.3
-				u.velocity = wish * 5.5 + Vector3(0, 6.9, 0)
+				game.push(u, wish * 5.5 + Vector3(0, 6.9, 0))
 				if u == game.me:
 					game.hud.note("Over his back!")
 				continue
@@ -584,10 +682,20 @@ func _from_the_river(dt: float, to: Vector3, d: float) -> void:
 		return
 	if d > REACH - 1.0 or _acts >= 2:
 		_acts = 0
+		_dry = _dry + 1 if d > REACH - 1.0 else 0
+		if _dry >= 3 and game.level.ground_at(target.global_position.x, target.global_position.z) > float(game.water_at):          # you keep away from the water: then he comes out
+			_dry = 0
+			shy_t = 0.0
+			glide([ways.near(target.global_position - to.normalized() * 14.0)], 8.5)
+			_wait = 0.4
+			game.mission.on_ashore()
+			return
 		_swim_on()
 		return
+	_dry = 0
 	_acts += 1
-	if float(_cds.get("splash", 0.0)) <= 0.0 and (randf() < 0.45 or shy_t > 0.0):
+	var ashore: bool = game.level.ground_at(global_position.x, global_position.z) > float(game.water_at) + 0.3
+	if not ashore and float(_cds.get("splash", 0.0)) <= 0.0 and (randf() < 0.45 or shy_t > 0.0):
 		begin("splash")
 	elif shy_t > 0.0:
 		_swim_on()
@@ -638,6 +746,7 @@ func again(calm := 6.0) -> void:
 	_coil = {}
 	_glide = []
 	_glide_then = Callable()
+	_dry = 0
 	ask("open", 0.0, 0.2)
 	ask("lid", 0.0, 0.2)
 	if wet:

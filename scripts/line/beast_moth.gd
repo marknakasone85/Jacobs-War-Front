@@ -15,6 +15,23 @@ var _again := false                # it has just come back for a second dive
 var _side := 1.0
 
 
+func shares() -> Array:
+	return super.shares() + ["wary_t", "plan_"]
+
+
+func more_shows() -> Array:
+	return ["_gust_look"]
+
+
+func _gust_look(f: Vector3) -> void:
+	if game.fx:
+		for i in 40:
+			var d := f.rotated(Vector3.UP, randf_range(-0.6, 0.6))
+			var p := global_position + d * randf_range(2.0, 7.0)
+			p.y = game.level.ground_at(p.x, p.z) + 0.4
+			game.fx._puff(p, d * randf_range(9.0, 18.0) + Vector3(0, randf_range(0.5, 3.0), 0), Color(0.86, 0.93, 1.0, 0.45), 0.8, randf_range(2.0, 3.6), randf_range(0.7, 1.3), 0.0, 1.6, 0.0, 3.0)
+
+
 func setup(g: Node, r: Dictionary) -> void:
 	super.setup(g, r)
 	hang = 5.6 * float(r["scale"])
@@ -97,7 +114,7 @@ func _in_the_wires() -> void:
 	if not is_instance_valid(l) or l.state != "on":
 		return
 	seen_acts["zap"] = int(seen_acts.get("zap", 0)) + 1
-	l.zap({"easy": 20.0, "normal": 24.0, "hard": 28.0}[game.difficulty])
+	game.mission.lamp_does(l, "zap", {"easy": 20.0, "normal": 24.0, "hard": 28.0}[game.difficulty])
 	voice("monster_hurt", 6.0, 1.3)
 	come_down()
 	wary_t = {"easy": 11.0, "normal": 14.0, "hard": 17.0}[game.difficulty] + float(row["stun"])
@@ -143,6 +160,8 @@ func _fight(dt: float) -> void:
 			plan_ = ""
 			lure = null
 			air_goal = Vector3.INF
+		elif air_goal == Vector3.INF:          # (something has stopped it on its way)
+			_to_the_lamp(lure)
 		return
 	if action != "":
 		return
@@ -223,8 +242,9 @@ func _begin_now() -> void:
 func begin(id: String, at := Vector3.INF) -> void:
 	super.begin(id, at)
 	if id == "dive":
+		act_len = act_wind + 5.0               # (it's over when it's up again: swoop_over)
 		_danger["r"] = minf(float(_danger["r"]), (act_point - global_position).length() + 22.0)
-		Sfx.play3d("wing_beat", global_position, 6.0, 0.7)
+		game.big_sound("wing_beat", global_position, 6.0, 0.7)
 	elif id == "dust":
 		_danger["pos"] = Vector3(act_point.x, game.level.ground_at(act_point.x, act_point.z), act_point.z)
 		open_up(act_wind + 2.4)
@@ -244,29 +264,23 @@ func _lands() -> bool:
 			swoop(_danger["dir"], float(_danger["r"]) + 6.0, 1.0, 27.0)
 			_danger["stay"] = 1.4
 			voice(str(row["roar"]), 4.0, 1.15)
-			Sfx.play3d("monster_whoosh", global_position, 6.0, 0.7)
+			game.big_sound("monster_whoosh", global_position, 6.0, 0.7)
 			return true
 		"gust":
 			var f: Vector3 = _danger["dir"]
-			Sfx.play3d("wing_beat", global_position, 9.0, 0.55)
-			Sfx.play3d("monster_whoosh", global_position, 6.0, 0.6)
+			game.big_sound("wing_beat", global_position, 9.0, 0.55)
+			game.big_sound("monster_whoosh", global_position, 6.0, 0.6)
 			game.shake(global_position, 6.0)
 			for u in game.mission.inside_all(_danger):
 				hurt(u, float(act["dmg"]), u.global_position - f * 2.0, 0.0)
-				u.velocity = f * 13.0 + Vector3(0, 4.5, 0)
+				game.push(u, f * 13.0 + Vector3(0, 4.5, 0))
 			for l in lamps:
 				if game.mission.inside(_danger, l.global_position, 2.0):
-					l.blow_out()
-			if game.fx:
-				for i in 40:
-					var a := randf_range(-0.6, 0.6)
-					var d := f.rotated(Vector3.UP, a)
-					var p := global_position + d * randf_range(2.0, 7.0)
-					p.y = game.level.ground_at(p.x, p.z) + 0.4
-					game.fx._puff(p, d * randf_range(9.0, 18.0) + Vector3(0, randf_range(0.5, 3.0), 0), Color(0.86, 0.93, 1.0, 0.45), 0.8, randf_range(2.0, 3.6), randf_range(0.7, 1.3), 0.0, 1.6, 0.0, 3.0)
+					game.mission.lamp_does(l, "out")
+			everywhere("_gust_look", [f])
 			return true
 		"dust":
-			Sfx.play3d("dust_cloud", global_position, 6.0)
+			game.big_sound("dust_cloud", global_position, 6.0)
 			game.mission.add_dust(_danger["pos"], float(act["r"]), 7.0)
 			return true
 	return false
@@ -275,6 +289,16 @@ func _lands() -> bool:
 func swoop_hits(u: Node) -> void:
 	var a: Dictionary = row["attacks"]["dive"]
 	hurt(u, float(a["dmg"]), global_position - air_vel.normalized(), float(a["push"]), "dive")
+
+
+## Whatever stops it: it isn't on its way to a lamp or a dive any more. (If the lamp is still on, it sees it again at once.)
+func _stop_act() -> void:
+	super._stop_act()
+	if plan_ != "":
+		plan_ = ""
+		lure = null
+		air_goal = Vector3.INF
+		_air_then = Callable()
 
 
 func swoop_over() -> void:
@@ -292,20 +316,17 @@ func swoop_over() -> void:
 
 func _own_pose(st: Dictionary) -> void:
 	super._own_pose(st)
-	if action == "dive" and swooping():
+	if action == "dive" and dives:
 		st["t"] = maxf(act_t, act_wind)
 		st["length"] = act_t + 2.0
 
 
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
-	if mood in ["fight", "stun"]:
-		free_people(dt)
-	if up and mood in ["fight", "own", "film"] and not swooping():
+func _seen(dt: float) -> void:
+	if up and mood in ["fight", "own", "film"] and not dives:
 		_flap_t -= dt
 		if _flap_t <= 0.0:
 			_flap_t = 1.5
-			Sfx.play3d("wing_beat", global_position, -1.0, randf_range(0.8, 0.95))
+			Sfx.play3d("wing_beat", global_position, -1.0, randf_range(0.8, 0.95))          # (every computer hears its own)
 
 
 func again(calm := 6.0) -> void:
@@ -315,6 +336,8 @@ func again(calm := 6.0) -> void:
 	plan_ = ""
 	lure = null
 	wary_t = 0.0
+	_again = false
+	game.mission.all_do("_no_dust", [], false)
 
 
 func state_line() -> String:

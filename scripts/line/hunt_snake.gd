@@ -23,6 +23,10 @@ var _flash: Node3D
 var _flash_st := {"speed": 0.0, "slap": 0}
 
 
+func more_shows() -> Array:
+	return ["_tree_down", "_flash_comes", "_flash_does", "_stars", "_two_birds"]
+
+
 func _place() -> void:
 	_check = at(47.5, 62.0)
 	for d in [[52.0, 76.0], [88.5, 132.6], [108.6, 66.4]]:
@@ -50,25 +54,27 @@ func _place() -> void:
 
 ## A dead giant, white as a bone: as thick as a barrel, broken off at the top, with roots like walls.
 func _snag(p: Vector3) -> Node3D:
+	var rng := RandomNumberGenerator.new()          # (the same tree on every computer)
+	rng.seed = int(absf(p.x * 71.0 + p.z * 13.0)) + 5
 	var b := Monsters.SB.new()
 	b.use("horn")
 	var wood := Color(0.74, 0.70, 0.62)
 	b.raw(wood, 0.85)
-	var h := randf_range(6.5, 8.5)
-	var bend := Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5))
+	var h := rng.randf_range(6.5, 8.5)
+	var bend := Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
 	Monsters.tube(b, PackedVector3Array([Vector3(0, -0.5, 0), Vector3(0, 0.6, 0), Vector3(0, 2.6, 0) + bend * 0.2, Vector3(0, h * 0.7, 0) + bend * 0.7, Vector3(0, h, 0) + bend]),
 		PackedVector3Array([Vector3(1.45, 1.4, 1.4), Vector3(1.18, 1.12, 1.12), Vector3(0.98, 0.95, 0.95), Vector3(0.86, 0.84, 0.84), Vector3(0.62, 0.66, 0.66)]), Vector3.FORWARD, 16, 4, 2.0, [], 1.5, 0.0, 0.0,
 		func(f: float, _q: Vector3, o: Vector3) -> Color: return wood.darkened(0.32 * Monsters.h3(Vector3(roundf(atan2(o.z, o.x) * 5.0), 1.0, 2.0)) + 0.25 * (1.0 - smoothstep(0.0, 0.25, f))))
 	for i in 5:
-		var a := TAU * i / 5.0 + randf() * 0.5
+		var a := TAU * i / 5.0 + rng.randf() * 0.5
 		var o := Vector3(cos(a), 0, sin(a))
-		b.raw(wood.darkened(0.12 + 0.15 * randf()), 0.9)
+		b.raw(wood.darkened(0.12 + 0.15 * rng.randf()), 0.9)
 		Monsters.tube(b, PackedVector3Array([o * 0.7 + Vector3(0, 1.7, 0), o * 1.5 + Vector3(0, 0.55, 0), o * 2.7 + Vector3(0, -0.2, 0)]), PackedVector3Array([Vector3(0.20, 0.5, 0.9), Vector3(0.18, 0.4, 0.6), Vector3(0.10, 0.12, 0.2)]), Vector3.UP, 8, 3)
 	for i in 5:                                    # splinters where it broke off, and two stumps of branches
 		var a := TAU * i / 5.0
-		Monsters.cone(b, Vector3(cos(a) * 0.45, h - 0.2, sin(a) * 0.45) + bend, Vector3(cos(a) * 0.55, h + randf_range(0.5, 1.3), sin(a) * 0.55) + bend, 0.24, 5)
+		Monsters.cone(b, Vector3(cos(a) * 0.45, h - 0.2, sin(a) * 0.45) + bend, Vector3(cos(a) * 0.55, h + rng.randf_range(0.5, 1.3), sin(a) * 0.55) + bend, 0.24, 5)
 	for i in 2:
-		var a := randf() * TAU
+		var a := rng.randf() * TAU
 		var o := Vector3(cos(a), 0.45, sin(a))
 		var from := Vector3(0, h * (0.55 + 0.2 * i), 0) + bend * 0.6
 		Monsters.tube(b, PackedVector3Array([from, from + o * 1.9]), PackedVector3Array([Vector3(0.3, 0.3, 0.3), Vector3(0.16, 0.16, 0.16)]), Vector3.UP, 8, 2)
@@ -175,16 +181,16 @@ func _soon(secs: float, what: Callable) -> void:
 	_after.append([secs, what])
 
 
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
-	if step == 0 or done:
-		return
+func _each(dt: float) -> void:
 	for q in _after.duplicate():
 		q[0] = float(q[0]) - dt
 		if float(q[0]) <= 0.0:
 			_after.erase(q)
 			(q[1] as Callable).call()
 	_hint_t -= dt
+
+
+func _each_seen(dt: float) -> void:
 	if is_instance_valid(_flash):
 		Animals.animate(_flash, _flash_st, dt)
 	for i in _birds.size():                      # two parrots on a log
@@ -254,8 +260,8 @@ func _meet_him() -> void:
 			beast.ask("lid", 0.0, 1.1)
 			for i in 3:
 				_soon(1.0 + i * 0.62, func() -> void:
-					beast._tongue_t = 0.65
-					Sfx.play3d("monster_whoosh", h, -8.0, 2.2))},
+					beast.everywhere("_tongue_out", [0.65])
+					game.big_sound("monster_whoosh", h, -8.0, 2.2))},
 		{"secs": 4.0, "from": h + f * 14.0 - side * 4.5 + Vector3(0, 2.0, 0), "to": h + f * 13.0 - side * 3.8 + Vector3(0, 2.2, 0), "at": h + Vector3(0, 4.2, 0), "fov": 60.0, "name": true, "run": func() -> void:
 			put_us(_by(at(CHECKS[0][0], CHECKS[0][1])), 0.3)
 			beast.sunk = 0.0
@@ -264,7 +270,7 @@ func _meet_him() -> void:
 			beast._lift_to = 5.6}],
 		func() -> void:
 			_awake()
-			beast.target = beast.somebody()
+			beast.target = lead
 			_begin(2))
 
 
@@ -278,7 +284,8 @@ func _open_trees(zone: int) -> void:
 
 func on_bite(t: Dictionary) -> void:
 	tricks += 1
-	game.hud.coin(25, "crunch!")
+	for u in game.people():
+		game.reward(u.uid, 25, "crunch!")
 	now("HIS TEETH ARE STUCK! SHOOT HIS THROAT!", beast.stun_t, true)
 	shout("heavy", ["He's biting the tree! Shoot his throat!", "Ha! Tastes like wood! Fire!", "He's stuck! Everybody, NOW!", "Shoot the soft bit! The soft bit!"][randi() % 4], beast.weak_point(), func() -> bool: return beast.mood == "stun")
 	if int(t["left"]) <= 0:
@@ -290,15 +297,22 @@ func tree_falls(t: Dictionary) -> void:
 	var n: Node3D = t["node"]
 	if not is_instance_valid(n):
 		return
-	t["node"] = null
+	var away: Vector3 = n.global_position - beast.global_position
+	away.y = 0.0
+	all_do("_tree_down", [beast.trees.find(t), away.normalized() if away.length() > 0.1 else Vector3.RIGHT])
+
+
+func _tree_down(i: int, away: Vector3) -> void:
+	if i < 0 or i >= beast.trees.size() or not is_instance_valid(beast.trees[i]["node"]):
+		return
+	var n: Node3D = beast.trees[i]["node"]
+	beast.trees[i]["node"] = null
 	for c in n.get_children():
 		if c is CollisionShape3D:
 			(c as CollisionShape3D).set_deferred("disabled", true)
 	game.blocks = game.blocks.filter(func(q): return not (q is Array and q[0] == n))
-	game.bank.play("break/wood", n.global_position, 9.0, 0.55)
-	var away: Vector3 = n.global_position - beast.global_position
-	away.y = 0.0
-	var ax := Vector3.UP.cross(away.normalized() if away.length() > 0.1 else Vector3.RIGHT).normalized()
+	game.bank.play("break/wood", n.global_position, 9.0, 0.55)          # (all of this happens on every computer)
+	var ax := Vector3.UP.cross(away).normalized()
 	var was := n.global_basis
 	var tw := create_tween()
 	tw.tween_method(func(a: float) -> void:
@@ -306,12 +320,17 @@ func tree_falls(t: Dictionary) -> void:
 			n.global_basis = Basis(ax, a) * was, 0.0, 1.50, 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func() -> void:
 		Sfx.play3d("monster_slam", n.global_position, 0.0, 1.3)
-		game.shake(n.global_position, 5.0)
+		game._shake = maxf(game._shake, clampf(0.5 - game.me.global_position.distance_to(n.global_position) * 0.02, 0.0, 0.4))
 		if game.fx:
-			beast.dust(n.global_position + away.normalized() * 4.0, 3.0, 10))
+			beast._dust(n.global_position + away * 4.0, 3.0, 10))
 	tw.tween_interval(6.0)
 	tw.tween_property(n, "position:y", n.position.y - 3.0, 4.0)
 	tw.tween_callback(n.queue_free)
+
+
+func on_ashore() -> void:
+	now("HE'S COMING OUT OF THE WATER!", 3.5, true)
+	shout("sniper", ["He's coming out! He's coming ashore!", "Out of the river, straight at us!"][randi() % 2], beast.global_position)
 
 
 func on_coil() -> void:
@@ -370,47 +389,32 @@ func _goodbye() -> void:
 	var h := at(106.0, 73.0)
 	beast.lift = 0.05
 	beast._lift_to = 0.05
-	beast.lay([h, at(111.5, 73.4), at(117.5, 74.6), at(122.5, 78.5), at(125.0, 86.0), at(126.0, 96.0), at(125.0, 107.0), at(126.0, 117.0)])
+	beast.everywhere("_lie_there", [[h, at(111.5, 73.4), at(117.5, 74.6), at(122.5, 78.5), at(125.0, 86.0), at(126.0, 96.0), at(125.0, 107.0), at(126.0, 117.0)]])
 	var f := beast.look()
 	var side := Vector3(-f.z, 0, f.x)
 	h.y = level.ground_at(h.x, h.z)
-	for t in beast.trees:                         # (nothing in the picture)
-		if is_instance_valid(t["node"]) and (t["pos"] as Vector3).distance_to(h) < 17.0:
-			(t["node"] as Node3D).visible = false
-	_flash = Animals.build("flash", 0)
-	game.add_child(_flash)
-	_flash.scale = Vector3.ONE * 1.7
-	_flash.global_position = h + f * 3.4 + side * 1.1
-	_flash.global_position.y = level.ground_at(_flash.global_position.x, _flash.global_position.z)
-	_flash.rotation.y = atan2(f.x, f.z)
+	all_do("_flash_comes", [h, h + f * 3.4 + side * 1.1, f])
 	play_film([
 		{"secs": 3.6, "from": h + f * 9.0 - side * 3.4 + Vector3(0, 1.9, 0), "to": h + f * 7.8 - side * 2.9 + Vector3(0, 2.0, 0), "at": h + Vector3(0, 1.4, 0), "fov": 52.0, "text": "Somebody is coming. Very slowly.", "run": func() -> void:
 			_stand_round(h + f * 7.5 + side * 6.0, f, h)
-			_flash_st["wave"] = true},
+			all_do("_flash_does", ["wave"], false)},
 		{"secs": 3.9, "from": h + f * 6.6 - side * 3.9 + Vector3(0, 1.8, 0), "to": h + f * 6.0 - side * 3.5 + Vector3(0, 1.9, 0), "at": h + f * 1.8 + Vector3(0, 1.6, 0), "fov": 58.0, "run": func() -> void:
-			_flash_st.erase("wave")
-			_flash_st["slap"] = int(_flash_st["slap"]) + 1
-			game.bank.play("sloth/up", h, 10.0)
+			all_do("_flash_does", ["slap"], false)
+			game.sound("sloth/up", h, 10.0)
 			_soon(1.82, _slapped)},
 		{"secs": 6.0, "from": at(114.5, 69.0) + Vector3(0, 2.4, 0), "to": at(114.5, 65.0) + Vector3(0, 4.0, 0), "at": func() -> Vector3: return beast._hit_at("Body7") + Vector3(0, 0.6, 0), "fov": 40.0, "text": "Two parrots think he's a log.", "run": func() -> void:
-			if is_instance_valid(_flash):
-				_flash.visible = false
+			all_do("_flash_does", ["gone"])
 			beast.ask("lid", 1.0, 0.1)
 			beast.ask("open", 0.2, 0.1)
 			beast.lift = 0.0
 			beast._lift_to = 0.0
 			beast.mood = "own"
-			beast.lay([at(127.0, 54.0), at(126.4, 62.0), at(127.4, 70.0), at(126.6, 79.0), at(128.0, 88.0), at(127.4, 97.0), at(128.0, 107.0)])
+			beast.everywhere("_lie_there", [[at(127.0, 54.0), at(126.4, 62.0), at(127.4, 70.0), at(126.6, 79.0), at(128.0, 88.0), at(127.4, 97.0), at(128.0, 107.0)]])
 			beast.glide([at(129.0, 45.0), at(140.0, 37.5), at(160, 32)], 2.4)
-			_two_birds()}],
+			all_do("_two_birds", [], false)}],
 		func() -> void:
 			beast.mood = "gone"
 			game.fighters.erase(beast)
-			for b in _birds:
-				b.queue_free()
-			_birds = []
-			if is_instance_valid(_flash):
-				_flash.queue_free()
 			beast.visible = false
 			if game.me.model:
 				game.me.model.visible = false
@@ -420,11 +424,36 @@ func _goodbye() -> void:
 	say("medic", "He'll wake up in the next country.", "g3", Vector3.INF, 0.1)
 
 
+## He's here. (And nothing stands in the picture.)
+func _flash_comes(h: Vector3, p: Vector3, f: Vector3) -> void:
+	for t in beast.trees:
+		if is_instance_valid(t["node"]) and (t["pos"] as Vector3).distance_to(h) < 17.0:
+			(t["node"] as Node3D).visible = false
+	_flash = Animals.build("flash", 0)
+	game.add_child(_flash)
+	_flash.scale = Vector3.ONE * 1.7
+	_flash.global_position = Vector3(p.x, level.ground_at(p.x, p.z), p.z)
+	_flash.rotation.y = atan2(f.x, f.z)
+
+
+func _flash_does(what: String) -> void:
+	if not is_instance_valid(_flash):
+		return
+	_flash_st.erase("wave")
+	match what:
+		"wave":
+			_flash_st["wave"] = true
+		"slap":
+			_flash_st["slap"] = int(_flash_st["slap"]) + 1
+		"gone":
+			_flash.visible = false
+
+
 func _slapped() -> void:
 	var p: Vector3 = beast._hit_at("Head")
-	game.bank.play("sloth/slap", p, 16.0)
-	game.bank.play("sloth/stars", p, 8.0)
-	Sfx.play3d("monster_slam", p, 2.0, 1.4)
+	game.sound("sloth/slap", p, 16.0)
+	game.sound("sloth/stars", p, 8.0)
+	game.big_sound("monster_slam", p, 2.0, 1.4)
 	game.shake(p, 12.0)
 	beast.ask("lid", 1.0, 0.05)
 	beast.ask("open", 0.9, 0.05)
@@ -433,6 +462,10 @@ func _slapped() -> void:
 	var from := beast.global_position
 	var tw := create_tween()
 	tw.tween_method(func(k: float) -> void: beast.global_position = from + side * 3.6 * k - f * 1.2 * k, 0.0, 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	all_do("_stars", [p], false)
+
+
+func _stars(p: Vector3) -> void:
 	if game.fx:
 		for i in 14:
 			var a := TAU * i / 14.0

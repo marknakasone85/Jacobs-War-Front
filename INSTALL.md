@@ -1,12 +1,14 @@
-# Installing Jacob's War Front
+# Installing Hold the Line
+
+The program is called **Jacobs War Front**, as it always was: that's where your saved game lives.
 
 There's a download for **Mac**, **Windows PC** and **Linux**, all on the
-[Releases page](https://github.com/marknakasone85/Jacobs-War-Front/releases) under **Assets**. Nothing else
+[Releases page](https://github.com/marknakasone85/Hold-the-Line/releases) under **Assets**. Nothing else
 needs installing. Macs, PCs and Linux computers can play together on the same Wi-Fi.
 
 ## On a Mac (Apple chip or Intel)
 
-1. Open the [Releases page](https://github.com/marknakasone85/Jacobs-War-Front/releases) and, under **Assets**,
+1. Open the [Releases page](https://github.com/marknakasone85/Hold-the-Line/releases) and, under **Assets**,
    download **WarFront-mac.zip**. Nothing else needs installing.
 2. Double-click the zip to unzip it, then drag **Jacobs War Front** into your **Applications** folder.
 3. The first time you open it, macOS blocks it, because it isn't from the App Store:
@@ -43,18 +45,16 @@ The green **Code > Download ZIP** button gives you the source code instead, whic
 
 ## Playing together on the same Wi-Fi
 
-- Every computer needs the **same version** (shown on the title screen). When a new version comes out,
-  update every computer.
-- The host presses **PLAY ON WI-FI > HOST A GAME**. If the computer asks whether to accept incoming network
-  connections, press **Allow** (on a PC: tick **Private networks**, then **Allow**).
-- Everyone else presses **PLAY ON WI-FI**. If macOS asks to find devices on your local network, press
-  **Allow**. The game shows up in the list, or you can type the address shown on the host's screen.
-- **Not showing up?** Check that everyone is on the same Wi-Fi (not a guest network), then check
-  **System Settings > Privacy & Security > Local Network**: it should be switched on for Jacobs War Front.
-  If the host said **Don't Allow** to incoming connections, change it in
-  **System Settings > Network > Firewall > Options**.
-  On a PC, also check that the Wi-Fi is set to **Private network** (Settings > Network & internet > Wi-Fi >
-  your network): Windows hides games on a **Public** network.
+- Every computer needs the **same version** (it's on the start screen). When a new version comes out, update every computer.
+- Everybody opens the game and presses **PLAY TOGETHER**. One of you hosts; on the other computers the button turns into **JOIN BEN'S GAME!**
+  (or whatever the host is called). No code, no account, no internet.
+- **The computer asks for permission once.** On a Mac: **Allow** for incoming connections and for finding devices on your local network. On a PC: tick
+  **Private networks**, then **Allow**.
+- **It isn't showing up?** Check that everybody is on the same Wi-Fi (not a guest network). On a Mac look in **System Settings > Privacy & Security >
+  Local Network**: it should be switched on for Jacobs War Front. If the host said **Don't Allow** to incoming connections, change it in **System
+  Settings > Network > Firewall > Options**. On a PC the Wi-Fi has to be a **Private network** (Settings > Network & internet > Wi-Fi > your
+  network): Windows hides games on a **Public** one.
+- The host picks the level, battle or monster, and starts the next one. The others can come late, leave, and come back.
 
 ## Updating
 

@@ -160,7 +160,7 @@ static func ready(n: int) -> bool:
 
 
 ## The ones friends can hunt together (every one that wire_check.sh has seen to its end), and what a number from the lobby becomes.
-const TOGETHER := [1, 2, 3, 4, 7, 8]
+const TOGETHER := [1, 2, 3, 4, 5, 6, 7, 8]
 
 static func with_friends(n: int, testing := false) -> bool:
 	return ready(n) and (testing or n in TOGETHER)

@@ -372,6 +372,7 @@ func _phases() -> void:
 		b.mood = "fight"
 		b.calm_t = 0.0
 		b.trick(0.1, 3.0)
+		await _in_the_middle(n)
 		b._lose(1e6, "me")
 		var t := 0.0
 		while m.step < 3 + n and t < 70.0:
@@ -390,6 +391,48 @@ func _phases() -> void:
 		var c: Vector3 = m.checkpoint()
 		var way: PackedVector3Array = m.level.path(m.level.near(c), m.level.near(b.ways.near(b.global_position)))
 		ok("and you can walk there", not way.is_empty() and way[-1].distance_to(b.ways.near(b.global_position)) < 6.0, "%.0f m from its place" % (way[-1].distance_to(b.ways.near(b.global_position)) if not way.is_empty() else 999.0))
+
+
+## The phase ends in the middle of something: 5 the ring closes, he strikes; 6 it dives, it's on its way to a lamp.
+func _in_the_middle(n: int) -> void:
+	if not m.row["id"] in ["snake", "moth"]:
+		return
+	b.mood = "fight"
+	b.stun_t = 0.0
+	b.tricked = true
+	b.target = g.me
+	b._stop_act()
+	g.me.hp = 1e6
+	stand(b.global_position + b.look() * 11.0, b.global_position)
+	if m.row["id"] == "snake":
+		if n == 0:
+			b._coil_round()
+			await wait(0.8)
+		else:
+			b.begin("strike")
+			while b._lunge.is_empty():
+				await physics_frame
+			await wait(0.1)
+		print("     (in the middle: %s%s)" % [b.action, b.state_line()])
+		return
+	b.take_off(9.0)
+	await wait(1.2)
+	if n == 0:
+		b.begin("dive")
+		while not b.swooping():
+			await physics_frame
+		await wait(0.4)
+	else:
+		b.wary_t = 0.0
+		for l in m.lamps:
+			if l.get_meta("zone") == 2 and l.state == "off":
+				l.switch_on()
+		var t := 0.0
+		while b.plan_ != "lamp" and t < 5.0:
+			await wait(0.1)
+			t += 0.1
+		await wait(0.2)
+	print("     (in the middle: %s%s)" % [b.action, b.state_line()])
 
 
 func _the_end() -> void:
@@ -845,6 +888,21 @@ func _snake() -> void:
 		seen += 1 if g.can_see(g.me, b) else 0
 		face(b.eye())
 	ok("from the bank you mostly see him", seen > 40, "%d of 60" % seen)
+	# whoever keeps well away from the river: he comes out
+	b._stop_act()
+	b.shy_t = 0.0
+	b.calm_t = 0.0
+	var struck := int(b.seen_acts.get("strike", 0))
+	var dry := 0.0
+	while int(b.seen_acts.get("strike", 0)) == struck and dry < 45.0:
+		g.me.hp = 1e6
+		stand(m.at(96.0, 72.0), b.eye())
+		for u in g.squad():
+			u.global_position = g.me.global_position + Vector3(-1.5, 0.1, 0)
+		await wait(0.5)
+		dry += 0.5
+	ok("keep away from the river, and he comes out", int(b.seen_acts.get("strike", 0)) > struck, "after %.0f s, at %s" % [dry, str(g.plan_of(b.global_position).round())])
+	g.me.hp = g.me.max_hp
 	await _the_end()
 
 
@@ -1069,17 +1127,12 @@ func _crane() -> void:
 		ok("hold E: that leg is off", b.off[i] and b.tricks_seen() == 1, str(b.off))
 	ok("its belly opens, and it can't move", b.core_open and b.mood == "stun", b.mood)
 	await wait(1.2)
-	var most := 0.0
-	for side: Vector3 in [Vector3(7.5, 0, 6.0), Vector3(-7.5, 0, 6.0), Vector3(1.0, 0, 9.0), Vector3(7.5, 0, -6.0)]:          # (a leg may stand in the way)
-		if most > 150.0 or not b.core_open:
-			break
-		stand(b.global_position + side, b.core())
-		await wait(0.5)
-		hp0 = b.hp
-		g.me.guns[0]["ammo"] = 30
-		await fire(1.0, func() -> Vector3: return b.core())
-		most = maxf(most, hp0 - b.hp)
-	ok("and its core counts", most > 150.0, "%.0f less in a second" % most)
+	stand(b.global_position + Vector3(7.5, 0, 6.0), b.core())
+	await wait(0.5)
+	hp0 = b.hp
+	g.me.guns[0]["ammo"] = 30
+	await fire(1.0, func() -> Vector3: return b.core())
+	ok("and its core counts", hp0 - b.hp > 150.0, "%.0f less in a second" % (hp0 - b.hp))
 	# a box
 	b._stop_act()
 	b.stun_t = 0.0

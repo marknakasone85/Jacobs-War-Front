@@ -1504,12 +1504,33 @@ func _dress_hole(h: House, pd: Dictionary, away: bool) -> void:
 		body.shape_owner_set_transform(ow, Transform3D(Basis(), (p0 + p1) * 0.5))
 		body.shape_owner_add_shape(ow, Kit.box_shape((p1 - p0).abs()))
 	# a new way through for everybody (the walking map finds the nearest floor to each end itself)
-	var ia := House.fp(f, c, h0, -0.95)
-	var ib := House.fp(f, c, h0, th + 0.95)
-	if pd["side"] != "":
-		ia.y = ground_at(ia.x, ia.z)
-	if absf(ia.y - ib.y) < 0.3:
-		_add_link(ia, ib)
+	# (if somebody fits through: a cupboard may stand behind it, and then your team walked against it for ten minutes)
+	var play := maxf(0.0, hw - 0.42)
+	for off: float in [0.0, -0.4, 0.4, -0.8, 0.8]:
+		if absf(off) > play:
+			continue
+		var ia := House.fp(f, c + off, h0, -0.95)
+		var ib := House.fp(f, c + off, h0, th + 0.95)
+		if pd["side"] != "":
+			ia.y = ground_at(ia.x, ia.z)
+		if absf(ia.y - ib.y) < 0.3 and _fits_through(ia, ib):
+			_add_link(ia, ib)
+			break
+
+
+## Can somebody walk straight from one place to the other?
+func _fits_through(a: Vector3, b: Vector3) -> bool:
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.30
+	shape.height = 1.4
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.collision_mask = 1 | 256
+	for k in 7:
+		q.transform = Transform3D(Basis(), a.lerp(b, k / 6.0) + Vector3(0, 1.08, 0))
+		if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+			return false
+	return true
 
 
 var _bits := {}

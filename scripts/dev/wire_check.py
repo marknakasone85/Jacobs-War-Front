@@ -47,8 +47,12 @@ for n, k in [(2, 5), (3, 5), (4, 3), (5, 4), (6, 5), (7, 6), (8, 4), (9, 4), (10
     TESTS["late%d" % n] = ["somebody comes in late, level %d" % n, 90, HOST + " --people=1 --line-level=%d --line-step=%d" % (n, k), [JOIN], [24]]
 for n in range(1, 9):
     TESTS["hunt%d" % n] = ["hunt %d from the beginning to the end" % n, 1500, HOST + " --people=2 --line-level=1 --line-mode=hunt --hunt=%d" % n, [JOIN], [0]]
+    TESTS["crowdhunt%d" % n] = ["hunt %d with three people, on Hard" % n, 2400, HOST + " --people=3 --difficulty=hard --line-level=1 --line-mode=hunt --hunt=%d" % n, [JOIN, JOIN], [0, 0]]
     TESTS["latehunt%d" % n] = ["somebody comes in late, hunt %d" % n, 80, HOST + " --people=1 --line-level=1 --line-mode=hunt --hunt=%d --line-step=3" % n, [JOIN], [20]]
-QUICK = [t for t in TESTS if t != "full" and not t.startswith(("level", "whole", "hunt"))]
+for n in range(1, 14):
+    TESTS["crowdlevel%d" % n] = ["level %d with three people, on Normal" % n, 2400, HOST + " --people=3 --difficulty=normal --line-level=%d" % n, [JOIN, JOIN], [0, 0]]
+TESTS["crowdfive"] = ["all five seats taken: the fight for the square", 110, HOST + " --people=5 --line-step=4", [JOIN] * 4, [0, 0, 0, 0]]
+QUICK = [t for t in TESTS if t != "full" and not t.startswith(("level", "whole", "hunt", "crowd"))]
 bad = 0
 
 
@@ -225,7 +229,7 @@ def run(name, port):
         if name == "crash" and now >= 34 and not killed:
             killed = True
             procs[0].kill()
-        if (name.startswith(("level", "whole", "hunt")) or name == "ending") and all("WIRE the results" in Log(x).text for x in paths):
+        if (name.startswith(("level", "whole", "hunt", "crowd")) or name == "ending") and all("WIRE the results" in Log(x).text for x in paths):
             over += 1
             if over > 6:          # both have seen the end: that's all
                 break
@@ -249,6 +253,12 @@ def judge(name, h, f, fs):
     if name in ["beach", "three", "does", "rough", "down", "real", "full"]:
         compare(h, f)
         smooth(f)
+    if name.startswith(("crowdlevel", "crowdfive")):
+        for i, x in enumerate(fs):
+            compare(h, x, "friend %d" % (i + 1))
+            smooth(x)
+        if name != "crowdfive":
+            ok("the level ends for everybody", all(x.has("MISSION DONE") and x.has("WIRE the results") for x in [h] + fs))
     if name.startswith("level"):
         compare(h, f)
         smooth(f)
@@ -267,7 +277,7 @@ def judge(name, h, f, fs):
         smooth(f)
         things(h, f)
         monster(h, f)
-        if name.startswith("hunt"):
+        if name.startswith(("hunt", "crowd")):
             steps = lambda x: sorted({r["step"] for r in x.rows.values() if r["step"] > 0})
             ok("the friend saw every step", steps(h) == steps(f), "%s and %s" % (steps(h), steps(f)))
             ok("the hunt ends for both", all(x.has(" WON t=") and x.has("WIRE the results") for x in (h, f)), " ".join(re.findall(r"MISSION DONE t=\d+", h.text)))

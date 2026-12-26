@@ -18,6 +18,39 @@ var _seen_me := false
 var _flare: Node3D
 var _flare_l: OmniLight3D
 var _flare_t := -1.0
+var _flare_from := Vector3.ZERO
+var _flare_dir := Vector3.UP
+
+
+func more_shows() -> Array:
+	return ["_lamp", "add_dust", "_no_dust", "_fire_flare", "_all_dark"]
+
+
+## Something happens to a lamp, for everybody: "on", "out" (a gust), "zap" (so many seconds without a fuse).
+func lamp_does(l: Node, what: String, secs := 0.0) -> void:
+	all_do("_lamp", [lamps.find(l), what, secs])
+
+
+func _lamp(i: int, what: String, secs: float) -> void:
+	if i < 0 or i >= lamps.size():
+		return
+	match what:
+		"on":
+			lamps[i].switch_on()
+		"out":
+			lamps[i].blow_out()
+		"zap":
+			lamps[i].zap(secs)
+
+
+func _no_dust() -> void:
+	dusts.clear()
+
+
+func _all_dark() -> void:
+	dusts.clear()
+	for l in lamps:
+		l.blow_out()
 
 
 func _place() -> void:
@@ -120,24 +153,24 @@ func _soon(secs: float, what: Callable) -> void:
 	_after.append([secs, what])
 
 
-func _physics_process(dt: float) -> void:
-	super._physics_process(dt)
-	if step == 0 or done:
-		return
+func _each(dt: float) -> void:
 	for q in _after.duplicate():
 		q[0] = float(q[0]) - dt
 		if float(q[0]) <= 0.0:
 			_after.erase(q)
 			(q[1] as Callable).call()
 	_hint_t -= dt
-	_dusty(dt)
-	_burns(dt)
-	_seen_me = beast.mood == "fight" and game.me.active() and beast.sees(game.me)
 	for l in lamps:                             # a lamp that works again is something to do again
 		if l.get_meta("zone") == maxi(1, step - 1) and l.state == "off" and step <= 4 and not has_job(l.id):
 			_lamp_job(l)
 		elif l.state != "off" and has_job(l.id):
 			job_gone(l.id)
+
+
+func _each_seen(dt: float) -> void:
+	_dusty(dt)
+	_burns(dt)
+	_seen_me = beast.mood == "fight" and game.me.active() and beast.sees(game.me)
 
 
 func _hunting(_dt: float, me: Vector3) -> void:
@@ -173,7 +206,7 @@ func _lamp_job(l: Node) -> void:
 func _used(u: Dictionary) -> void:
 	if not u.has("lamp"):
 		return
-	u["lamp"].switch_on()
+	lamp_does(u["lamp"], "on")
 	job_gone(u["lamp"].id)
 	if step == 1:
 		_soon(1.3, _meet_it.bind(u["lamp"]))
@@ -187,7 +220,8 @@ func on_lured(l: Node) -> void:
 
 func on_zapped(_l: Node) -> void:
 	tricks += 1
-	game.hud.coin(25, "zzzap!")
+	for u in game.people():
+		game.reward(u.uid, 25, "zzzap!")
 	now("IT'S DOWN! SHOOT ITS HEAD!", beast.stun_t, true)
 	shout("heavy", ["Zzzap! Shoot its head!", "It's down! Everybody, the head!", "Lights out, big moth! Fire!", "Toast! Shoot the bright bit!"][randi() % 4], beast.weak_point(), func() -> bool: return beast.mood == "stun")
 
@@ -199,7 +233,8 @@ func on_dust() -> void:
 
 func add_dust(p: Vector3, r: float, secs: float) -> void:
 	dusts.append({"pos": p, "r": r, "t": secs})
-	dangers.append({"kind": "circle", "pos": p, "r": r, "t": 0.0, "all": 1.0, "stay": secs, "what": "dust"})
+	if not _only_seen():                    # (the red comes from the host)
+		dangers.append({"kind": "circle", "pos": p, "r": r, "t": 0.0, "all": 1.0, "stay": secs, "what": "dust"})
 
 
 func _dusty(dt: float) -> void:
@@ -217,6 +252,8 @@ func _dusty(dt: float) -> void:
 				var a := randf() * TAU
 				game.fx._puff((d["pos"] as Vector3) + Vector3(cos(a), 0, sin(a)) * float(d["r"]) * randf() + Vector3(0, 1.4, 0), Vector3(0, 0.2, 0), Color(0.95, 0.85, 0.6, 0.16), 1.2, 3.4, 2.2, 0.0, 0.6, 0.0, 1.0)
 	for u in game.people() + game.squad():
+		if _only_seen() and u != game.me:
+			continue
 		var inside_: bool = u.active() and dusts.any(func(d): return Vector2(u.global_position.x - d["pos"].x, u.global_position.z - d["pos"].z).length() < float(d["r"]))
 		if inside_ and not _slow.has(u.uid):
 			_slow[u.uid] = float(u.kit["speed"])
@@ -227,7 +264,7 @@ func _dusty(dt: float) -> void:
 		elif not inside_ and _slow.has(u.uid):
 			u.kit["speed"] = _slow[u.uid]
 			_slow.erase(u.uid)
-		if inside_ and randf() < dt * 1.2:
+		if inside_ and not _only_seen() and randf() < dt * 1.2:
 			u.take_hit(9.0, u.global_position, 0, u.chest(), "dust")
 
 
@@ -258,7 +295,7 @@ func _meet_it(l: Node) -> void:
 			beast.air_to(l.wires() - Vector3(0, beast.hang, 0), 15.0, beast._in_the_wires)},
 		{"secs": 4.2, "from": p + way * 13.0 - side * 4.0 + Vector3(0, 0.9, 0), "to": p + way * 12.0 - side * 3.2 + Vector3(0, 1.2, 0), "at": func() -> Vector3: return beast.global_position + Vector3(0, 3.0, 0), "fov": 66.0, "name": true, "run": func() -> void:
 			if l.state == "on":
-				l.zap(9.0)
+				lamp_does(l, "zap", 9.0)
 			beast.ask("daze", 0.0, 0.8)
 			if not beast.up:
 				beast.take_off(6.5)
@@ -275,7 +312,7 @@ func _meet_it(l: Node) -> void:
 # ---------------------------------------------------------------- does it see you?
 func paint_over(hud: Node, sz: Vector2) -> void:
 	super.paint_over(hud, sz)
-	if step < 2 or step > 4 or not game.me.active() or beast.mood != "fight" or beast.swooping():
+	if step < 2 or step > 4 or not game.me.active() or beast.mood != "fight" or beast.dives:
 		return
 	if _seen_me:
 		hud._txt(Vector2(sz.x * 0.5, sz.y * 0.60), "IT SEES YOU!  You're in the light, or your gun is", 22, RED, HORIZONTAL_ALIGNMENT_CENTER)
@@ -286,6 +323,7 @@ func paint_over(hud: Node, sz: Vector2) -> void:
 # ---------------------------------------------------------------- between the phases
 func _phase_over(n: int) -> void:
 	beast.open_t = 0.0
+	all_do("_no_dust", [], false)
 	beast.ask("daze", 0.0, 0.6)
 	beast.glow = -1.0
 	beast.take_off(14.0)
@@ -316,9 +354,7 @@ func _moonwards() -> Vector3:
 func _goodbye() -> void:
 	game.calls._queue.clear()
 	dangers.clear()
-	dusts.clear()
-	for l in lamps:
-		l.blow_out()
+	all_do("_all_dark")
 	beast._stop_act()
 	beast._swoop = {}
 	beast.mood = "film"
@@ -333,33 +369,12 @@ func _goodbye() -> void:
 	beast.put(b, atan2(out.x, out.z))                           # it looks at us; the moon is behind it
 	beast.ask("daze", 1.0, 0.1)
 	var us := b - out * 11.0
-	_flare = MeshInstance3D.new()
-	var s := SphereMesh.new()
-	s.radius = 0.22
-	s.height = 0.44
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(1.0, 0.4, 0.3)
-	m.emission_enabled = true
-	m.emission = Color(1.0, 0.35, 0.22)
-	m.emission_energy_multiplier = 14.0
-	s.material = m
-	(_flare as MeshInstance3D).mesh = s
-	_flare.visible = false
-	game.add_child(_flare)
-	_flare_l = OmniLight3D.new()
-	_flare_l.light_color = Color(1.0, 0.45, 0.32)
-	_flare_l.omni_range = 40.0
-	_flare_l.light_energy = 5.0
-	_flare.add_child(_flare_l)
 	play_film([
 		{"secs": 4.0, "from": us - out * 6.0 + side * 5.0 + Vector3(0, 1.8, 0), "to": us - out * 5.0 + side * 4.4 + Vector3(0, 1.9, 0), "at": b + Vector3(0, 1.8, 0), "fov": 60.0, "text": "It only wanted some light.", "run": func() -> void:
 			_stand_round(us, side, b)
 			beast.voice(str(row["roar"]), -6.0, 1.5)},
 		{"secs": 4.6, "from": us - out * 7.0 - side * 3.0 + Vector3(0, 1.5, 0), "to": us - out * 7.5 - side * 3.4 + Vector3(0, 1.6, 0), "at": b + Vector3(0, 2.0, 0), "at_to": b + out * 30.0 + Vector3(0, 27.0, 0), "fov": 66.0, "text": "So give it some.", "run": func() -> void:
-			_flare_t = 0.0
-			_flare.set_meta("from", us + Vector3(0, 2.2, 0))
-			_flare.set_meta("dir", (out * 0.75 + Vector3(0, 1.0, 0)).normalized())
-			game.bank.play("boom/bang", us, -2.0, 2.0)
+			all_do("_fire_flare", [us + Vector3(0, 2.2, 0), (out * 0.75 + Vector3(0, 1.0, 0)).normalized()], false)
 			beast.ask("daze", 0.0, 1.2)
 			_soon(1.3, func() -> void:
 				beast.take_off(6.0)
@@ -375,8 +390,6 @@ func _goodbye() -> void:
 			beast.mood = "gone"
 			beast.visible = false
 			game.fighters.erase(beast)
-			_flare.queue_free()
-			_flare_t = -1.0
 			if game.me.model:
 				game.me.model.visible = false
 			_finish())
@@ -385,13 +398,40 @@ func _goodbye() -> void:
 	say("heavy", "Bye-bye, big moth. You owe me a jumper.", "g3", Vector3.INF, 0.1)
 
 
+## A red light goes up and up.
+func _fire_flare(from: Vector3, dir: Vector3) -> void:
+	_flare_from = from
+	_flare_dir = dir
+	_flare_t = 0.0
+	_flare = MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.22
+	s.height = 0.44
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(1.0, 0.4, 0.3)
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.35, 0.22)
+	m.emission_energy_multiplier = 14.0
+	s.material = m
+	(_flare as MeshInstance3D).mesh = s
+	game.add_child(_flare)
+	_flare.global_position = from
+	_flare_l = OmniLight3D.new()
+	_flare_l.light_color = Color(1.0, 0.45, 0.32)
+	_flare_l.omni_range = 40.0
+	_flare_l.light_energy = 5.0
+	_flare.add_child(_flare_l)
+	game.bank.play("boom/bang", from, -2.0, 2.0)
+
+
 func _burns(dt: float) -> void:
 	if _flare_t < 0.0 or not is_instance_valid(_flare):
 		return
 	_flare_t += dt
-	_flare.visible = true
-	var v := 24.0 * _flare_t * exp(-_flare_t * 0.22)
-	_flare.global_position = (_flare.get_meta("from") as Vector3) + (_flare.get_meta("dir") as Vector3) * v
+	if _flare_t > 14.0:
+		_flare.queue_free()
+		return
+	_flare.global_position = _flare_from + _flare_dir * (24.0 * _flare_t * exp(-_flare_t * 0.22))
 	_flare_l.light_energy = 5.0 * (0.85 + 0.15 * sin(game.clock * 31.0))
 	if game.fx and randf() < dt * 50.0:
 		game.fx._spark(_flare.global_position, Vector3(randf_range(-1, 1), randf_range(-2.5, 0), randf_range(-1, 1)), 0.9, 0.05, 3.0, Color(1.0, 0.5, 0.3), 0.9, 0.2)
@@ -399,6 +439,8 @@ func _burns(dt: float) -> void:
 
 # ---------------------------------------------------------------- the test player switches lamps on
 func _auto_fight(me: Vector3) -> Vector3:
+	if step < 2 or step > 4:
+		return me
 	if beast.mood == "fight" and beast.wary_t <= 0.0 and beast.plan_ != "lamp":
 		var best: Node = null
 		for l in lamps:

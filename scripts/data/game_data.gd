@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "1.0.0-test"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "1.0.0"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A change that doesn't touch them keeps it, so 0.10.0 to 0.11.0 still play together.
 const NET_VERSION := "1.0.2"         # (Hold the Line together, 2026-12-25)

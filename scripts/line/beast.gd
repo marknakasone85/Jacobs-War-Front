@@ -274,34 +274,38 @@ func room_by(p: Vector3) -> Vector3:
 	return home
 
 
-func in_the_way(p: Vector3, wide: float) -> bool:
+func in_the_way(p: Vector3, wide: float, tall := 1.5) -> bool:
 	var c := CapsuleShape3D.new()
 	c.radius = wide
-	c.height = 1.5
+	c.height = tall
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = c
 	q.collision_mask = 1 | 256
-	q.transform = Transform3D(Basis(), p + Vector3(0, 1.08, 0))
+	q.transform = Transform3D(Basis(), p + Vector3(0, 0.33 + tall * 0.5, 0))
 	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
 var _jam := {}
 var _jam_t := 0.0
 
-## For whatever throws people about: whoever is really inside something for a second is put beside it. (Ask every step.)
+## Monsters throw people about: whoever is really inside something for a second is put beside it. Every computer does it for its own people.
 func free_people(dt: float) -> void:
 	_jam_t -= dt
 	if _jam_t > 0.0:
 		return
 	_jam_t = 0.4
 	for u in game.people() + game.squad():
-		if not u.active() or u.riding != null or not in_the_way(u.global_position, 0.20):
+		if game.wire and game.wire.not_mine(u):          # (a friend's own computer looks after him)
+			continue
+		if not u.active() or u.riding != null or not in_the_way(u.global_position, 0.20, 1.5 - 0.7 * clampf(u.crouch, 0.0, 1.0)):          # (crouching under a beam isn't stuck)
 			_jam.erase(u.uid)
 			continue
 		_jam[u.uid] = int(_jam.get(u.uid, 0)) + 1
 		if int(_jam[u.uid]) >= 3:
 			_jam.erase(u.uid)
-			u.global_position = room_by(u.global_position) + Vector3(0, 0.1, 0)
+			var out := room_by(u.global_position)
+			print("BEAST freed %s from %s to %s" % [u.kit_id, str(game.plan_of(u.global_position).snappedf(0.1)), str(game.plan_of(out).snappedf(0.1))])
+			u.global_position = out + Vector3(0, 0.1, 0)
 			u.velocity = Vector3.ZERO
 
 
@@ -496,6 +500,8 @@ func play_one(_i: int, d: Dictionary, dt: float) -> void:
 	_fly(dt)
 	if float(d["rumble"]) > -90.0:
 		Sfx.loop3d("beast_rumble", "burrow_rumble", global_position + Vector3(0, 1, 0), float(d["rumble"]))
+	if mood in ["fight", "stun"]:
+		free_people(dt)
 	_seen(dt)
 
 
@@ -799,6 +805,8 @@ func _live(dt: float) -> void:
 	if _rumble_t > 0.0:
 		_rumble_t -= dt
 		Sfx.loop3d("beast_rumble", "burrow_rumble", global_position + Vector3(0, 1, 0), _rumble_db)
+	if mood in ["fight", "stun"]:
+		free_people(dt)
 	_seen(dt)
 
 

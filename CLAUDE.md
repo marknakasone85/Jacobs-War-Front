@@ -22,7 +22,7 @@ model for the Wi-Fi code).
   missiles and bullets hitting things".
 - Technical choices (the owner picked them): Godot app (computers only: Mac, Windows, Linux; no phones),
   models built in code, **16 vs 16**. At first kept on this Mac only; on 2026-12-13 the owner asked for a
-  **public GitHub repo** (https://github.com/marknakasone85/Jacobs-War-Front). Still no Artifact.
+  **public GitHub repo** (https://github.com/marknakasone85/Hold-the-Line). Still no Artifact.
 - "Use subagents to look into different aspects and help build and verify. Can use lower models."
 - v0.2 (2026-12-12, after the owner read the summary, "fix them first"): a play-together mode (Wi-Fi lobby
   battle types: Red vs Blue / Together vs the bots / Campaign together; `battle.together` puts all people
@@ -101,7 +101,8 @@ A run with `--profile=` never saves the settings, so tests can't change what the
 
 The owner wants this game redone as an **infantry** game (Goat War Front is the vehicle one). Plan and the owner's
 decisions: `HOLD_THE_LINE_PLAN.md`; story, 13 levels, mission 1, radio: `HOLD_THE_LINE_STORY.md`; sounds: `SOUND_LIST.md`,
-`sounds/CREDITS.md`. `main` stays at 0.11 until the owner says to release. **Step 1 is done and the owner played it on
+`sounds/CREDITS.md`. Released as 1.0.0 on 2026-12-26 (the owner: "we can rename that and basically redo the whole repo, publish when done tests"); the repo
+is called Hold-the-Line since then. `config/name` in project.godot stays "Jacob's War Front": everybody's save folder hangs on it. **Step 1 is done and the owner played it on
 2026-12-25: "feels amazing... just what i wanted", "level 1 was great"**: Harbour at Dawn, single player. Not yet: Wi-Fi
 play, the blueprint, drones, base weapons you fire, night vision, the team room / store, levels 2-12.
 - Code: `scripts/line/` (nothing in `scripts/battle/` depends on it). `CONTRACT.md` there has the sizes, physics layers
@@ -193,13 +194,6 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
 - Starting again (`mission_base.give_up`): `quiet_spot()` puts you behind cover where the fewest enemies can see you, and nobody can
   hurt you for 4.5 s unless you shoot (`game.safe_until`). The test player takes cover when hurt (`--auto-bold`: it never does).
 - Tips have their own setting (`line_help`), because `show_help` may be off from the vehicle game.
-- **Monster Hunt** (2026-12-25, eight hunts, the owner's idea): table `beasts.gd`, body and brain `beast.gd` + `beast_<id>.gd`, story `mission_hunt.gd` +
-  `hunt_<id>.gd`; how it's built and what each one's trick is: `design/MONSTER_HUNT.md`. Tests: `hunt_check.gd` (real keys), `hunt_storm.gd` (interrupts every
-  attack: whatever an attack begins must end in `_stop_act()`), whole hunts with `--line-mode=hunt --hunt=N --line-auto --auto-skill=4`.
-- **Putting a person down somewhere** (a claw, a dragon, a ring that opens): the walking map doesn't know what came later (piled cars). Use `room_by()`.
-- **Together over the Wi-Fi**: `wire.gd`, `together.gd`, `design/PLAY_TOGETHER.md`, and in `CONTRACT.md` the five rules a hunt keeps to so that friends see it.
-  `game.me` is only the person at this computer: what decides something asks for `game.people()`, `by()`, `near_you()`. A level or hunt is offered in the
-  lobby when it's in `TOGETHER`, after `scripts/dev/wire_check.sh levelN lateN` (or `huntN latehuntN`) has passed. Every test group needs ports 400 apart.
 
 ## Layout
 - `scripts/data/game_data.gd` (`GD`): every number: soldier classes, weapons (speed, drop, drag, damage,
@@ -496,7 +490,7 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
   update). v0.10.1 (jet fix) kept NET_VERSION 0.10.0, so it plays with 0.10.0. INSTALL.md has the install steps per system.
 
 ## Backups
-- Public GitHub repo: https://github.com/marknakasone85/Jacobs-War-Front (`origin`, branch `main`; made
+- Public GitHub repo: https://github.com/marknakasone85/Hold-the-Line (`origin`, branch `main`; made
   public 2026-12-13 at the owner's request). Commit after each finished, tested change and push to `origin`,
   so the Mac and GitHub match. Commits use the GitHub noreply address set in this repo's git config; end
   commit messages with the Co-Authored-By line from the system reminder.
