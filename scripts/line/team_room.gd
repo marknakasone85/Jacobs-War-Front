@@ -30,9 +30,11 @@ var _t := 0.0
 var _cam: Camera3D
 var _list: VBoxContainer
 var _head: Label
+var _note: Label                   # what just happened: bought, or how many coins are missing
 var _page := "gear"
 var _gun := "rifle"                # the one on the table in the armoury
 var _tabs: HBoxContainer
+var _bar: HFlowContainer            # which gun: it stays where it is when the list is turned
 var _show: Node3D                  # the gun that turns in front of you
 var _shown := ""
 var _spin := 0.0
@@ -56,6 +58,7 @@ func setup() -> void:
 	box.add_child(_view)
 	_world = Node3D.new()
 	_view.add_child(_world)
+	_gun = str((G.KIT.get(str(Profile.data.get("line_kit", "rifleman")), G.KIT["rifleman"])["guns"] as Array)[0])          # yours is on the table
 	_room()
 	_people()
 	_shop()
@@ -327,6 +330,8 @@ func _shop() -> void:
 	v.add_theme_constant_override("separation", 8)
 	card.add_child(v)
 	_head = _label(v, "", 26, GOLD)
+	_note = _label(v, "Click something to buy it.", 17, Color(0.82, 0.82, 0.8))
+	_note.custom_minimum_size = Vector2(0, 46)
 	_tabs = HBoxContainer.new()
 	_tabs.add_theme_constant_override("separation", 8)
 	v.add_child(_tabs)
@@ -341,8 +346,14 @@ func _shop() -> void:
 		var id: String = q[0]
 		tab.pressed.connect(func() -> void:
 			_page = id
+			_say("Click something to buy it.", true)
+			(_list.get_parent() as ScrollContainer).scroll_vertical = 0
 			_fill())
 		_tabs.add_child(tab)
+	_bar = HFlowContainer.new()
+	_bar.add_theme_constant_override("h_separation", 6)
+	_bar.add_theme_constant_override("v_separation", 6)
+	v.add_child(_bar)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -363,8 +374,10 @@ func _shop() -> void:
 
 
 func _fill() -> void:
-	for c in _list.get_children():
+	for c in _list.get_children() + _bar.get_children():
+		c.name = "Gone"                       # (it goes at the end of this step, and the new one wants its name)
 		c.queue_free()
+	_bar.visible = _page == "arms"
 	_head.text = "%d coins" % Gear.cash()
 	for t in _tabs.get_children():
 		(t as Button).set_pressed_no_signal(t.name == "Tab_" + _page)
@@ -375,29 +388,11 @@ func _fill() -> void:
 	for it in Gear.ITEMS:
 		var t: int = Gear.tier(it["id"])
 		var steps: int = (it["cost"] as Array).size()
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		_list.add_child(row)
-		var w := VBoxContainer.new()
-		w.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(w)
-		_label(w, str(it["name"]) + ("   " + "●".repeat(t) + "○".repeat(steps - t) if steps > 1 or t > 0 else ""), 20, GOLD if t > 0 else INK)
-		_label(w, str(it["text"][mini(t, steps - 1)]), 16, Color(0.82, 0.82, 0.8))
-		var b := Button.new()
 		var p: int = Gear.price(it["id"])
-		b.name = "Buy_" + str(it["id"])
-		b.text = "YOURS" if p < 0 else "%d" % p
-		b.disabled = p < 0 or p > Gear.cash()
-		b.custom_minimum_size = Vector2(96, 48)
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b.add_theme_font_size_override("font_size", 20)
 		var id: String = it["id"]
-		b.pressed.connect(func() -> void:
-			if Gear.buy(id):
-				if Sfx.has_method("play_ui"):
-					Sfx.play_ui("click")
-				_fill())
-		row.add_child(b)
+		var nm := str(it["name"])
+		_row(nm + ("   " + "●".repeat(t) + "○".repeat(steps - t) if steps > 1 or t > 0 else ""), str(it["text"][mini(t, steps - 1)]), "Buy_" + id, p, "YOURS" if p < 0 else "", t > 0, func() -> String:
+			return "%s: it goes with you from the next level on." % nm if Gear.buy(id) else "")
 	_label(_list, "Every level pays coins: for finishing it, for what you did, more on Normal and Hard, and 150 for every new medal. Medals: finish it, go down three times at most, shoot well, play on Hard.", 15, Color(0.7, 0.7, 0.68))
 
 
@@ -406,10 +401,6 @@ const TABLE := [["rifle", "Rifle"], ["smg", "SMG"], ["shotgun", "Shotgun"], ["mg
 
 
 func _armoury() -> void:
-	var flow := HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", 6)
-	flow.add_theme_constant_override("v_separation", 6)
-	_list.add_child(flow)
 	for q in TABLE:
 		var b := Button.new()
 		b.name = "Gun_" + str(q[0])
@@ -421,22 +412,27 @@ func _armoury() -> void:
 		var id: String = q[0]
 		b.pressed.connect(func() -> void:
 			_gun = Arms.side() if id == "side" else id
+			(_list.get_parent() as ScrollContainer).scroll_vertical = 0
 			_fill())
-		flow.add_child(b)
+		_bar.add_child(b)
 	if Arms.SIDES.has(_gun):
 		_label(_list, "Everybody goes out with a pistol. Choose yours.", 15, Color(0.7, 0.7, 0.68))
 		for id in Arms.SIDES:
 			var g: Dictionary = G.GUNS[id]
 			var mine: bool = Arms.owns_side(id)
 			var here: String = id
-			_row(str(g["name"]), str(g["how"]) + "  %d shots." % int(g["mag"]), "Side_" + id, "WITH YOU" if Arms.side() == id else ("TAKE IT" if mine else str(Arms.SIDES[id])), Arms.side() == id, mine or int(Arms.SIDES[id]) <= Gear.cash(), func() -> void:
+			_row(str(g["name"]), str(g["how"]) + "  %d shots." % int(g["mag"]), "Side_" + id, 0 if mine else int(Arms.SIDES[id]), "WITH YOU" if Arms.side() == id else ("TAKE IT" if mine else ""), Arms.side() == id or id == _gun, func() -> String:
 				_gun = here
 				if Arms.owns_side(here):
 					Arms.set_side(here)
-				else:
-					Arms.buy_side(here), id == _gun)
+				elif not Arms.buy_side(here):
+					return ""
+				return "The %s goes with you." % g["name"])
 	var gun: Dictionary = G.GUNS[_gun]
 	_label(_list, "Parts for: %s" % gun["name"], 20, GOLD)
+	var who := _carrier(_gun)
+	if who != "":
+		_label(_list, who, 15, Color(0.7, 0.7, 0.68))
 	var on: Dictionary = Arms.fitted(_gun)
 	for place in Arms.PLACES:
 		for p in Arms.parts_for(_gun):
@@ -446,40 +442,109 @@ func _armoury() -> void:
 			var mine: bool = Arms.owns(_gun, p)
 			var fits: bool = on.get(place, "") == p
 			var part: String = p
-			_row(str(it["name"]) + "   (%s)" % str(Arms.PLACE_NAMES[place]).to_lower(), str(it["text"]), "Part_" + p, "ON" if fits else ("PUT ON" if mine else str(it["cost"])), fits, mine or int(it["cost"]) <= Gear.cash(), func() -> void:
+			_row(str(it["name"]) + "   (%s)" % str(Arms.PLACE_NAMES[place]).to_lower(), str(it["text"]), "Part_" + p, 0 if mine else int(it["cost"]), "ON" if fits else ("PUT ON" if mine else ""), fits, func() -> String:
 				if Arms.owns(_gun, part):
 					Arms.fit(_gun, part)
-				else:
-					Arms.buy(_gun, part))
+					return "%s: %s." % [it["name"], "on" if Arms.fitted(_gun).get(it["place"], "") == part else "off"]
+				return "%s: it's on your %s." % [it["name"], str(gun["name"]).to_lower()] if Arms.buy(_gun, part) else "")
 	if Arms.parts_for(_gun).is_empty():
 		_label(_list, "Nothing to change on this one. It's perfect.", 16, INK)
 	_label(_list, "A part is yours for good. Click it to take it off or put it on again. Only one at each place.", 15, Color(0.7, 0.7, 0.68))
 
 
-func _row(title: String, text: String, nm: String, word: String, lit: bool, can: bool, does: Callable, chosen := false) -> void:
+## Who carries this gun: parts for somebody else's don't help you.
+func _carrier(gun: String) -> String:
+	if Arms.SIDES.has(gun):
+		return ""
+	var you := str(Profile.data.get("line_kit", "rifleman"))
+	var names := []
+	for k in G.KIT:
+		if gun in G.KIT[k]["guns"]:
+			if k == you:
+				return "You carry this one: you're the %s." % G.KIT[k]["name"]
+			names.append(str(G.KIT[k]["name"]))
+	return "Only for the %s. You're the %s." % [" and the ".join(names), G.KIT.get(you, G.KIT["rifleman"])["name"]] if not names.is_empty() else ""
+
+
+## One thing in the shop. The whole of it can be clicked, not only the button (clicking the name did nothing, and it looked as if nothing
+## could be bought). `cost` 0: it's yours; `word`: what the button says then. `does` returns what to say, "" when it couldn't be done.
+func _row(title: String, text: String, nm: String, cost: int, word: String, lit: bool, does: Callable) -> void:
+	var dear := cost > Gear.cash()
+	var cell := PanelContainer.new()
+	cell.name = "Row_" + nm
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS          # (the wheel still turns the list)
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = Color(1, 1, 1, 0.0)
+	skin.set_corner_radius_all(6)
+	skin.content_margin_left = 6.0
+	skin.content_margin_top = 3.0
+	skin.content_margin_bottom = 3.0
+	cell.add_theme_stylebox_override("panel", skin)
+	cell.mouse_entered.connect(func() -> void: skin.bg_color.a = 0.09)
+	cell.mouse_exited.connect(func() -> void: skin.bg_color.a = 0.0)
+	_list.add_child(cell)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	_list.add_child(row)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(row)
 	var w := VBoxContainer.new()
 	w.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	w.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(w)
-	_label(w, title, 19, GOLD if lit or chosen else INK)
+	_label(w, title, 19, GOLD if lit else INK)
 	_label(w, text, 15, Color(0.82, 0.82, 0.8))
 	var b := Button.new()
 	b.name = nm
-	b.text = word
-	b.disabled = not can
-	b.custom_minimum_size = Vector2(104, 46)
+	b.text = word if cost <= 0 else ("%d" % cost if dear else "BUY  %d" % cost)
+	b.disabled = cost < 0 or dear
+	if b.disabled:
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE          # (the row answers for it)
+	b.custom_minimum_size = Vector2(118, 46)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.add_theme_font_size_override("font_size", 18)
-	if lit:
+	if cost > 0 and not dear:
+		for q in [["normal", 0.92], ["hover", 1.12], ["pressed", 0.75], ["focus", 1.12]]:
+			var f := StyleBoxFlat.new()
+			f.bg_color = Color(GOLD.r * float(q[1]), GOLD.g * float(q[1]), GOLD.b * float(q[1]))
+			f.set_corner_radius_all(6)
+			b.add_theme_stylebox_override(q[0], f)
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(c, Color(0.10, 0.08, 0.03))
+	elif lit:
 		b.add_theme_color_override("font_color", GOLD)
-	b.pressed.connect(func() -> void:
-		does.call()
+	row.add_child(b)
+	var go := func() -> void:
+		var said := ""
+		if cost < 0:
+			said = "You have all of that already."
+		elif dear:
+			said = "That costs %d. You need %d more coins: every level and every hunt pays." % [cost, cost - Gear.cash()]
+		else:
+			said = does.call()
 		if Sfx.has_method("play_ui"):
 			Sfx.play_ui("click")
-		_fill())
-	row.add_child(b)
+		if cost < 0 or dear:
+			_say(said, false)
+		else:
+			_fill()
+			_say(said if said != "" else "That didn't work. Try it again.", said != "")
+	b.pressed.connect(go)
+	cell.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_held = nm
+			elif _held == nm:
+				_held = ""
+				cell.accept_event()
+				go.call())
+
+
+var _held := ""                    # the row the mouse button went down on
+
+## What just happened, under the coins.
+func _say(t: String, good: bool) -> void:
+	_note.text = t
+	_note.add_theme_color_override("font_color", Color(0.60, 0.95, 0.60) if good else Color(1.0, 0.70, 0.45))
 
 
 ## The gun with everything that's on it, turning slowly in front of the camera.

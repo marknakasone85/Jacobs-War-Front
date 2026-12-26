@@ -193,6 +193,10 @@ play, the blueprint, drones, base weapons you fire, night vision, the team room 
   (it takes turns, so other programs don't spoil it). Pictures: `wet_show.gd`, `details_show.gd`, `wind_show.gd`, `prints_show.gd`.
 - Starting again (`mission_base.give_up`): `quiet_spot()` puts you behind cover where the fewest enemies can see you, and nobody can
   hurt you for 4.5 s unless you shoot (`game.safe_until`). The test player takes cover when hurt (`--auto-bold`: it never does).
+- **The shop** (1.0.1; the owner after 1.0: "i can't buy anything in the team room, but i have like 2k coins"): only a small dark number could be clicked, and nothing said why
+  something didn't work. Now the whole row can be clicked, the button says BUY, and `_say()` tells what happened or how many coins are missing. Test with real mouse
+  clicks: `scripts/dev/shop_clicks.gd` (`team_show.gd` calls the buttons directly, so it can't notice a click that doesn't arrive). **Whatever a person clicks needs a
+  test that clicks.**
 - Tips have their own setting (`line_help`), because `show_help` may be off from the vehicle game.
 - **Monster Hunt** (2026-12-25, eight hunts, the owner's idea): table `beasts.gd`, body and brain `beast.gd` + `beast_<id>.gd`, story `mission_hunt.gd` +
   `hunt_<id>.gd`; how it's built and what each one's trick is: `design/MONSTER_HUNT.md`. Tests: `hunt_check.gd` (real keys), `hunt_storm.gd` (interrupts every

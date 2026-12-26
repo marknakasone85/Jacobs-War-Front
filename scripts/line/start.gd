@@ -50,9 +50,6 @@ func _ready() -> void:
 	Net.hosts_changed.connect(_wifi_word)
 	if Version.asked or together or Settings.has_arg("start-shot") and not Settings.has_arg("ask-version"):
 		_build()
-		if Engine.has_meta("line_team_room"):          # from the end of a level: "spend your coins"
-			Engine.remove_meta("line_team_room")
-			_team_room.call_deferred()
 	else:
 		Version.popup(self, _build)
 	if Settings.has_arg("start-shot"):
@@ -73,6 +70,9 @@ func version_changed() -> void:
 
 
 func _build() -> void:
+	if Engine.has_meta("line_team_room"):          # from the end of a level: "spend your coins" (also when the version was asked for first)
+		Engine.remove_meta("line_team_room")
+		_team_room.call_deferred()
 	var m := MarginContainer.new()
 	_page = m
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
