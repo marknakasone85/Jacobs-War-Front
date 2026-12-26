@@ -1,5 +1,5 @@
 extends SceneTree
-## 9-year-olds play this: checks that nothing violent is on the screen, and takes pictures of the moments that could be.
+## Children play this: checks that nothing violent is on the screen, and takes pictures of the moments that could be.
 ##   -s res://scripts/dev/line_gentle.gd -- --line-hands --profile=test --difficulty=easy [--looks=<folder>]
 
 var g: Node

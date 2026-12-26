@@ -6,7 +6,7 @@
 map. You have a rifle, a radio that never stops talking, and an animal for every occasion.
 
 A first-person adventure for Mac, Windows and Linux: 13 levels all over the world, giant monsters, quick battles, and friends on the same
-Wi-Fi. Made by a family for a nine-year-old and his friends, with [Godot](https://godotengine.org). Every house, mountain, soldier and gorilla
+Wi-Fi. Made by a family for Jacob and his friends, with [Godot](https://godotengine.org). Every house, mountain, soldier and gorilla
 is made by code.
 
 ## The story
